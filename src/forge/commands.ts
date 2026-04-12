@@ -119,9 +119,19 @@ export type CollectionKey =
 // Internal helpers
 // ---------------------------------------------------------------------------
 
-/** Return a new array that replaces `oldEntry` with `newEntry` by reference. */
-function replaceEntry<T>(arr: T[], oldEntry: T, newEntry: T): T[] {
-  return arr.map((item) => (item === oldEntry ? newEntry : item));
+/**
+ * Return a new LevelDefinition with the entry identified by `entryId` in
+ * `collection` replaced by `transform(entry)`.
+ */
+function replaceEntry(
+  level: LevelDefinition,
+  collection: CollectionKey,
+  entryId: string,
+  transform: (entry: Record<string, unknown>) => Record<string, unknown>,
+): LevelDefinition {
+  const arr = (level as any)[collection] as Array<Record<string, unknown>>;
+  const next = arr.map((item) => (item["id"] === entryId ? transform(item) : item));
+  return { ...level, [collection]: next };
 }
 
 /**
@@ -219,66 +229,25 @@ export function createDeleteCommand(payload: DeleteObjectPayload): ForgeCommand 
 // ---------------------------------------------------------------------------
 
 export interface SetPropertyPayload {
-  collection: CollectionKey;
-  entry: unknown;
-  /** Dot-separated path within the entry object, e.g. "position.0" */
-  path: string[];
+  collection: PlaceObjectPayload["collection"];
+  entryId: string;
+  path: string[]; // e.g. ["position", "x"] or ["strength"]
+  previousValue: unknown;
   nextValue: unknown;
 }
 
 export function createSetPropertyCommand(payload: SetPropertyPayload): ForgeCommand {
-  let previousValue: unknown = undefined;
-
   return {
-    label: `Set ${payload.collection}[*].${payload.path.join(".")}`,
-
-    apply(level: LevelDefinition): LevelDefinition {
-      const collection = (level as any)[payload.collection] as unknown[];
-      const entry = payload.entry as Record<string, unknown>;
-
-      // Capture the old value for revert
-      let cursor: unknown = entry;
-      for (const key of payload.path) {
-        cursor = (cursor as Record<string, unknown>)[key];
-      }
-      previousValue = cursor;
-
-      const updatedEntry = setAtPath(entry, payload.path, payload.nextValue);
-      const updatedCollection = replaceEntry(collection, payload.entry, updatedEntry);
-      return { ...level, [payload.collection]: updatedCollection };
-    },
-
-    revert(level: LevelDefinition): LevelDefinition {
-      const collection = (level as any)[payload.collection] as unknown[];
-      // After apply, the entry reference in the level will be the updated one.
-      // We need to find it. Since apply returns a new entry object, we search
-      // for the first entry whose captured property matches the nextValue and
-      // restore previousValue. To be safe we track via the updated entry.
-      //
-      // Actually: we re-apply the forward transform to find the current entry
-      // by comparing its pathed value to nextValue. Instead, store a direct
-      // reference to the updated entry object in apply().
-      //
-      // Simplified approach: find entry whose path value === nextValue, revert it.
-      // This is safe as long as values are unique enough in practice, but for
-      // correctness we store the updated entry reference during apply.
-      const updatedEntry = collection.find((item) => {
-        let cursor: unknown = item;
-        for (const key of payload.path) {
-          cursor = (cursor as Record<string, unknown>)[key];
-        }
-        return cursor === payload.nextValue;
-      });
-
-      if (updatedEntry === undefined) return level;
-
-      const revertedEntry = setAtPath(
-        updatedEntry as Record<string, unknown>,
-        payload.path,
-        previousValue,
+    label: `Edit ${payload.path.join(".")}`,
+    apply(level) {
+      return replaceEntry(level, payload.collection, payload.entryId, (entry) =>
+        setAtPath(entry, payload.path, payload.nextValue),
       );
-      const updatedCollection = replaceEntry(collection, updatedEntry, revertedEntry);
-      return { ...level, [payload.collection]: updatedCollection };
+    },
+    revert(level) {
+      return replaceEntry(level, payload.collection, payload.entryId, (entry) =>
+        setAtPath(entry, payload.path, payload.previousValue),
+      );
     },
   };
 }
@@ -287,25 +256,25 @@ export function createSetPropertyCommand(payload: SetPropertyPayload): ForgeComm
 // Composite command
 // ---------------------------------------------------------------------------
 
-export function createCompositeCommand(
-  label: string,
-  children: ForgeCommand[],
-): ForgeCommand {
-  return {
-    label,
+export interface CompositePayload {
+  label: string;
+  commands: ForgeCommand[];
+}
 
-    apply(level: LevelDefinition): LevelDefinition {
+export function createCompositeCommand(payload: CompositePayload): ForgeCommand {
+  return {
+    label: payload.label,
+    apply(level) {
       let current = level;
-      for (const child of children) {
-        current = child.apply(current);
+      for (const command of payload.commands) {
+        current = command.apply(current);
       }
       return current;
     },
-
-    revert(level: LevelDefinition): LevelDefinition {
+    revert(level) {
       let current = level;
-      for (let i = children.length - 1; i >= 0; i--) {
-        current = children[i].revert(current);
+      for (let i = payload.commands.length - 1; i >= 0; i--) {
+        current = payload.commands[i].revert(current);
       }
       return current;
     },
