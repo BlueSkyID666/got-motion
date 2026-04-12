@@ -1820,6 +1820,14 @@ export async function createGame(surface: HTMLElement): Promise<void> {
         forgeHub = null;
         fullExitForgeMode();
       },
+      onRecoverAutosave: (snapshot) => {
+        forgeHub?.dispose();
+        forgeHub = null;
+        startForgeSession(snapshot.level, {
+          openEntryId: snapshot.openEntryId ?? undefined,
+          openEntryName: snapshot.openEntryName ?? undefined,
+        });
+      },
     });
     forgeHub.mount(hudRoot!);
     rendererBundle.renderer.domElement.addEventListener("click", handleForgePlacementClick);

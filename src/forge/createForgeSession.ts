@@ -13,6 +13,7 @@ import { createForgePalette } from "./ui/palette";
 import { createForgeInspector, type InspectorHandle, type InspectorSelection } from "./ui/inspector";
 import type { CollectionKey } from "../shared/objectSchema";
 import { createForgeLibrary, captureThumbnailFromCanvas } from "./library";
+import { saveForgeAutosave, clearForgeAutosave } from "./autosave";
 
 export type ForgeSubState = "build" | "play";
 
@@ -58,6 +59,8 @@ export interface ForgeSessionHandle {
 
 interface FlyInputState extends FlycamInput {}
 
+const AUTOSAVE_DELAY_MS = 1400;
+
 export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
   const flycam = createFlycam(deps.camera);
   const hud = createForgeHud(deps.hudHost);
@@ -67,6 +70,7 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
   let openEntryId: string | null = deps.openEntryId ?? null;
   let openEntryName: string | null = deps.openEntryName ?? null;
   let currentSerialized: SerializedLevelDefinition = deps.serializedLevel;
+  let autosaveTimer: number | null = null;
   // Deserialized runtime level — kept in sync via the commandStack onChange callback.
   // Reserved for Task 9 selection queries and future runtime lookups.
   let currentRuntime: LevelDefinition = deserializeSerializedLevel(currentSerialized);
@@ -100,6 +104,7 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
       currentRuntime = deserializeSerializedLevel(nextSerialized);
       deps.worldVisuals.syncLevel(currentRuntime);
       refreshSelectionFromLevel();
+      rearmAutosave();
     },
   );
 
@@ -129,6 +134,21 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
       hud.setMessage(`Placement armed: ${collection}. Click to place. Esc to cancel.`);
     },
   });
+
+  function rearmAutosave(): void {
+    if (autosaveTimer !== null) {
+      window.clearTimeout(autosaveTimer);
+    }
+    autosaveTimer = window.setTimeout(() => {
+      autosaveTimer = null;
+      saveForgeAutosave({
+        savedAtMs: Date.now(),
+        openEntryId,
+        openEntryName,
+        level: currentSerialized,
+      });
+    }, AUTOSAVE_DELAY_MS);
+  }
 
   function applyCommand(command: ForgeCommand<any>): void {
     commandStack.apply(command);
@@ -250,6 +270,7 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
       level: currentSerialized,
       thumbnailDataUrl,
     });
+    clearForgeAutosave();
     hud.setMessage("Saved.");
     setTimeout(() => hud.setMessage(null), 1600);
   }
@@ -268,6 +289,7 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     });
     openEntryId = meta.id;
     openEntryName = meta.name;
+    clearForgeAutosave();
     hud.setMessage(`Saved as "${trimmed}".`);
     setTimeout(() => hud.setMessage(null), 1600);
   }
@@ -391,6 +413,10 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     handlePointerLockChange,
     handleLeftClick,
     dispose() {
+      if (autosaveTimer !== null) {
+        window.clearTimeout(autosaveTimer);
+        autosaveTimer = null;
+      }
       inspector.dispose();
       palette.dispose();
       flycam.dispose();

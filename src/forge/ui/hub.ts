@@ -1,4 +1,5 @@
 import { createForgeLibrary, type ForgeLibraryIndexEntry } from "../library";
+import { loadForgeAutosave, clearForgeAutosave, type ForgeAutosaveSnapshot } from "../autosave";
 
 export interface HubActions {
   onStartNew(template: "blank" | "arena" | "tower" | "copy-campaign"): void;
@@ -7,6 +8,7 @@ export interface HubActions {
   onDeleteEntry(entryId: string): void;
   onImportFile(file: File): void;
   onCancel(): void;
+  onRecoverAutosave(snapshot: ForgeAutosaveSnapshot): void;
 }
 
 export interface HubHandle {
@@ -22,6 +24,14 @@ export function createForgeHub(actions: HubActions): HubHandle {
   function render(): void {
     if (!root) return;
     const entries = library.listEntries();
+    const autosave = loadForgeAutosave();
+    const banner = autosave
+      ? `<div class="forge-hub__banner">
+          <p>Autosave from ${new Date(autosave.savedAtMs).toLocaleString()} found.</p>
+          <button type="button" data-hub-recover>Restore</button>
+          <button type="button" data-hub-discard>Discard</button>
+        </div>`
+      : "";
     root.innerHTML = `
       <div class="forge-hub__panel">
         <header class="forge-hub__header">
@@ -29,6 +39,7 @@ export function createForgeHub(actions: HubActions): HubHandle {
           <p>Build, save, and playtest your own Got Motion routes.</p>
           <button type="button" data-hub-cancel class="forge-hub__ghost">Back to Main Menu</button>
         </header>
+        ${banner}
 
         <section class="forge-hub__section">
           <h2>Start New</h2>
@@ -55,6 +66,16 @@ export function createForgeHub(actions: HubActions): HubHandle {
       </div>
     `;
 
+    if (autosave) {
+      root.querySelector("[data-hub-recover]")?.addEventListener("click", () => {
+        clearForgeAutosave();
+        actions.onRecoverAutosave(autosave);
+      });
+      root.querySelector("[data-hub-discard]")?.addEventListener("click", () => {
+        clearForgeAutosave();
+        render();
+      });
+    }
     root.querySelector("[data-hub-cancel]")!.addEventListener("click", () => actions.onCancel());
     root.querySelectorAll<HTMLElement>("[data-hub-template]").forEach((btn) => {
       btn.addEventListener("click", () => {
