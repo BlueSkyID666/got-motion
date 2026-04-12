@@ -87,6 +87,8 @@ import { createWorldVisuals, type WorldVisuals } from "../render/objects/createW
 import { createCampaignOverlay } from "../ui/createCampaignOverlay";
 import { createHud } from "../ui/createHud";
 import { createArcadeAudio } from "../audio/createArcadeAudio";
+import { createEmptySerializedLevel, deserializeSerializedLevel } from "./content/level";
+import { createForgeSession, type ForgeSessionHandle } from "../forge/createForgeSession";
 
 const FIXED_STEP = 1 / 60;
 const GHOST_SAMPLE_INTERVAL_MS = 55;
@@ -269,6 +271,7 @@ export async function createGame(surface: HTMLElement): Promise<void> {
   const cameraRight = new THREE.Vector3();
 
   let currentRuntime: LevelRuntime | null = null;
+  let forgeSession: ForgeSessionHandle | null = null;
   let selectedLevelIndex = 0;
   let mode: GameMode = "title";
   let overlayView: OverlayState["view"] = "main";
@@ -1384,7 +1387,9 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     });
 
     playerPositionVector.set(playerPosition.x, playerPosition.y, playerPosition.z);
-    cameraRig.update(playerPositionVector, velocityVector, deltaSeconds);
+    if (mode !== "forge") {
+      cameraRig.update(playerPositionVector, velocityVector, deltaSeconds);
+    }
     updateHud();
     rendererBundle.renderer.render(currentRuntime.scene, cameraRig.camera);
     performanceStats.renderMs = smoothMetric(
@@ -1567,6 +1572,13 @@ export async function createGame(surface: HTMLElement): Promise<void> {
               focusLabel: overlayFocus?.label ?? null,
             },
       menu: overlayState?.mode ?? null,
+      forge:
+        mode === "forge" && forgeSession
+          ? {
+              subState: forgeSession.getSubState(),
+              flycam: forgeSession.getFlycamPosition(),
+            }
+          : null,
     });
   }
 
@@ -1638,17 +1650,43 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     updateOverlay();
   }
 
+  function requestForgePointerLock(): void {
+    if (mode !== "forge") return;
+    rendererBundle.renderer.domElement.requestPointerLock();
+  }
+
   function enterForgeMode(): void {
+    if (!currentRuntime) return;
     mode = "forge";
-    overlayView = "routes"; // temporary placeholder until Task 12 adds the hub
-    setOverlayNotice("accent", "Forge mode stub. Press M to return.");
+    overlayView = "routes";
+    clearOverlayNotice();
+
+    const emptyLevel = deserializeSerializedLevel(createEmptySerializedLevel());
+    currentRuntime.visuals.syncLevel(emptyLevel);
+    currentRuntime.level = emptyLevel;
+
+    forgeSession = createForgeSession({
+      camera: cameraRig.camera,
+      scene: currentRuntime.scene,
+      renderer: rendererBundle.renderer,
+      hudHost: hudRoot!,
+      worldVisuals: currentRuntime.visuals,
+      level: emptyLevel,
+      onExit: () => exitForgeMode(),
+    });
+
+    rendererBundle.renderer.domElement.addEventListener("click", requestForgePointerLock);
     updateOverlay();
     updateHud();
   }
 
   function exitForgeMode(): void {
+    rendererBundle.renderer.domElement.removeEventListener("click", requestForgePointerLock);
+    if (document.pointerLockElement) document.exitPointerLock();
+    forgeSession?.dispose();
+    forgeSession = null;
     mode = "title";
-    openTitleMenu();
+    void loadLevel(selectedLevelIndex).then(() => openTitleMenu());
   }
 
   function reloadCheckpoint(runtime: LevelRuntime, reason: string, applyPenalty: boolean) {
@@ -3640,6 +3678,10 @@ export async function createGame(surface: HTMLElement): Promise<void> {
       }
     }
 
+    if (mode === "forge" && forgeSession) {
+      forgeSession.update(deltaSeconds);
+    }
+
     performanceStats.frameMs = smoothMetric(performanceStats.frameMs, deltaSeconds * 1000);
     performanceStats.fps = smoothMetric(
       performanceStats.fps,
@@ -3648,6 +3690,33 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     renderCurrentFrame(deltaSeconds);
     requestAnimationFrame(frame);
   };
+
+  document.addEventListener("pointerlockchange", () => {
+    const locked = document.pointerLockElement === rendererBundle.renderer.domElement;
+    forgeSession?.handlePointerLockChange(locked);
+  });
+
+  document.addEventListener("mousemove", (event) => {
+    if (mode !== "forge") return;
+    if (document.pointerLockElement !== rendererBundle.renderer.domElement) return;
+    forgeSession?.handleMouseMove(event.movementX, event.movementY);
+  });
+
+  window.addEventListener("keydown", (event) => {
+    if (mode !== "forge") return;
+    if (forgeSession?.handleKeyDown(event)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, { capture: true });
+
+  window.addEventListener("keyup", (event) => {
+    if (mode !== "forge") return;
+    if (forgeSession?.handleKeyUp(event)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, { capture: true });
 
   updateHud();
   requestAnimationFrame(frame);
