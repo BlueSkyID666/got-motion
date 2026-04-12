@@ -136,7 +136,7 @@ declare global {
   }
 }
 
-type GameMode = "title" | "pause" | "playing" | "results";
+type GameMode = "title" | "pause" | "playing" | "results" | "forge";
 type TrapdoorPhase = "arming" | "open";
 
 interface TrapdoorRuntimeState {
@@ -1060,7 +1060,7 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     const runtime = currentRuntime;
 
     return buildMenuOverlayState({
-      mode: mode === "playing" ? "title" : mode,
+      mode: mode === "playing" || mode === "forge" ? "title" : mode,
       overlayView,
       selectedLevelIndex,
       levels: campaignLevels,
@@ -1638,6 +1638,19 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     updateOverlay();
   }
 
+  function enterForgeMode(): void {
+    mode = "forge";
+    overlayView = "routes"; // temporary placeholder until Task 12 adds the hub
+    setOverlayNotice("accent", "Forge mode stub. Press M to return.");
+    updateOverlay();
+    updateHud();
+  }
+
+  function exitForgeMode(): void {
+    mode = "title";
+    openTitleMenu();
+  }
+
   function reloadCheckpoint(runtime: LevelRuntime, reason: string, applyPenalty: boolean) {
     runtime.physics.resetPlayer(runtime.activeCheckpointPosition);
     runtime.energy = Math.max(applyPenalty ? 24 : 42, runtime.energy * (applyPenalty ? 0.55 : 0.82));
@@ -2140,6 +2153,11 @@ export async function createGame(surface: HTMLElement): Promise<void> {
       return;
     }
 
+    if (action === "forge") {
+      enterForgeMode();
+      return;
+    }
+
     if (action === "chapterBeginner") {
       await switchCampaignChapter("Beginner");
       return;
@@ -2507,6 +2525,9 @@ export async function createGame(surface: HTMLElement): Promise<void> {
       } else if (mode === "results") {
         triggerMenuBackSound();
         openTitleMenu();
+      } else if (mode === "forge") {
+        triggerMenuBackSound();
+        exitForgeMode();
       }
     }
 

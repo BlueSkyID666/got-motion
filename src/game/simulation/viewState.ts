@@ -311,6 +311,15 @@ function buildMainMenuState(input: {
         tone: "accent",
       },
       {
+        section: "forge",
+        action: "forge",
+        label: "Forge",
+        description: "Build and playtest your own routes.",
+        badge: "New",
+        active: activeSection === "forge",
+        tone: "accent",
+      },
+      {
         section: "multiplayer",
         action: "multiplayer",
         label: "Multiplayer",
