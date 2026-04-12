@@ -12,6 +12,7 @@ import { createPlacement } from "./placement";
 import { createForgePalette } from "./ui/palette";
 import { createForgeInspector, type InspectorHandle, type InspectorSelection } from "./ui/inspector";
 import type { CollectionKey } from "../shared/objectSchema";
+import { createForgeLibrary, captureThumbnailFromCanvas } from "./library";
 
 export type ForgeSubState = "build" | "play";
 
@@ -57,8 +58,11 @@ interface FlyInputState extends FlycamInput {}
 export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
   const flycam = createFlycam(deps.camera);
   const hud = createForgeHud(deps.hudHost);
+  const library = createForgeLibrary();
 
   let subState: ForgeSubState = "build";
+  let openEntryId: string | null = null;
+  let openEntryName: string | null = null;
   let currentSerialized: SerializedLevelDefinition = deps.serializedLevel;
   // Deserialized runtime level — kept in sync via the commandStack onChange callback.
   // Reserved for Task 9 selection queries and future runtime lookups.
@@ -230,6 +234,41 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     hud.setMessage("Marble reset to spawn.");
   }
 
+  function saveCurrent(): void {
+    if (!openEntryId) {
+      saveAs();
+      return;
+    }
+    const thumbnailDataUrl = captureThumbnailFromCanvas(deps.renderer.domElement);
+    library.saveEntry({
+      id: openEntryId,
+      name: openEntryName ?? "Untitled",
+      author: "",
+      level: currentSerialized,
+      thumbnailDataUrl,
+    });
+    hud.setMessage("Saved.");
+    setTimeout(() => hud.setMessage(null), 1600);
+  }
+
+  function saveAs(): void {
+    const name = window.prompt("Route name:", openEntryName ?? currentSerialized.name ?? "Untitled");
+    if (name === null) return; // user cancelled
+    const trimmed = name.trim() || "Untitled";
+    const thumbnailDataUrl = captureThumbnailFromCanvas(deps.renderer.domElement);
+    const meta = library.saveEntry({
+      id: openEntryId ?? undefined,
+      name: trimmed,
+      author: "",
+      level: currentSerialized,
+      thumbnailDataUrl,
+    });
+    openEntryId = meta.id;
+    openEntryName = meta.name;
+    hud.setMessage(`Saved as "${trimmed}".`);
+    setTimeout(() => hud.setMessage(null), 1600);
+  }
+
   // level.start is [x, y, z]
   const spawnX = deps.level.start[0];
   const spawnY = deps.level.start[1];
@@ -260,7 +299,14 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
 
     switch (event.code) {
       case "KeyW": input.forward = true; return true;
-      case "KeyS": input.back = true; return true;
+      case "KeyS":
+        if (event.ctrlKey || event.metaKey) {
+          if (event.shiftKey) saveAs();
+          else saveCurrent();
+          return true;
+        }
+        input.back = true;
+        return true;
       case "KeyA": input.left = true; return true;
       case "KeyD": input.right = true; return true;
       case "Space": input.up = true; return true;
