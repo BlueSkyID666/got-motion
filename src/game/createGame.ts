@@ -87,8 +87,10 @@ import { createWorldVisuals, type WorldVisuals } from "../render/objects/createW
 import { createCampaignOverlay } from "../ui/createCampaignOverlay";
 import { createHud } from "../ui/createHud";
 import { createArcadeAudio } from "../audio/createArcadeAudio";
-import { createEmptySerializedLevel, deserializeSerializedLevel } from "./content/level";
+import { createEmptySerializedLevel, deserializeSerializedLevel, validateSerializedLevelDefinition, type SerializedLevelDefinition } from "./content/level";
 import { createForgeSession, type ForgeSessionHandle, type RuntimeForgeHooks } from "../forge/createForgeSession";
+import { createForgeHub, type HubHandle } from "../forge/ui/hub";
+import { createForgeLibrary } from "../forge/library";
 
 const FIXED_STEP = 1 / 60;
 const GHOST_SAMPLE_INTERVAL_MS = 55;
@@ -272,6 +274,7 @@ export async function createGame(surface: HTMLElement): Promise<void> {
 
   let currentRuntime: LevelRuntime | null = null;
   let forgeSession: ForgeSessionHandle | null = null;
+  let forgeHub: HubHandle | null = null;
   let selectedLevelIndex = 0;
   let mode: GameMode = "title";
   let overlayView: OverlayState["view"] = "main";
@@ -1666,24 +1669,8 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     }
   }
 
-  function enterForgeMode(): void {
-    if (!currentRuntime) return;
-    mode = "forge";
-    overlayView = "routes";
-    clearOverlayNotice();
-
-    const emptySerialized = createEmptySerializedLevel();
-    const emptyLevel = deserializeSerializedLevel(emptySerialized);
-    currentRuntime.visuals.syncLevel(emptyLevel);
-    currentRuntime.level = emptyLevel;
-
-    // Forge reuses the existing physics world. Static collision bodies from the
-    // previous campaign level remain present but are harmless in build sub-state
-    // (the marble is frozen). Task 10 handles the proper physics-side sync when
-    // play sub-state runs against Forge-placed geometry.
-    currentRuntime.physics.resetPlayer(emptyLevel.start);
-
-    const runtimeHooks: RuntimeForgeHooks = {
+  function buildForgeRuntimeHooks(): RuntimeForgeHooks {
+    return {
       freezeMarble() {
         if (!currentRuntime) return;
         currentRuntime.physics.playerBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
@@ -1745,6 +1732,84 @@ export async function createGame(surface: HTMLElement): Promise<void> {
         cameraRig.reset();
       },
     };
+  }
+
+  function createSerializedLevelFromTemplate(_template: "blank" | "arena" | "tower" | "copy-campaign"): SerializedLevelDefinition {
+    return createEmptySerializedLevel();
+  }
+
+  function enterForgeMode(): void {
+    if (!currentRuntime) return;
+    mode = "forge";
+    overlayView = "routes";
+    clearOverlayNotice();
+
+    // Show the hub — clear any stale world visuals so the background is empty.
+    const emptyLevel = deserializeSerializedLevel(createEmptySerializedLevel());
+    currentRuntime.visuals.syncLevel(emptyLevel);
+    currentRuntime.level = emptyLevel;
+    currentRuntime.physics.resetPlayer(emptyLevel.start);
+
+    forgeHub = createForgeHub({
+      onStartNew: (template) => {
+        forgeHub?.dispose();
+        forgeHub = null;
+        startForgeSession(createSerializedLevelFromTemplate(template));
+      },
+      onOpenEntry: (id) => {
+        const entry = createForgeLibrary().loadEntry(id);
+        if (!entry) return;
+        forgeHub?.dispose();
+        forgeHub = null;
+        startForgeSession(entry.level, { openEntryId: entry.id, openEntryName: entry.name });
+      },
+      onPlayEntry: (id) => {
+        const entry = createForgeLibrary().loadEntry(id);
+        if (!entry) return;
+        forgeHub?.dispose();
+        forgeHub = null;
+        startForgeSession(entry.level, { openEntryId: entry.id, openEntryName: entry.name, immediatePlay: true });
+      },
+      onDeleteEntry: (id) => {
+        createForgeLibrary().deleteEntry(id);
+        forgeHub?.refresh();
+      },
+      onImportFile: async (file) => {
+        const text = await file.text();
+        try {
+          const level = validateSerializedLevelDefinition(JSON.parse(text));
+          createForgeLibrary().saveEntry({
+            name: file.name.replace(/\.(level\.)?json$/i, ""),
+            author: "Imported",
+            level,
+            thumbnailDataUrl: null,
+          });
+          forgeHub?.refresh();
+        } catch (error) {
+          window.alert(`Failed to import: ${(error as Error).message}`);
+        }
+      },
+      onCancel: () => {
+        forgeHub?.dispose();
+        forgeHub = null;
+        fullExitForgeMode();
+      },
+    });
+    forgeHub.mount(hudRoot!);
+    rendererBundle.renderer.domElement.addEventListener("click", handleForgePlacementClick);
+    updateOverlay();
+    updateHud();
+  }
+
+  function startForgeSession(
+    level: SerializedLevelDefinition,
+    options: { openEntryId?: string; openEntryName?: string; immediatePlay?: boolean } = {},
+  ): void {
+    if (!currentRuntime) return;
+    const runtimeLevel = deserializeSerializedLevel(level);
+    currentRuntime.visuals.syncLevel(runtimeLevel);
+    currentRuntime.level = runtimeLevel;
+    currentRuntime.physics.resetPlayer(runtimeLevel.start);
 
     forgeSession = createForgeSession({
       camera: cameraRig.camera,
@@ -1752,23 +1817,48 @@ export async function createGame(surface: HTMLElement): Promise<void> {
       renderer: rendererBundle.renderer,
       hudHost: hudRoot!,
       worldVisuals: currentRuntime.visuals,
-      level: emptyLevel,
-      serializedLevel: emptySerialized,
-      runtimeHooks,
+      level: runtimeLevel,
+      serializedLevel: level,
+      runtimeHooks: buildForgeRuntimeHooks(),
+      openEntryId: options.openEntryId,
+      openEntryName: options.openEntryName,
     });
 
+    if (options.immediatePlay) {
+      forgeSession.enterPlaySubState();
+    }
+
     rendererBundle.renderer.domElement.addEventListener("click", requestForgePointerLock);
-    rendererBundle.renderer.domElement.addEventListener("click", handleForgePlacementClick);
     updateOverlay();
     updateHud();
   }
 
   function exitForgeMode(): void {
+    // M key in forge sub-state: if a session is active, return to hub.
+    // If just the hub is showing, do a full exit.
+    if (forgeSession !== null) {
+      // Return to hub.
+      rendererBundle.renderer.domElement.removeEventListener("click", requestForgePointerLock);
+      if (document.pointerLockElement) document.exitPointerLock();
+      forgeSession.dispose();
+      forgeSession = null;
+      enterForgeMode();
+    } else {
+      // Hub is showing — fully exit.
+      forgeHub?.dispose();
+      forgeHub = null;
+      fullExitForgeMode();
+    }
+  }
+
+  function fullExitForgeMode(): void {
     rendererBundle.renderer.domElement.removeEventListener("click", requestForgePointerLock);
     rendererBundle.renderer.domElement.removeEventListener("click", handleForgePlacementClick);
     if (document.pointerLockElement) document.exitPointerLock();
     forgeSession?.dispose();
     forgeSession = null;
+    forgeHub?.dispose();
+    forgeHub = null;
     mode = "title";
     void loadLevel(selectedLevelIndex).then(() => openTitleMenu());
   }

@@ -33,6 +33,8 @@ export interface ForgeSessionDeps {
   level: LevelDefinition;
   serializedLevel: SerializedLevelDefinition;
   runtimeHooks: RuntimeForgeHooks;
+  openEntryId?: string;
+  openEntryName?: string;
 }
 
 export interface ForgeSessionHandle {
@@ -51,6 +53,7 @@ export interface ForgeSessionHandle {
   getUndoDepth(): number;
   getRedoDepth(): number;
   getLevel(): SerializedLevelDefinition;
+  enterPlaySubState(): void;
 }
 
 interface FlyInputState extends FlycamInput {}
@@ -61,8 +64,8 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
   const library = createForgeLibrary();
 
   let subState: ForgeSubState = "build";
-  let openEntryId: string | null = null;
-  let openEntryName: string | null = null;
+  let openEntryId: string | null = deps.openEntryId ?? null;
+  let openEntryName: string | null = deps.openEntryName ?? null;
   let currentSerialized: SerializedLevelDefinition = deps.serializedLevel;
   // Deserialized runtime level — kept in sync via the commandStack onChange callback.
   // Reserved for Task 9 selection queries and future runtime lookups.
@@ -409,5 +412,6 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     getUndoDepth: () => commandStack.undoDepth(),
     getRedoDepth: () => commandStack.redoDepth(),
     getLevel: () => commandStack.getLevel(),
+    enterPlaySubState: () => enterPlay(),
   };
 }

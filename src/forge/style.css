@@ -199,3 +199,162 @@
   color: #5a6485;
   text-align: center;
 }
+
+/* ── Hub landing screen ───────────────────────────────────────────────────── */
+
+.forge-hub {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 48px 24px;
+  background: rgba(8, 10, 16, 0.9);
+  overflow-y: auto;
+  z-index: 70;
+  pointer-events: auto;
+}
+
+.forge-hub__panel {
+  width: min(960px, 100%);
+  color: #e8ecf6;
+  font-family: inherit;
+}
+
+.forge-hub__header h1 {
+  margin: 0 0 4px;
+  font-size: 28px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.forge-hub__header p {
+  margin: 0 0 12px;
+  color: #9aa3bc;
+}
+
+.forge-hub__ghost {
+  padding: 6px 12px;
+  background: transparent;
+  border: 1px solid #3a4056;
+  border-radius: 6px;
+  color: #e8ecf6;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+
+.forge-hub__section {
+  margin-top: 32px;
+}
+
+.forge-hub__section h2 {
+  margin: 0 0 12px;
+  font-size: 14px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #9aa3bc;
+}
+
+.forge-hub__templates {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+
+.forge-hub__templates button {
+  padding: 18px 12px;
+  background: #11141c;
+  border: 1px solid #2a2f3d;
+  border-radius: 10px;
+  color: #e8ecf6;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 500;
+}
+
+.forge-hub__templates button:hover {
+  border-color: #4058ff;
+}
+
+.forge-hub__entries {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+}
+
+.forge-hub__entry {
+  display: flex;
+  flex-direction: column;
+  background: #11141c;
+  border: 1px solid #2a2f3d;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.forge-hub__thumb {
+  aspect-ratio: 16 / 9;
+  background: #070a12;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.forge-hub__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.forge-hub__thumb-placeholder {
+  color: #5a6485;
+  font-size: 12px;
+}
+
+.forge-hub__entry-body {
+  padding: 12px;
+}
+
+.forge-hub__entry-body h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+
+.forge-hub__meta {
+  margin: 0;
+  font-size: 11px;
+  color: #9aa3bc;
+}
+
+.forge-hub__entry-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.forge-hub__entry-actions button {
+  flex: 1;
+  padding: 6px 8px;
+  background: #1a1f2b;
+  border: 1px solid #2a2f3d;
+  border-radius: 6px;
+  color: #e8ecf6;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+}
+
+.forge-hub__entry-actions button:hover {
+  background: #222838;
+}
+
+.forge-hub__danger {
+  background: #331a1e !important;
+  border-color: #6a2a30 !important;
+  color: #f8c6c8 !important;
+}
+
+.forge-hub__empty {
+  color: #5a6485;
+  font-size: 12px;
+}
