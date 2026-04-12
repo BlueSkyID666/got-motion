@@ -1404,3 +1404,43 @@ Level editor roadmap
   - next strongest game-facing pass:
     - add a stronger route-launch transition or featured-route backdrop treatment
     - or upgrade the route browser itself so its difficulty view matches the new slimmer cabinet language
+
+## 2026-04-12 - Forge Mode Ship (In-Game Authoring + Library)
+
+- Scope:
+  - built the in-game Forge authoring mode described in `docs/superpowers/specs/2026-04-12-forge-mode-design.md`
+  - executed the 19-task plan in `docs/superpowers/plans/2026-04-12-forge-mode.md` via subagent-driven development
+  - community hosting and multiplayer lobbies are deferred to their own future specs
+- Major changes:
+  - new `src/forge/` folder containing `createForgeSession.ts`, `flycam.ts`, `placement.ts`, `commands.ts`, `library.ts`, `autosave.ts`, `validation.ts`, `templates.ts`, plus `ui/` submodules (`hub.ts`, `palette.ts`, `inspector.ts`, `hud.ts`) and `style.css`
+  - `objectSchema.ts` and `prefabs.ts` moved to `src/shared/` so external editor and Forge share one source of truth
+  - extracted `src/shared/transformGizmo.ts`
+  - external editor gizmo hotkeys migrated `W/E/R` → `1/2/3` to free the letter keys for Forge's flycam and reset-run
+  - `createWorldVisuals.syncLevel` diff method added so Forge edit mutations reconcile the live render + physics state; all 17 per-family helpers now tag their top-level scene object with `userData.forgeObjectId` for click-to-select
+  - new `"forge"` top-level mode in `createGame.ts` with a `Forge` destination in the main-menu nav rail
+- Forge feature summary:
+  - flycam build sub-state (WASD + mouse-look inside pointer lock, sprint, vertical)
+  - Q opens object palette (all 17 object families available day one); click in the world to place
+  - click-to-select on existing objects via raycast + parent-chain `forgeObjectId` walker
+  - right-side inspector panel driven by `objectSchema.ts` descriptors; property edits commit as `createSetPropertyCommand` entries on the undo stack
+  - Ctrl+Z undo, Ctrl+Shift+Z redo, 50-entry history cap
+  - Tab toggles to play sub-state: marble physics resume, chase camera re-attaches via `cameraRig.reset()`, time-based simulation advances
+  - R resets the marble to spawn and clears all run state (including trapdoors via `resetTrapdoors`)
+  - Ctrl+S saves to library with 320x180 thumbnail, Ctrl+Shift+S "Save As", Ctrl+E exports to `.level.json`, Ctrl+O imports a file
+  - hub landing screen with templates (Blank / Arena / Tower / Copy Campaign Route), My Levels browser, file import, autosave recovery banner
+  - validation pill surfaces schema + playability warnings; Save prompts for confirmation on schema errors; hub Play button disabled for non-playable entries
+  - autosave every 1.4s after edits; recovery banner on hub if autosave survives a reload
+  - unsaved-changes guard via `beforeunload` + `confirmDiscardIfDirty` on both hub and main-menu exits
+  - complexity meter (heavy > 300, extreme > 600) + undo/redo depth meter + dirty indicator on HUD
+- Out of scope for this pass:
+  - community hosting (2 custom levels per user on a shared backend) — separate spec
+  - multiplayer lobbies using custom levels — separate spec (needs netcode design)
+  - `.remove` helpers in `createWorldVisuals` do not yet dispose Three.js geometries and materials; for continuous Forge editing this means GPU resources accumulate until the session is torn down. Follow-up: add a shared `disposeGroup` helper and wire it into every `remove*Visual`.
+- Verification:
+  - `npm run build` passes at HEAD of `feature/forge-mode`
+  - 19 bite-sized tasks each landed as its own commit; subagent-driven development with spec-compliance + code-quality reviews per task
+  - interactive smoke is left to the developer per user preference ("since this is a browser game no need to show in browser just develop and i can test")
+- Next useful pass:
+  - dispose geometries/materials on `syncLevel` removal (flagged in Task 4 review)
+  - dedicated Forge cleanup pass for the chase-camera jump on first Play toggle (now uses `cameraRig.reset()` which is adequate but a velocity-aligned snap would be smoother)
+  - start the community hosting spec and the multiplayer lobby spec as separate brainstorms

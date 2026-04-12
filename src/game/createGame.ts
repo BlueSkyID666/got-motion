@@ -1585,15 +1585,27 @@ export async function createGame(surface: HTMLElement): Promise<void> {
               focusLabel: overlayFocus?.label ?? null,
             },
       menu: overlayState?.mode ?? null,
-      forge:
-        mode === "forge" && forgeSession
-          ? {
-              subState: forgeSession.getSubState(),
-              flycam: forgeSession.getFlycamPosition(),
-              undoDepth: forgeSession.getUndoDepth(),
-              redoDepth: forgeSession.getRedoDepth(),
-            }
-          : null,
+      forge: (() => {
+        if (mode !== "forge" || !forgeSession) return null;
+        const fValidation = forgeSession.getValidation();
+        return {
+          subState: forgeSession.getSubState(),
+          flycam: forgeSession.getFlycamPosition(),
+          undoDepth: forgeSession.getUndoDepth(),
+          redoDepth: forgeSession.getRedoDepth(),
+          complexity: forgeSession.getComplexity(),
+          dirty: forgeSession.hasUnsavedChanges(),
+          openEntryName: forgeSession.getOpenEntryName(),
+          validation: {
+            schemaValid: fValidation.schemaValid,
+            playable: fValidation.playable,
+            messages: fValidation.messages,
+          },
+          library: {
+            entryCount: createForgeLibrary().listEntries().length,
+          },
+        };
+      })(),
     });
   }
 

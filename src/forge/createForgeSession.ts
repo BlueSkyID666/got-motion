@@ -58,6 +58,8 @@ export interface ForgeSessionHandle {
   getValidation(): ForgeValidationResult;
   enterPlaySubState(): void;
   hasUnsavedChanges(): boolean;
+  getOpenEntryName(): string | null;
+  getComplexity(): number;
 }
 
 interface FlyInputState extends FlycamInput {}
@@ -557,5 +559,7 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     getValidation: () => lastValidation,
     enterPlaySubState: () => enterPlay(),
     hasUnsavedChanges: () => dirty,
+    getOpenEntryName: () => openEntryName,
+    getComplexity: () => computeComplexity(currentSerialized),
   };
 }
