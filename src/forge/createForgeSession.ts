@@ -49,6 +49,8 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
 
   let subState: ForgeSubState = "build";
   let currentSerialized: SerializedLevelDefinition = deps.serializedLevel;
+  // Deserialized runtime level — kept in sync via the commandStack onChange callback.
+  // Reserved for Task 9 selection queries and future runtime lookups.
   let currentRuntime: LevelDefinition = deserializeSerializedLevel(currentSerialized);
 
   const commandStack: CommandStackHandle<SerializedLevelDefinition> = createCommandStack<SerializedLevelDefinition>(
@@ -83,6 +85,7 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
   }
 
   function handleLeftClick(): void {
+    if (subState !== "build") return;
     if (!placement.getIntent()) return;
     const command = placement.tryPlaceAtCrosshair(deps.camera, deps.scene, currentSerialized);
     if (command) {
