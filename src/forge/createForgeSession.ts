@@ -57,6 +57,7 @@ export interface ForgeSessionHandle {
   getLevel(): SerializedLevelDefinition;
   getValidation(): ForgeValidationResult;
   enterPlaySubState(): void;
+  hasUnsavedChanges(): boolean;
 }
 
 interface FlyInputState extends FlycamInput {}
@@ -79,6 +80,16 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
   let lastValidation: ForgeValidationResult = validateForgeLevel(currentSerialized);
 
   let selection: InspectorSelection | null = null;
+  let dirty = false;
+
+  const beforeUnloadHandler = (event: BeforeUnloadEvent): string | void => {
+    if (dirty) {
+      event.preventDefault();
+      event.returnValue = "You have unsaved Forge changes.";
+      return "You have unsaved Forge changes.";
+    }
+  };
+  window.addEventListener("beforeunload", beforeUnloadHandler);
 
   function findEntry(
     collection: CollectionKey,
@@ -110,6 +121,7 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
       rearmAutosave();
       lastValidation = validateForgeLevel(nextSerialized);
       hud.setValidation(lastValidation);
+      dirty = true;
     },
   );
 
@@ -281,6 +293,7 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
       thumbnailDataUrl,
     });
     clearForgeAutosave();
+    dirty = false;
     hud.setMessage("Saved.");
     setTimeout(() => hud.setMessage(null), 1600);
   }
@@ -305,6 +318,7 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     openEntryId = meta.id;
     openEntryName = meta.name;
     clearForgeAutosave();
+    dirty = false;
     hud.setMessage(`Saved as "${trimmed}".`);
     setTimeout(() => hud.setMessage(null), 1600);
   }
@@ -487,6 +501,7 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
         window.clearTimeout(autosaveTimer);
         autosaveTimer = null;
       }
+      window.removeEventListener("beforeunload", beforeUnloadHandler);
       inspector.dispose();
       palette.dispose();
       flycam.dispose();
@@ -510,5 +525,6 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     getLevel: () => commandStack.getLevel(),
     getValidation: () => lastValidation,
     enterPlaySubState: () => enterPlay(),
+    hasUnsavedChanges: () => dirty,
   };
 }

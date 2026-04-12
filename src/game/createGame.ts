@@ -1880,9 +1880,16 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     updateHud();
   }
 
+  function confirmDiscardIfDirty(): boolean {
+    if (!forgeSession?.hasUnsavedChanges()) return true;
+    return window.confirm("You have unsaved Forge changes. Leave anyway?");
+  }
+
   function exitForgeMode(): void {
     // M key in forge sub-state: if a session is active, return to hub.
     // If just the hub is showing, do a full exit.
+    if (!confirmDiscardIfDirty()) return;
+
     if (forgeSession !== null) {
       // Return to hub.
       rendererBundle.renderer.domElement.removeEventListener("click", requestForgePointerLock);
