@@ -188,7 +188,7 @@ app.innerHTML = `
             Orbit with mouse drag, zoom with wheel, click scene objects to select them. Saved
             <code>${SERIALIZED_LEVEL_EXTENSION}</code> files dropped into
             <code>src/game/content/serialized/levels</code> auto-load as extra campaign routes.
-            Shortcuts: <code>W/E/R</code> switch transform mode, <code>F</code> frames selection,
+            Shortcuts: <code>1/2/3</code> switch transform mode, <code>F</code> frames selection,
             <code>Shift+F</code> frames the route, and <code>Arrows / PageUp / PageDown</code> nudge the
             selected object by the current grid step.
           </p>
@@ -1476,7 +1476,7 @@ window.addEventListener("keydown", (event) => {
     return;
   }
 
-  if (event.key.toLowerCase() === "w") {
+  if (event.key === "1") {
     event.preventDefault();
     state.transformMode = "translate";
     setStatus("info", "Transform mode set to translate.");
@@ -1484,7 +1484,7 @@ window.addEventListener("keydown", (event) => {
     return;
   }
 
-  if (event.key.toLowerCase() === "e") {
+  if (event.key === "2") {
     event.preventDefault();
     state.transformMode = "rotate";
     setStatus("info", "Transform mode set to rotate.");
@@ -1492,7 +1492,7 @@ window.addEventListener("keydown", (event) => {
     return;
   }
 
-  if (event.key.toLowerCase() === "r") {
+  if (event.key === "3") {
     event.preventDefault();
     state.transformMode = "scale";
     setStatus("info", "Transform mode set to scale.");
