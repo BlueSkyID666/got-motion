@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
+import { createTransformGizmo, type TransformGizmoHandle } from "../shared/transformGizmo";
 
 import type { CollectionKey, TransformMode } from "../shared/objectSchema";
 import type { Vec3 } from "../game/content/level";
@@ -298,9 +298,32 @@ export function createPreviewScene(
   controls.enableDamping = true;
   controls.target.set(0, 2, 12);
 
-  const transformControls = new TransformControls(camera, renderer.domElement);
-  transformControls.setSpace("world");
-  const transformHelper = transformControls.getHelper();
+  let isTransforming = false;
+  let transformDirty = false;
+
+  const gizmo: TransformGizmoHandle = createTransformGizmo(camera, renderer.domElement, {
+    onDragStart: () => {
+      isTransforming = true;
+      controls.enabled = false;
+    },
+    onDragEnd: () => {
+      isTransforming = false;
+      controls.enabled = true;
+      if (transformDirty && activeSelectionToken) {
+        const object = selectionTargets.get(activeSelectionToken);
+        const binding = selectionBindings.get(activeSelectionToken);
+        if (object && binding) {
+          onTransformCommit(activeSelectionToken, getTransformPayload(binding, object));
+        }
+        transformDirty = false;
+      }
+    },
+    onChange: () => {
+      transformDirty = true;
+    },
+  });
+  gizmo.controls.setSpace("world");
+  const transformHelper = gizmo.controls.getHelper();
   scene.add(transformHelper);
 
   const ambient = new THREE.AmbientLight("#b9e7ff", 1.1);
@@ -329,8 +352,6 @@ export function createPreviewScene(
   let animationFrame = 0;
   let lastCameraTarget = "";
   let activeSelectionToken: string | null = null;
-  let isTransforming = false;
-  let transformDirty = false;
 
   function resize() {
     const width = Math.max(host.clientWidth, 320);
@@ -397,7 +418,7 @@ export function createPreviewScene(
 
   function attachTransformControls(selectionToken: string | null) {
     activeSelectionToken = selectionToken;
-    transformControls.detach();
+    gizmo.attach(null);
     if (!selectionToken) {
       return;
     }
@@ -409,7 +430,7 @@ export function createPreviewScene(
       return;
     }
 
-    transformControls.attach(object);
+    gizmo.attach(object);
   }
 
   function rebuild(level: SerializedLevelDefinition, options: PreviewRenderOptions) {
@@ -418,7 +439,7 @@ export function createPreviewScene(
     selectionBindings.clear();
     clearGroup(objectGroup);
     clearGroup(overlayGroup);
-    transformControls.detach();
+    gizmo.attach(null);
     syncGrid(options.snapStep);
     syncCameraTarget(level);
 
@@ -622,10 +643,10 @@ export function createPreviewScene(
       });
     });
 
-    transformControls.setMode(options.transformMode);
-    transformControls.translationSnap = options.snapEnabled ? options.snapStep : null;
-    transformControls.rotationSnap = options.snapEnabled ? Math.PI / 12 : null;
-    transformControls.scaleSnap = options.snapEnabled ? Math.max(0.25, options.snapStep * 0.25) : null;
+    gizmo.setMode(options.transformMode);
+    gizmo.setSnap(options.snapEnabled ? options.snapStep : null);
+    gizmo.setRotationSnap(options.snapEnabled ? Math.PI / 12 : null);
+    gizmo.controls.scaleSnap = options.snapEnabled ? Math.max(0.25, options.snapStep * 0.25) : null;
 
     attachTransformControls(options.selectedToken);
 
@@ -633,25 +654,6 @@ export function createPreviewScene(
       addSelectionHighlight(overlayGroup, selectionTargets.get(options.selectedToken)!);
     }
   }
-
-  transformControls.addEventListener("dragging-changed", (event) => {
-    const dragging = Boolean((event as { value?: unknown }).value);
-    isTransforming = dragging;
-    controls.enabled = !dragging;
-
-    if (!dragging && transformDirty && activeSelectionToken) {
-      const object = selectionTargets.get(activeSelectionToken);
-      const binding = selectionBindings.get(activeSelectionToken);
-      if (object && binding) {
-        onTransformCommit(activeSelectionToken, getTransformPayload(binding, object));
-      }
-      transformDirty = false;
-    }
-  });
-
-  transformControls.addEventListener("objectChange", () => {
-    transformDirty = true;
-  });
 
   renderer.domElement.addEventListener("pointerdown", (event) => {
     if (isTransforming) {
@@ -697,8 +699,7 @@ export function createPreviewScene(
     dispose() {
       resizeObserver.disconnect();
       window.cancelAnimationFrame(animationFrame);
-      transformControls.detach();
-      transformControls.dispose();
+      gizmo.dispose();
       controls.dispose();
       clearGroup(objectGroup);
       clearGroup(overlayGroup);
