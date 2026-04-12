@@ -1577,6 +1577,8 @@ export async function createGame(surface: HTMLElement): Promise<void> {
           ? {
               subState: forgeSession.getSubState(),
               flycam: forgeSession.getFlycamPosition(),
+              undoDepth: forgeSession.getUndoDepth(),
+              redoDepth: forgeSession.getRedoDepth(),
             }
           : null,
     });

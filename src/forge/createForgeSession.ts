@@ -5,6 +5,7 @@ import type { LevelDefinition } from "../game/content/types";
 import type { WorldVisuals } from "../render/objects/createWorldVisuals";
 import { createFlycam, type FlycamInput } from "./flycam";
 import { createForgeHud } from "./ui/hud";
+import { createCommandStack, type CommandStackHandle, type ForgeCommand } from "./commands";
 
 export type ForgeSubState = "build" | "play";
 
@@ -26,6 +27,12 @@ export interface ForgeSessionHandle {
   dispose(): void;
   getSubState(): ForgeSubState;
   getFlycamPosition(): { x: number; y: number; z: number };
+  applyCommand(command: ForgeCommand): void;
+  undo(): void;
+  redo(): void;
+  getUndoDepth(): number;
+  getRedoDepth(): number;
+  getLevel(): LevelDefinition;
 }
 
 interface FlyInputState extends FlycamInput {}
@@ -35,6 +42,28 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
   const hud = createForgeHud(deps.hudHost);
 
   let subState: ForgeSubState = "build";
+  let currentLevel = deps.level;
+
+  const commandStack: CommandStackHandle = createCommandStack(
+    currentLevel,
+    (nextLevel) => {
+      currentLevel = nextLevel;
+      deps.worldVisuals.syncLevel(nextLevel);
+    },
+  );
+
+  function applyCommand(command: ForgeCommand): void {
+    commandStack.apply(command);
+  }
+
+  function undo(): void {
+    commandStack.undo();
+  }
+
+  function redo(): void {
+    commandStack.redo();
+  }
+
   const input: FlyInputState = {
     forward: false,
     back: false,
@@ -70,6 +99,13 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
       case "ControlRight": input.down = true; return true;
       case "ShiftLeft":
       case "ShiftRight": input.sprint = true; return true;
+      case "KeyZ":
+        if (event.ctrlKey || event.metaKey) {
+          if (event.shiftKey) redo();
+          else undo();
+          return true;
+        }
+        return false;
       default:
         return false;
     }
@@ -129,5 +165,11 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
         z: flycam.camera.position.z,
       };
     },
+    applyCommand,
+    undo,
+    redo,
+    getUndoDepth: () => commandStack.undoDepth(),
+    getRedoDepth: () => commandStack.redoDepth(),
+    getLevel: () => commandStack.getLevel(),
   };
 }
