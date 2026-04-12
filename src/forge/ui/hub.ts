@@ -82,7 +82,7 @@ export function createForgeHub(actions: HubActions): HubHandle {
   function renderEntry(entry: ForgeLibraryIndexEntry): string {
     const date = new Date(entry.updatedAtMs).toLocaleString();
     const thumb = entry.thumbnailDataUrl
-      ? `<img src="${entry.thumbnailDataUrl}" alt="${entry.name} thumbnail" />`
+      ? `<img src="${entry.thumbnailDataUrl}" alt="${escapeHtml(entry.name)} thumbnail" />`
       : `<div class="forge-hub__thumb-placeholder">No preview</div>`;
     return `
       <article class="forge-hub__entry" data-hub-entry="${entry.id}">
