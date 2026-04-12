@@ -1,15 +1,17 @@
 import "./style.css";
-import { Vector3 } from "three";
-import type { PerspectiveCamera, Scene, WebGLRenderer } from "three";
+import { Raycaster, Vector2, Vector3 } from "three";
+import type { Object3D, PerspectiveCamera, Scene, WebGLRenderer } from "three";
 import type { LevelDefinition } from "../game/content/types";
 import type { SerializedLevelDefinition } from "../game/content/serialized/schema";
 import { deserializeSerializedLevel } from "../game/content/serialized/schema";
 import type { WorldVisuals } from "../render/objects/createWorldVisuals";
 import { createFlycam, type FlycamInput } from "./flycam";
 import { createForgeHud } from "./ui/hud";
-import { createCommandStack, type CommandStackHandle, type ForgeCommand } from "./commands";
+import { createCommandStack, type CommandStackHandle, type ForgeCommand, createSetPropertyCommand, createDeleteCommand } from "./commands";
 import { createPlacement } from "./placement";
 import { createForgePalette } from "./ui/palette";
+import { createForgeInspector, type InspectorHandle, type InspectorSelection } from "./ui/inspector";
+import type { CollectionKey } from "../shared/objectSchema";
 
 export type ForgeSubState = "build" | "play";
 
@@ -53,14 +55,54 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
   // Reserved for Task 9 selection queries and future runtime lookups.
   let currentRuntime: LevelDefinition = deserializeSerializedLevel(currentSerialized);
 
+  let selection: InspectorSelection | null = null;
+
+  function findEntry(
+    collection: CollectionKey,
+    entryId: string,
+  ): ({ id: string } & Record<string, unknown>) | null {
+    const list = (currentSerialized as any)[collection] as ({ id: string } & Record<string, unknown>)[];
+    return list.find((entry) => entry.id === entryId) ?? null;
+  }
+
+  function refreshSelectionFromLevel(): void {
+    if (!selection) return;
+    const entry = findEntry(selection.collection, selection.entry.id);
+    if (!entry) {
+      selection = null;
+      inspector.setSelection(null);
+      return;
+    }
+    selection = { collection: selection.collection, entry };
+    inspector.setSelection(selection);
+  }
+
   const commandStack: CommandStackHandle<SerializedLevelDefinition> = createCommandStack<SerializedLevelDefinition>(
     currentSerialized,
     (nextSerialized) => {
       currentSerialized = nextSerialized;
       currentRuntime = deserializeSerializedLevel(nextSerialized);
       deps.worldVisuals.syncLevel(currentRuntime);
+      refreshSelectionFromLevel();
     },
   );
+
+  const inspector: InspectorHandle = createForgeInspector(deps.hudHost, {
+    onFieldCommit: (collection, entryId, path, previousValue, nextValue) => {
+      applyCommand(
+        createSetPropertyCommand({ collection, entryId, path, previousValue, nextValue }),
+      );
+      // refreshSelectionFromLevel is called by commandStack onChange above
+    },
+    onDelete: (collection, entryId) => {
+      const entry = findEntry(collection, entryId);
+      if (!entry) return;
+      applyCommand(createDeleteCommand({ collection, entry }));
+      selection = null;
+      inspector.setSelection(null);
+    },
+  });
+  inspector.open();
 
   const placement = createPlacement();
   const palette = createForgePalette(deps.hudHost, {
@@ -84,14 +126,52 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     commandStack.redo();
   }
 
+  function findForgeObjectId(
+    object: Object3D,
+  ): { collection: CollectionKey; id: string } | null {
+    let node: Object3D | null = object;
+    while (node) {
+      const marker = node.userData?.forgeObjectId;
+      if (marker && typeof marker === "object" && marker.collection && marker.id) {
+        return marker as { collection: CollectionKey; id: string };
+      }
+      node = node.parent;
+    }
+    return null;
+  }
+
   function handleLeftClick(): void {
     if (subState !== "build") return;
-    if (!placement.getIntent()) return;
-    const command = placement.tryPlaceAtCrosshair(deps.camera, deps.scene, currentSerialized);
-    if (command) {
-      applyCommand(command);
-      // Stay armed for chain-placement
+
+    // Placement takes priority when armed
+    if (placement.getIntent()) {
+      const command = placement.tryPlaceAtCrosshair(deps.camera, deps.scene, currentSerialized);
+      if (command) {
+        applyCommand(command);
+        // Stay armed for chain-placement
+      }
+      return;
     }
+
+    // Otherwise, raycast for selection
+    const raycaster = new Raycaster();
+    raycaster.setFromCamera(new Vector2(0, 0), deps.camera);
+    const hits = raycaster.intersectObject(deps.scene, true);
+    for (const hit of hits) {
+      const forgeId = findForgeObjectId(hit.object);
+      if (forgeId) {
+        const entry = findEntry(forgeId.collection, forgeId.id);
+        if (entry) {
+          selection = { collection: forgeId.collection, entry };
+          inspector.setSelection(selection);
+        }
+        return;
+      }
+    }
+
+    // Miss — deselect
+    selection = null;
+    inspector.setSelection(null);
   }
 
   const input: FlyInputState = {
@@ -139,6 +219,10 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
       case "KeyQ":
         if (palette.isOpen()) palette.close();
         else palette.open();
+        return true;
+      case "KeyI":
+        if (inspector.isOpen()) inspector.close();
+        else inspector.open();
         return true;
       case "Escape":
         if (palette.isOpen()) {
@@ -199,6 +283,7 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     handlePointerLockChange,
     handleLeftClick,
     dispose() {
+      inspector.dispose();
       palette.dispose();
       flycam.dispose();
       hud.dispose();

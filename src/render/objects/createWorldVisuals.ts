@@ -1087,6 +1087,7 @@ export function createWorldVisuals(
     if (platform.rotation) {
       group.rotation.set(platform.rotation[0], platform.rotation[1], platform.rotation[2]);
     }
+    group.userData.forgeObjectId = { collection: "platforms", id: platform.id };
     scene.add(group);
     platformVisuals.push({ platform, group });
   }
@@ -1114,6 +1115,7 @@ export function createWorldVisuals(
     const runtime = physics.movingPlatforms.find((mp) => mp.config.id === config.id);
     if (!runtime) return; // no physics body yet — skip
     const group = createOutlinedBox(config.size, config.color);
+    group.userData.forgeObjectId = { collection: "movingPlatforms", id: config.id };
     scene.add(group);
     movingPlatformVisuals.push({ config, body: runtime.body, group });
   }
@@ -1159,6 +1161,7 @@ export function createWorldVisuals(
     group.add(ring);
 
     group.position.set(pickup.position[0], pickup.position[1], pickup.position[2]);
+    group.userData.forgeObjectId = { collection: "pickups", id: pickup.id };
     scene.add(group);
     pickupVisuals.push({ pickup, group, ring });
   }
@@ -1180,6 +1183,7 @@ export function createWorldVisuals(
   function addPowerupVisual(powerup: typeof level.powerups[number]) {
     const { group, core, outerRing, accent } = createPowerupVisual(powerup);
     group.position.set(powerup.position[0], powerup.position[1], powerup.position[2]);
+    group.userData.forgeObjectId = { collection: "powerups", id: powerup.id };
     scene.add(group);
     powerupVisuals.push({ powerup, group, core, outerRing, accent });
   }
@@ -1201,6 +1205,7 @@ export function createWorldVisuals(
   function addTimeBonusVisual(timeBonus: typeof level.timeBonuses[number]) {
     const { group, halo, minuteHand, hourHand, jewel } = createTimeBonusVisual();
     group.position.set(timeBonus.position[0], timeBonus.position[1], timeBonus.position[2]);
+    group.userData.forgeObjectId = { collection: "timeBonuses", id: timeBonus.id };
     scene.add(group);
     timeBonusVisuals.push({ timeBonus, group, halo, minuteHand, hourHand, jewel });
   }
@@ -1221,6 +1226,7 @@ export function createWorldVisuals(
 
   function addEggVisual(egg: typeof level.eggs[number]) {
     const { group, shell, halo, haloMaterial, tracer } = createEggVisual(egg);
+    group.userData.forgeObjectId = { collection: "eggs", id: egg.id };
     scene.add(group);
     eggVisuals.push({ egg, group, shell, halo, haloMaterial, tracer });
   }
@@ -1267,6 +1273,7 @@ export function createWorldVisuals(
     group.add(ring);
 
     group.position.set(pad.position[0], pad.position[1], pad.position[2]);
+    group.userData.forgeObjectId = { collection: "boostPads", id: pad.id };
     scene.add(group);
     boostVisuals.push({ pad, group, ring });
   }
@@ -1288,6 +1295,7 @@ export function createWorldVisuals(
   function addBumperVisual(bumper: typeof level.bumpers[number]) {
     const { group, shellMaterial, cageMaterial, ring, spikes } = createBumperVisual(bumper);
     group.position.set(bumper.position[0], bumper.position[1], bumper.position[2]);
+    group.userData.forgeObjectId = { collection: "bumpers", id: bumper.id };
     scene.add(group);
     bumperVisuals.push({ bumper, group, shellMaterial, cageMaterial, ring, spikes });
   }
@@ -1313,6 +1321,7 @@ export function createWorldVisuals(
     if (trapdoor.rotation) {
       group.rotation.set(trapdoor.rotation[0], trapdoor.rotation[1], trapdoor.rotation[2]);
     }
+    group.userData.forgeObjectId = { collection: "trapdoors", id: trapdoor.id };
     scene.add(group);
     trapdoorVisuals.push({ trapdoor, group, frameMaterial, panel, panelMaterial, stripeMaterial, stripes, ring });
   }
@@ -1335,6 +1344,7 @@ export function createWorldVisuals(
     const { group, housingMaterial, bladeGroup, blades, ringMaterial, ring, plumeMaterial, plume } =
       createFanVisual(fan);
     group.position.set(fan.position[0], fan.position[1], fan.position[2]);
+    group.userData.forgeObjectId = { collection: "fans", id: fan.id };
     scene.add(group);
     fanVisuals.push({ fan, group, housingMaterial, bladeGroup, blades, ringMaterial, ring, plumeMaterial, plume });
   }
@@ -1357,6 +1367,7 @@ export function createWorldVisuals(
     const { group, coreMaterial, core, haloMaterial, halo, waveMaterial, wave } =
       createPulseBeaconVisual(beacon);
     group.position.set(beacon.position[0], beacon.position[1], beacon.position[2]);
+    group.userData.forgeObjectId = { collection: "pulseBeacons", id: beacon.id };
     scene.add(group);
     pulseBeaconVisuals.push({ beacon, group, coreMaterial, core, haloMaterial, halo, waveMaterial, wave });
   }
@@ -1379,6 +1390,7 @@ export function createWorldVisuals(
     const { group, ringMaterial, ring, columnMaterial, column, coreMaterial, core } =
       createTeleporterVisual(teleporter);
     group.position.set(teleporter.position[0], teleporter.position[1], teleporter.position[2]);
+    group.userData.forgeObjectId = { collection: "teleporters", id: teleporter.id };
     scene.add(group);
     teleporterVisuals.push({ teleporter, group, ringMaterial, ring, columnMaterial, column, coreMaterial, core });
   }
@@ -1478,6 +1490,7 @@ export function createWorldVisuals(
     });
 
     group.add(streamGroup);
+    group.userData.forgeObjectId = { collection: "flowVolumes", id: flowVolume.id };
     scene.add(group);
     flowVolumeVisuals.push({ flowVolume, shellMaterial, beamMaterial, capMaterial, rings, streamLength, group });
   }
@@ -1500,6 +1513,7 @@ export function createWorldVisuals(
     const { group, coreMaterial, core, cageMaterial, cage, ringMaterial, ring, fieldMaterial, field, shard } =
       createMagnetVisual(magnet);
     group.position.set(magnet.position[0], magnet.position[1], magnet.position[2]);
+    group.userData.forgeObjectId = { collection: "magnets", id: magnet.id };
     scene.add(group);
     magnetVisuals.push({ magnet, group, coreMaterial, core, cageMaterial, cage, ringMaterial, ring, fieldMaterial, field, shard });
   }
@@ -1538,6 +1552,7 @@ export function createWorldVisuals(
       }),
     );
     mesh.position.set(center[0], center[1], center[2]);
+    mesh.userData.forgeObjectId = { collection: "hazards", id: hazard.id };
     scene.add(mesh);
     hazardVisuals.push({ hazard, mesh });
   }
@@ -1618,6 +1633,7 @@ export function createWorldVisuals(
     marker.position.y = 0.95;
     group.add(marker);
 
+    group.userData.forgeObjectId = { collection: "checkpoints", id: checkpoint.id };
     scene.add(group);
     checkpointVisuals.push({ checkpoint, group, ringMaterial, beamMaterial, marker });
   }
@@ -1675,6 +1691,7 @@ export function createWorldVisuals(
     );
     group.add(shell);
 
+    group.userData.forgeObjectId = { collection: "movingHazards", id: hazard.id };
     scene.add(group);
     movingHazardVisuals.push({ hazard, group, coreMaterial, shellMaterial });
   }
