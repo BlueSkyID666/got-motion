@@ -13,6 +13,7 @@ dist-ssr
 *.local
 output
 tmp-codex-app
+.worktrees
 
 # Editor directories and files
 .vscode/*
