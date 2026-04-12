@@ -90,6 +90,13 @@ import { createArcadeAudio } from "../audio/createArcadeAudio";
 import { createEmptySerializedLevel, deserializeSerializedLevel, validateSerializedLevelDefinition, type SerializedLevelDefinition } from "./content/level";
 import { createForgeSession, type ForgeSessionHandle, type RuntimeForgeHooks } from "../forge/createForgeSession";
 import { createForgeHub, type HubHandle } from "../forge/ui/hub";
+import {
+  createBlankTemplate,
+  createArenaTemplate,
+  createTowerTemplate,
+  createCampaignCopyTemplate,
+  listCampaignTemplates,
+} from "../forge/templates";
 import { createForgeLibrary } from "../forge/library";
 
 const FIXED_STEP = 1 / 60;
@@ -1734,8 +1741,25 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     };
   }
 
-  function createSerializedLevelFromTemplate(_template: "blank" | "arena" | "tower" | "copy-campaign"): SerializedLevelDefinition {
-    return createEmptySerializedLevel();
+  function createSerializedLevelFromTemplate(template: "blank" | "arena" | "tower" | "copy-campaign"): SerializedLevelDefinition | null {
+    switch (template) {
+      case "blank":
+        return createBlankTemplate();
+      case "arena":
+        return createArenaTemplate();
+      case "tower":
+        return createTowerTemplate();
+      case "copy-campaign": {
+        const options = listCampaignTemplates();
+        if (options.length === 0) return null;
+        const labels = options.map((o, i) => `${i + 1}. ${o.name}`).join("\n");
+        const choice = window.prompt(`Copy which route?\n${labels}\n\nEnter number:`, "1");
+        if (!choice) return null;
+        const index = parseInt(choice, 10) - 1;
+        if (!Number.isFinite(index) || index < 0 || index >= options.length) return null;
+        return createCampaignCopyTemplate(options[index].id);
+      }
+    }
   }
 
   function enterForgeMode(): void {
@@ -1752,9 +1776,11 @@ export async function createGame(surface: HTMLElement): Promise<void> {
 
     forgeHub = createForgeHub({
       onStartNew: (template) => {
+        const level = createSerializedLevelFromTemplate(template);
+        if (!level) return;
         forgeHub?.dispose();
         forgeHub = null;
-        startForgeSession(createSerializedLevelFromTemplate(template));
+        startForgeSession(level);
       },
       onOpenEntry: (id) => {
         const entry = createForgeLibrary().loadEntry(id);
