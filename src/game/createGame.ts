@@ -1665,6 +1665,12 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     currentRuntime.visuals.syncLevel(emptyLevel);
     currentRuntime.level = emptyLevel;
 
+    // Forge reuses the existing physics world. Static collision bodies from the
+    // previous campaign level remain present but are harmless in build sub-state
+    // (the marble is frozen). Task 10 handles the proper physics-side sync when
+    // play sub-state runs against Forge-placed geometry.
+    currentRuntime.physics.resetPlayer(emptyLevel.start);
+
     forgeSession = createForgeSession({
       camera: cameraRig.camera,
       scene: currentRuntime.scene,
@@ -1672,7 +1678,6 @@ export async function createGame(surface: HTMLElement): Promise<void> {
       hudHost: hudRoot!,
       worldVisuals: currentRuntime.visuals,
       level: emptyLevel,
-      onExit: () => exitForgeMode(),
     });
 
     rendererBundle.renderer.domElement.addEventListener("click", requestForgePointerLock);

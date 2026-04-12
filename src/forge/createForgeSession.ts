@@ -15,7 +15,6 @@ export interface ForgeSessionDeps {
   hudHost: HTMLElement;
   worldVisuals: WorldVisuals;
   level: LevelDefinition;
-  onExit: () => void;
 }
 
 export interface ForgeSessionHandle {
