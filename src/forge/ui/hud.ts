@@ -1,6 +1,7 @@
 export interface ForgeHudHandle {
   setSubState(subState: "build" | "play"): void;
   setMessage(message: string | null): void;
+  setCrosshairArmed(armed: boolean): void;
   dispose(): void;
 }
 
@@ -14,6 +15,7 @@ export function createForgeHud(host: HTMLElement): ForgeHudHandle {
   `;
   host.appendChild(root);
 
+  const crosshairEl = root.querySelector<HTMLElement>("[data-forge-crosshair]")!;
   const modeEl = root.querySelector<HTMLElement>("[data-forge-mode]")!;
   const messageEl = root.querySelector<HTMLElement>("[data-forge-message]")!;
 
@@ -29,6 +31,9 @@ export function createForgeHud(host: HTMLElement): ForgeHudHandle {
       } else {
         messageEl.hidden = true;
       }
+    },
+    setCrosshairArmed(armed) {
+      crosshairEl.dataset.armed = armed ? "true" : "false";
     },
     dispose() {
       root.remove();

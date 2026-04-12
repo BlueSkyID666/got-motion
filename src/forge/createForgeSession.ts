@@ -2,10 +2,14 @@ import "./style.css";
 import { Vector3 } from "three";
 import type { PerspectiveCamera, Scene, WebGLRenderer } from "three";
 import type { LevelDefinition } from "../game/content/types";
+import type { SerializedLevelDefinition } from "../game/content/serialized/schema";
+import { deserializeSerializedLevel } from "../game/content/serialized/schema";
 import type { WorldVisuals } from "../render/objects/createWorldVisuals";
 import { createFlycam, type FlycamInput } from "./flycam";
 import { createForgeHud } from "./ui/hud";
 import { createCommandStack, type CommandStackHandle, type ForgeCommand } from "./commands";
+import { createPlacement } from "./placement";
+import { createForgePalette } from "./ui/palette";
 
 export type ForgeSubState = "build" | "play";
 
@@ -16,6 +20,7 @@ export interface ForgeSessionDeps {
   hudHost: HTMLElement;
   worldVisuals: WorldVisuals;
   level: LevelDefinition;
+  serializedLevel: SerializedLevelDefinition;
 }
 
 export interface ForgeSessionHandle {
@@ -24,15 +29,16 @@ export interface ForgeSessionHandle {
   handleKeyUp(event: KeyboardEvent): boolean;
   handleMouseMove(dxPx: number, dyPx: number): void;
   handlePointerLockChange(locked: boolean): void;
+  handleLeftClick(): void;
   dispose(): void;
   getSubState(): ForgeSubState;
   getFlycamPosition(): { x: number; y: number; z: number };
-  applyCommand(command: ForgeCommand): void;
+  applyCommand(command: ForgeCommand<any>): void;
   undo(): void;
   redo(): void;
   getUndoDepth(): number;
   getRedoDepth(): number;
-  getLevel(): LevelDefinition;
+  getLevel(): SerializedLevelDefinition;
 }
 
 interface FlyInputState extends FlycamInput {}
@@ -42,17 +48,29 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
   const hud = createForgeHud(deps.hudHost);
 
   let subState: ForgeSubState = "build";
-  let currentLevel = deps.level;
+  let currentSerialized: SerializedLevelDefinition = deps.serializedLevel;
+  let currentRuntime: LevelDefinition = deserializeSerializedLevel(currentSerialized);
 
-  const commandStack: CommandStackHandle = createCommandStack(
-    currentLevel,
-    (nextLevel) => {
-      currentLevel = nextLevel;
-      deps.worldVisuals.syncLevel(nextLevel);
+  const commandStack: CommandStackHandle<SerializedLevelDefinition> = createCommandStack<SerializedLevelDefinition>(
+    currentSerialized,
+    (nextSerialized) => {
+      currentSerialized = nextSerialized;
+      currentRuntime = deserializeSerializedLevel(nextSerialized);
+      deps.worldVisuals.syncLevel(currentRuntime);
     },
   );
 
-  function applyCommand(command: ForgeCommand): void {
+  const placement = createPlacement();
+  const palette = createForgePalette(deps.hudHost, {
+    onPick: (collection) => {
+      placement.armPlacement({ collection });
+      palette.close();
+      hud.setCrosshairArmed(true);
+      hud.setMessage(`Placement armed: ${collection}. Click to place. Esc to cancel.`);
+    },
+  });
+
+  function applyCommand(command: ForgeCommand<any>): void {
     commandStack.apply(command);
   }
 
@@ -62,6 +80,15 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
 
   function redo(): void {
     commandStack.redo();
+  }
+
+  function handleLeftClick(): void {
+    if (!placement.getIntent()) return;
+    const command = placement.tryPlaceAtCrosshair(deps.camera, deps.scene, currentSerialized);
+    if (command) {
+      applyCommand(command);
+      // Stay armed for chain-placement
+    }
   }
 
   const input: FlyInputState = {
@@ -103,6 +130,22 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
         if (event.ctrlKey || event.metaKey) {
           if (event.shiftKey) redo();
           else undo();
+          return true;
+        }
+        return false;
+      case "KeyQ":
+        if (palette.isOpen()) palette.close();
+        else palette.open();
+        return true;
+      case "Escape":
+        if (palette.isOpen()) {
+          palette.close();
+          return true;
+        }
+        if (placement.getIntent()) {
+          placement.cancelPlacement();
+          hud.setCrosshairArmed(false);
+          hud.setMessage(null);
           return true;
         }
         return false;
@@ -151,7 +194,9 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     handleKeyUp,
     handleMouseMove,
     handlePointerLockChange,
+    handleLeftClick,
     dispose() {
+      palette.dispose();
       flycam.dispose();
       hud.dispose();
     },

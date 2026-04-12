@@ -1657,13 +1657,20 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     rendererBundle.renderer.domElement.requestPointerLock();
   }
 
+  function handleForgePlacementClick(): void {
+    if (mode === "forge" && document.pointerLockElement === rendererBundle.renderer.domElement) {
+      forgeSession?.handleLeftClick();
+    }
+  }
+
   function enterForgeMode(): void {
     if (!currentRuntime) return;
     mode = "forge";
     overlayView = "routes";
     clearOverlayNotice();
 
-    const emptyLevel = deserializeSerializedLevel(createEmptySerializedLevel());
+    const emptySerialized = createEmptySerializedLevel();
+    const emptyLevel = deserializeSerializedLevel(emptySerialized);
     currentRuntime.visuals.syncLevel(emptyLevel);
     currentRuntime.level = emptyLevel;
 
@@ -1680,15 +1687,18 @@ export async function createGame(surface: HTMLElement): Promise<void> {
       hudHost: hudRoot!,
       worldVisuals: currentRuntime.visuals,
       level: emptyLevel,
+      serializedLevel: emptySerialized,
     });
 
     rendererBundle.renderer.domElement.addEventListener("click", requestForgePointerLock);
+    rendererBundle.renderer.domElement.addEventListener("click", handleForgePlacementClick);
     updateOverlay();
     updateHud();
   }
 
   function exitForgeMode(): void {
     rendererBundle.renderer.domElement.removeEventListener("click", requestForgePointerLock);
+    rendererBundle.renderer.domElement.removeEventListener("click", handleForgePlacementClick);
     if (document.pointerLockElement) document.exitPointerLock();
     forgeSession?.dispose();
     forgeSession = null;

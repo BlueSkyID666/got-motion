@@ -4,46 +4,46 @@ import type { LevelDefinition } from "../game/content/types";
 // ForgeCommand interface
 // ---------------------------------------------------------------------------
 
-export interface ForgeCommand {
+export interface ForgeCommand<L = LevelDefinition> {
   /** Human-readable label for debugging / future UI */
   label: string;
-  /** Mutate `level` in-place and return the new level. */
-  apply(level: LevelDefinition): LevelDefinition;
-  /** Reverse the mutation. */
-  revert(level: LevelDefinition): LevelDefinition;
+  /** Pure transform: given the current level, return the next level. */
+  apply(level: L): L;
+  /** Reverse the transform. */
+  revert(level: L): L;
 }
 
 // ---------------------------------------------------------------------------
 // CommandStack
 // ---------------------------------------------------------------------------
 
-export interface CommandStackHandle {
-  apply(command: ForgeCommand): void;
+export interface CommandStackHandle<L = LevelDefinition> {
+  apply(command: ForgeCommand<L>): void;
   undo(): void;
   redo(): void;
   canUndo(): boolean;
   canRedo(): boolean;
   undoDepth(): number;
   redoDepth(): number;
-  getLevel(): LevelDefinition;
+  getLevel(): L;
   clear(): void;
 }
 
-interface StackEntry {
-  command: ForgeCommand;
-  before: LevelDefinition;
+interface StackEntry<L> {
+  command: ForgeCommand<L>;
+  before: L;
 }
 
-export function createCommandStack(
-  initialLevel: LevelDefinition,
-  onChange: (nextLevel: LevelDefinition) => void,
+export function createCommandStack<L = LevelDefinition>(
+  initialLevel: L,
+  onChange: (nextLevel: L) => void,
   maxDepth = 50,
-): CommandStackHandle {
-  let current: LevelDefinition = initialLevel;
-  const undoStack: StackEntry[] = [];
-  const redoStack: StackEntry[] = [];
+): CommandStackHandle<L> {
+  let current: L = initialLevel;
+  const undoStack: StackEntry<L>[] = [];
+  const redoStack: StackEntry<L>[] = [];
 
-  function apply(command: ForgeCommand): void {
+  function apply(command: ForgeCommand<L>): void {
     const before = current;
     const next = command.apply(current);
     undoStack.push({ command, before });
@@ -120,16 +120,16 @@ export type CollectionKey =
 // ---------------------------------------------------------------------------
 
 /**
- * Return a new LevelDefinition with the entry identified by `entryId` in
+ * Return a new level with the entry identified by `entryId` in
  * `collection` replaced by `transform(entry)`.
  */
 function replaceEntry(
-  level: LevelDefinition,
+  level: any,
   collection: CollectionKey,
   entryId: string,
   transform: (entry: Record<string, unknown>) => Record<string, unknown>,
-): LevelDefinition {
-  const arr = (level as any)[collection] as Array<Record<string, unknown>>;
+): any {
+  const arr = level[collection] as Array<Record<string, unknown>>;
   const next = arr.map((item) => (item["id"] === entryId ? transform(item) : item));
   return { ...level, [collection]: next };
 }
@@ -161,15 +161,15 @@ export interface PlaceObjectPayload {
   index?: number;
 }
 
-export function createPlaceCommand(payload: PlaceObjectPayload): ForgeCommand {
+export function createPlaceCommand(payload: PlaceObjectPayload): ForgeCommand<any> {
   // Track the placed entry reference so revert can find it by reference.
   let placedEntry: unknown = null;
 
   return {
     label: `Place object in ${payload.collection}`,
 
-    apply(level: LevelDefinition): LevelDefinition {
-      const collection = (level as any)[payload.collection] as unknown[];
+    apply(level: any): any {
+      const collection = level[payload.collection] as unknown[];
       const insertAt = payload.index ?? collection.length;
       const next = [...collection];
       next.splice(insertAt, 0, payload.entry);
@@ -177,8 +177,8 @@ export function createPlaceCommand(payload: PlaceObjectPayload): ForgeCommand {
       return { ...level, [payload.collection]: next };
     },
 
-    revert(level: LevelDefinition): LevelDefinition {
-      const collection = (level as any)[payload.collection] as unknown[];
+    revert(level: any): any {
+      const collection = level[payload.collection] as unknown[];
       const idx = collection.indexOf(placedEntry);
       if (idx === -1) return level;
       const next = [...collection];
@@ -197,15 +197,15 @@ export interface DeleteObjectPayload {
   entry: unknown;
 }
 
-export function createDeleteCommand(payload: DeleteObjectPayload): ForgeCommand {
+export function createDeleteCommand(payload: DeleteObjectPayload): ForgeCommand<any> {
   // Capture the index at apply time so revert restores insertion order.
   let capturedIndex = -1;
 
   return {
     label: `Delete object from ${payload.collection}`,
 
-    apply(level: LevelDefinition): LevelDefinition {
-      const collection = (level as any)[payload.collection] as unknown[];
+    apply(level: any): any {
+      const collection = level[payload.collection] as unknown[];
       const idx = collection.indexOf(payload.entry);
       if (idx === -1) return level;
       capturedIndex = idx;
@@ -214,9 +214,9 @@ export function createDeleteCommand(payload: DeleteObjectPayload): ForgeCommand 
       return { ...level, [payload.collection]: next };
     },
 
-    revert(level: LevelDefinition): LevelDefinition {
+    revert(level: any): any {
       if (capturedIndex === -1) return level;
-      const collection = (level as any)[payload.collection] as unknown[];
+      const collection = level[payload.collection] as unknown[];
       const next = [...collection];
       next.splice(capturedIndex, 0, payload.entry);
       return { ...level, [payload.collection]: next };
@@ -236,7 +236,7 @@ export interface SetPropertyPayload {
   nextValue: unknown;
 }
 
-export function createSetPropertyCommand(payload: SetPropertyPayload): ForgeCommand {
+export function createSetPropertyCommand(payload: SetPropertyPayload): ForgeCommand<any> {
   return {
     label: `Edit ${payload.path.join(".")}`,
     apply(level) {
@@ -258,10 +258,10 @@ export function createSetPropertyCommand(payload: SetPropertyPayload): ForgeComm
 
 export interface CompositePayload {
   label: string;
-  commands: ForgeCommand[];
+  commands: ForgeCommand<any>[];
 }
 
-export function createCompositeCommand(payload: CompositePayload): ForgeCommand {
+export function createCompositeCommand(payload: CompositePayload): ForgeCommand<any> {
   return {
     label: payload.label,
     apply(level) {
