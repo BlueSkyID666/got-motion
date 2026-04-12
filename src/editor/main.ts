@@ -17,8 +17,8 @@ import {
   type EditorFieldDescriptor,
   type RootSelectionKey,
   type TransformMode,
-} from "./objectSchema";
-import { editorPrefabs } from "./prefabs";
+} from "../shared/objectSchema";
+import { editorPrefabs } from "../shared/prefabs";
 import {
   clearLevelEditorAutosave,
   DEFAULT_EDITOR_AUTOSAVE_ID,

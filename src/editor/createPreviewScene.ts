@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
 
-import type { CollectionKey, TransformMode } from "./objectSchema";
+import type { CollectionKey, TransformMode } from "../shared/objectSchema";
 import type { Vec3 } from "../game/content/level";
 import type { SerializedLevelDefinition } from "../game/content/serialized/schema";
 
