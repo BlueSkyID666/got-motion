@@ -384,3 +384,32 @@
   font: inherit;
   font-size: 11px;
 }
+
+/* ── Validation warning pill ──────────────────────────────────────────────── */
+
+.forge-hud__warning {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  margin-top: 24px;
+  transform: translate(-50%, 0);
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.forge-hud__warning[data-tone="warn"] {
+  background: rgba(180, 140, 20, 0.85);
+  color: #fff7d2;
+}
+
+.forge-hud__warning[data-tone="error"] {
+  background: rgba(200, 40, 50, 0.9);
+  color: #fff0f1;
+}
+
+.forge-hub__entry-actions button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}

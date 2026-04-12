@@ -14,6 +14,7 @@ import { createForgeInspector, type InspectorHandle, type InspectorSelection } f
 import type { CollectionKey } from "../shared/objectSchema";
 import { createForgeLibrary, captureThumbnailFromCanvas } from "./library";
 import { saveForgeAutosave, clearForgeAutosave } from "./autosave";
+import { validateForgeLevel, type ForgeValidationResult } from "./validation";
 
 export type ForgeSubState = "build" | "play";
 
@@ -54,6 +55,7 @@ export interface ForgeSessionHandle {
   getUndoDepth(): number;
   getRedoDepth(): number;
   getLevel(): SerializedLevelDefinition;
+  getValidation(): ForgeValidationResult;
   enterPlaySubState(): void;
 }
 
@@ -74,6 +76,7 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
   // Deserialized runtime level — kept in sync via the commandStack onChange callback.
   // Reserved for Task 9 selection queries and future runtime lookups.
   let currentRuntime: LevelDefinition = deserializeSerializedLevel(currentSerialized);
+  let lastValidation: ForgeValidationResult = validateForgeLevel(currentSerialized);
 
   let selection: InspectorSelection | null = null;
 
@@ -105,6 +108,8 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
       deps.worldVisuals.syncLevel(currentRuntime);
       refreshSelectionFromLevel();
       rearmAutosave();
+      lastValidation = validateForgeLevel(nextSerialized);
+      hud.setValidation(lastValidation);
     },
   );
 
@@ -258,6 +263,11 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
   }
 
   function saveCurrent(): void {
+    if (!lastValidation.schemaValid) {
+      if (!window.confirm(`Level has schema errors:\n\n${lastValidation.messages.join("\n")}\n\nSave anyway?`)) {
+        return;
+      }
+    }
     if (!openEntryId) {
       saveAs();
       return;
@@ -276,6 +286,11 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
   }
 
   function saveAs(): void {
+    if (!lastValidation.schemaValid) {
+      if (!window.confirm(`Level has schema errors:\n\n${lastValidation.messages.join("\n")}\n\nSave anyway?`)) {
+        return;
+      }
+    }
     const name = window.prompt("Route name:", openEntryName ?? currentSerialized.name ?? "Untitled");
     if (name === null) return; // user cancelled
     const trimmed = name.trim() || "Untitled";
@@ -305,6 +320,7 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
   );
   // Enter build sub-state to initialize: marble frozen, flycam enabled, HUD set.
   enterBuild();
+  hud.setValidation(lastValidation);
 
   function downloadCurrentLevel(): void {
     const name = openEntryName ?? currentSerialized.id ?? "untitled-forge-level";
@@ -492,6 +508,7 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     getUndoDepth: () => commandStack.undoDepth(),
     getRedoDepth: () => commandStack.redoDepth(),
     getLevel: () => commandStack.getLevel(),
+    getValidation: () => lastValidation,
     enterPlaySubState: () => enterPlay(),
   };
 }

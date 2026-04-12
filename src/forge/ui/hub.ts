@@ -1,5 +1,6 @@
 import { createForgeLibrary, type ForgeLibraryIndexEntry } from "../library";
 import { loadForgeAutosave, clearForgeAutosave, type ForgeAutosaveSnapshot } from "../autosave";
+import { validateForgeLevel } from "../validation";
 
 export interface HubActions {
   onStartNew(template: "blank" | "arena" | "tower" | "copy-campaign"): void;
@@ -107,6 +108,9 @@ export function createForgeHub(actions: HubActions): HubHandle {
     const thumb = entry.thumbnailDataUrl
       ? `<img src="${entry.thumbnailDataUrl}" alt="${escapeHtml(entry.name)} thumbnail" />`
       : `<div class="forge-hub__thumb-placeholder">No preview</div>`;
+    const fullEntry = library.loadEntry(entry.id);
+    const validation = fullEntry ? validateForgeLevel(fullEntry.level) : null;
+    const playDisabled = !validation?.playable;
     return `
       <article class="forge-hub__entry" data-hub-entry="${entry.id}">
         <div class="forge-hub__thumb">${thumb}</div>
@@ -116,7 +120,7 @@ export function createForgeHub(actions: HubActions): HubHandle {
           <p class="forge-hub__meta">${entry.status === "finished" ? "Finished" : "In progress"}${entry.playtimeBestMs != null ? ` · best ${(entry.playtimeBestMs / 1000).toFixed(2)}s` : ""}</p>
           <div class="forge-hub__entry-actions">
             <button type="button" data-hub-open>Open</button>
-            <button type="button" data-hub-play>Play</button>
+            <button type="button" data-hub-play ${playDisabled ? "disabled" : ""}>Play</button>
             <button type="button" data-hub-download>Download</button>
             <button type="button" data-hub-delete class="forge-hub__danger">Delete</button>
           </div>
