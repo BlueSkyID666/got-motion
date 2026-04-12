@@ -1,0 +1,1406 @@
+Original prompt: I want to make a game very similiar to how the xbox 360 arcarde game marble blast ultra was but more modern and fun
+
+2026-04-10
+- Scaffolded a Three.js + Rapier browser prototype with modular `game/`, `render/`, `physics/`, and `ui/` boundaries.
+- Added a first playable marble run with rolling movement, jump, surge, boost pads, pickups, hazards, a moving platform, and a finish gate.
+- Refactored the prototype into a small campaign shell with 3 authored routes, medal targets, local best-time persistence, level unlocking, a title/pause/results overlay, and a richer HUD.
+- Added `window.render_game_to_text` and `window.advanceTime(ms)` hooks to support deterministic browser-game testing.
+- Added mid-route checkpoints with forward respawns plus animated moving hazard volumes across all three levels.
+- Extended `render_game_to_text` with checkpoint ids, respawn position, penalties, and current message to make future browser playtests easier to debug.
+- Verified a live browser session through the Playwright client against `http://127.0.0.1:4173`, including launch from the campaign overlay, gameplay screenshots, and `render_game_to_text` state snapshots.
+- Re-ran browser automation after the checkpoint and hazard pass. The game boots, launches, and records state correctly, but the scripted opening line still falls off level 1 before reaching the first checkpoint, so route tuning is still outstanding.
+- Tuned Neon Ascent's opener with a neutral default camera heading, a forgiving bridge platform, a wider drift landing, and explicit checkpoint respawn positions.
+- Verified that a straight opening line now reaches the first pickup and locks `drift-gate`, then confirmed a forced fall respawns at the checkpoint instead of the start.
+- Reworked Neon Ascent after `drift-gate` with a flatter, wider staircase into the boost lane and moved the late platforms down slightly to reduce commit-or-die jumps.
+- Re-ran deterministic browser probes on the new layout. The first checkpoint flow still verifies cleanly, but simple mid-route inputs still fail before the second core, so level 1's back half still needs another authored pass.
+- Fixed the chase camera/input alignment so the camera now tracks behind the marble instead of facing into it, which restores intuitive left/right steering on screen.
+- Replaced the weak jump impulse with buffered jump velocity plus short coyote time, and verified that the marble now actually leaves the ground when `Space` is pressed.
+- Gated camera auto-follow so reversing no longer whips the chase camera around behind the marble, which keeps `S` from scrambling left/right steering feel.
+- Re-ran live Playwright checks with actual `KeyW`, `KeyA`, `KeyS`, `KeyD`, and `Space` inputs. The marble now moves on the expected axes and `Space` shows airborne state with positive height above the deck.
+- Retuned Neon Ascent's opening staircase again with wider first-link/line-keeper/drift-cut coverage, an earlier first checkpoint/core, a lower overlap into `angle-break`, and a shallow hinge platform between the first core lane and the second-core lane.
+- Re-ran deterministic fixed-step browser checks through `window.advanceTime`. Straight `W` now reliably reclaims `drift-gate` plus the first core, but the route still stalls before the second core without a better post-checkpoint cue or extra carry.
+- Added a new cross-campaign traversal system: authored `flowVolumes` that apply directional carry, refill a little energy, expose their active id/label in `render_game_to_text`, and render as animated stream tunnels.
+- Authored stream content into all three routes (`Vector Stream`, `Switch Lift` / `Runner Draft`, `Transfer Draft` / `Orbital Catch`) and updated route copy so the new language shows up in the campaign UI.
+- Verified the new stream system live in the browser: the Neon Ascent check now reports `activeFlowVolumeId: "vector-stream"` and the HUD prompt updates to the stream guidance while inside the volume.
+- Smoke-tested level 2 and level 3 launches in a fresh browser context with an in-memory unlocked profile to confirm the new flow-volume data loads cleanly outside level 1.
+- Added a campaign-wide practice mode: title/results overlays can launch a penalty-free practice run, the HUD now labels practice explicitly, practice clears do not record medals or unlock routes, and `T` reloads the active checkpoint without adding time.
+- Moved menu/restart input handling into a shared per-step path so deterministic `window.advanceTime()` runs now process `Esc` / `R` the same way as the live RAF loop, which makes browser verification and future debug tooling more reliable.
+- Verified practice mode in the browser twice: the stock game client confirms `runType: "practice"` on launch, and the direct Playwright pass reaches `drift-gate`, reloads it with `T` without adding penalty time, then opens pause with `Esc` and confirms the practice-only `Reload Checkpoint` action is visible.
+- Reduced HUD obstruction: removed the always-visible controls card from gameplay, tightened the match-stats block into a smaller top-right strip, and left only mission, status, and surge prompt surfaces over the playfield.
+- Added a settings view inside the campaign overlay so controls and HUD guidance live in the menu instead of blocking route visibility during gameplay.
+- Verified the UI pass in the browser with fresh captures for both active gameplay and the settings screen.
+- Hid the top `Got Motion` banner while the run is actively playing by switching the app shell into a full-bleed play state, moved the runtime tip pill into the top-right corner, and added a gameplay-settings toggle that can hide in-run tips entirely.
+- Reworked boost-pad launch behavior to enforce a stronger upward lift floor and retuned the authored boost-pad vectors/strength across all three routes so launches should read much more dramatically.
+- Added a real single-slot power-up system with authored pickups in the routes. The runtime can now collect, hold, and deploy Marble Blast-style items with `E`, and the HUD exposes a compact power-up slot in the top-right stats strip.
+- Implemented two power-up types: `Super Jump` (instant vertical launch) and `Gyrocopter` (timed glide/lift mode). Added world-space pickup visuals plus a player gyro ring when the copter is active.
+- Verified the first power-up path in the browser: Neon Ascent now exposes an early `Super Jump` pickup, the HUD updates to `Super Jump / Press E`, and activating it consumes the slot and launches the marble sharply upward.
+- Added a proper race-start countdown. New runs now stage at `3`, keep the timer frozen until `GO`, and render a temporary center-screen launch card instead of mixing the countdown into the permanent HUD.
+- Added Marble Blast-style time-travel pickups as authored route content across all three levels. They render as glowing clock tokens, subtract time from the live run clock on contact, and track saved time in `render_game_to_text`.
+- Tightened the route-launch presentation after browser QA: the countdown state now starts on `3` instead of briefly reporting `4`, and the overlay DOM is cleared immediately when gameplay begins so the menu shell does not ghost over the map during the first countdown frames.
+- Verified the new launch + time-travel pass in-browser. The fresh direct Playwright run confirms `startCountdownLabel: "3"` with `timeMs: 0` at launch, then a straight Neon Ascent line collects `first-clock`, reports `timeBonusesSavedMs: 2000`, and logs the message `Time Travel +2s clocked. 0:02.00 off the board.`.
+
+2026-04-11
+- Rebuilt the title shell around a stronger console-style split layout in [src/ui/createCampaignOverlay.ts](/C:/Got%20Motion/src/ui/createCampaignOverlay.ts): a left navigation rail for `Campaign / Multiplayer / Customization / Settings / Quit` and a right featured stage for the highlighted route and current marble identity, instead of the old equal-weight tile dashboard.
+- Hid the extra app-level banner whenever the cabinet overlay owns the screen by toggling `has-cabinet-overlay` in [src/game/createGame.ts](/C:/Got%20Motion/src/game/createGame.ts) and styling it in [src/style.css](/C:/Got%20Motion/src/style.css), so title/menu flow no longer duplicates the game name in two different headers.
+- Tightened the route browser cards into a shorter chapter-filtered shortlist so campaign navigation stays readable after the menu split instead of returning to the original large-detail card dump.
+- Expanded the cosmetic model in [src/game/simulation/skins.ts](/C:/Got%20Motion/src/game/simulation/skins.ts) and [src/game/simulation/types.ts](/C:/Got%20Motion/src/game/simulation/types.ts) with collection, rarity, finish, pattern, effect flavor, selection state, and explicit unlock-progress copy. The current garage is still palette-driven in runtime, but the UI now presents cosmetics as marble identity, which is much closer to Marble Blast Ultra's main-menu customization framing.
+- Changed skin selection in [src/game/createGame.ts](/C:/Got%20Motion/src/game/createGame.ts) so locked skins can be inspected without equipping them, while unlocked skins still equip immediately and update the live sphere. This removed the dead-card behavior from the garage.
+- Rebuilt the garage in [src/ui/createCampaignOverlay.ts](/C:/Got%20Motion/src/ui/createCampaignOverlay.ts) and [src/style.css](/C:/Got%20Motion/src/style.css) into a showcase bay: large marble preview, finish/pattern/effect facts, unlock-pressure card, and grouped shell collections (`Stock`, `Clear`, `Medal`, `Archive`, `Mastery`) instead of a flat grid.
+- Verified the shell and garage in-browser at `http://127.0.0.1:4186/` with fresh captures in [output/menu-garage-client](/C:/Got%20Motion/output/menu-garage-client) and [output/menu-garage-verify](/C:/Got%20Motion/output/menu-garage-verify). The key artifacts are [main-menu.png](/C:/Got%20Motion/output/menu-garage-verify/main-menu.png), [garage-default.png](/C:/Got%20Motion/output/menu-garage-verify/garage-default.png), [garage-locked.png](/C:/Got%20Motion/output/menu-garage-verify/garage-locked.png), [routes.png](/C:/Got%20Motion/output/menu-garage-verify/routes.png), and [summary.json](/C:/Got%20Motion/output/menu-garage-verify/summary.json). `npm run build` also still passes.
+- Reference basis for this pass: Marble Blast Ultra's documented main-menu customization model (patterns, pictures, and effects from the main menu) from [Wikipedia](https://en.wikipedia.org/wiki/Marble_Blast_Ultra), plus a layout inference from the available MBU-era/web-port/menu imagery: stronger primary action hierarchy, larger featured route space, and customization centered on the marble rather than on utility cards.
+- Next useful pass: make customization deeper than shell metadata by adding a second cosmetic channel (trail/effect or finish modifier) and, if the layout still feels too prototype-like, bring the campaign route browser under the same `left rail + featured stage` structure instead of the current header + strip + list composition.
+- Added a procedural arcade-audio layer with a settings toggle. Countdown ticks, GO, jumps, surge, pickups, time bonuses, checkpoints, boosts, flow-volume entries, hazards, and clears now fire synthesized browser-side cues, and `render_game_to_text` exposes `audio.enabled` plus `audio.lastEvent` for QA.
+- Added `Super Speed` as a third Marble Blast-style power-up. It is now authored into all three routes, replaces the held slot like the other items, fires on `E`, gives an immediate directional velocity injection, then keeps drive force and speed cap elevated for a short burst.
+- Extended the world visuals so `Super Speed` reads on screen instead of only in text state: the pickup uses a warm amber silhouette, the held slot labels it correctly, and the marble gets an amber speed-aura treatment while the effect is active.
+- Verified the new pass in-browser. The direct Playwright run confirms the launch countdown now reports `audio.lastEvent: "countdownTick"` while staged, straight Neon Ascent input collects `speed-cache` and shows `heldPowerupType: "superSpeed"`, then pressing `E` flips the run state to `activePowerupType: "superSpeed"` with `audio.lastEvent: "usePowerup"`. The same run also confirms the settings toggle can persist `audio.enabled: false`.
+- Added a reusable bumper obstacle family across the campaign. Bumpers are now authored per route, render as pulsing shock spheres, fire a strong rebound velocity with a short cooldown, expose `activeBumperId` in `render_game_to_text`, and trigger the new bumper audio cue.
+- Verified the bumper pass in-browser. A straight Neon Ascent line now reaches `angle-bumper`, the live state records `activeBumperId: "angle-bumper"` with `audio.lastEvent: "bumper"`, and the matching screenshot shows the bumper pulse plus the `Shock Bumper fired` message at impact.
+- Added a reusable trapdoor obstacle family across the campaign. Trapdoors are now authored per route, backed by real Rapier colliders that arm on contact, open after a short delay, close once the player clears the footprint, expose `armedTrapdoorIds` / `openTrapdoorIds` in `render_game_to_text`, and render with a warning/drop animation plus a new trapdoor audio cue.
+- Verified the trapdoor pass two ways in-browser. The stock Playwright client smoke run stayed error-free on the latest build, and the direct deterministic probe hit `launch-hatch`, recorded both the armed and open phases, then confirmed the hatch eventually returned to a closed state with no console errors.
+- Added two more cross-campaign object families: localized `fans` and timed `pulse beacons`. Fans now apply focused lift/carry with their own active id in `render_game_to_text`, while pulse beacons run on a repeating cadence, fire knockback blasts on contact during the active window, expose `activePulseBeaconId`, and have dedicated visuals plus audio cues.
+- Authored one fan and one pulse beacon into each route. Neon Ascent now introduces both objects early so the systems are easy to read and easier to QA, while Skyline Switchbacks and Orbital Drop pick them up later in their mid/late-route sections.
+- Verified the fan + pulse pass in-browser. The stock Playwright client smoke run stayed error-free, and the direct deterministic Neon Ascent probe recorded `activeFanId: "vector-fan"` at frame 453, then `activePulseBeaconId: "line-beacon"` at frame 464 with `audio.lastEvent: "pulseBeacon"`. The latest screenshot confirms the fan plume and beacon pulse are visible on screen.
+- Tightened the in-run HUD again. The top cards now size to content more aggressively, the mission card is smaller, and the stats strip no longer reserves the big empty slab on the right side of the screen.
+- Nudged movement feel toward a faster arcade line: ground acceleration, air acceleration, and spin torque are all slightly higher now, and gyrocopter steering also got a small lift.
+- Added a reusable teleporter family across the campaign. Teleporters are now authored per route as linked gate pairs, expose `activeTeleporterId` / timer state in `render_game_to_text`, render as relay rings in-world, and fire their own synthesized audio cue.
+- Verified the teleporter + HUD pass in-browser. The stock Playwright client smoke run still stayed error-free, and the direct deterministic Neon Ascent probe recorded `activeTeleporterId: "relay-gate-in"` at frame 438, with the marble exiting at the linked gate around `z: 27.4`. The fresh screenshot also confirms the compacted top HUD layout in live play.
+- Added a Mega Marble-style heavy power-up across the campaign. `megaMarble` now has authored pickups in all three routes, a green heavy-world pickup silhouette, a large active shell around the player, lower jump / turn response, stronger damping, and reduced reaction to fans, bumpers, and pulse knockback.
+- Added best-line ghost racing. Campaign bests now save sampled run data into `got-motion-ghosts-v1`, later runs can replay that line as a translucent ghost marble, and `render_game_to_text` now reports ghost visibility, ghost time, ghost pose, and ghost powerup state.
+- Added a compact performance HUD with settings + hotkey control. `P` toggles it in-run, settings can persist it, and the overlay now reports FPS, frame ms, sim ms, draw ms, and a local latency estimate without taking much more screen space.
+- Tightened the top-right HUD again by stacking the performance card under the stats strip instead of widening the stats panel, and expanded the settings view with Ghost Replay and Performance HUD toggles.
+- Moved Neon Ascent's `speed-cache` farther back so Mega Marble can actually be read and activated before the next power-up replaces the slot.
+- Verified the Mega Marble + ghost + perf pass in-browser twice: the stock Playwright smoke run stayed error-free on the updated build, and the direct deterministic probe confirms `heldPowerupType: "megaMarble"` before activation, then `activePowerupType: "megaMarble"` with `activePowerupTimerMs: 6183`, `ghostVisible: true`, and `performance.enabled` flipping from `true` to `false` after the toggle.
+- Added a full sphere customization system with unlockable skins in the campaign overlay. New `skins` view cards show lock state, unlock goals, and equip state, with immediate visual updates on selection.
+- Added persistent skin progression state (`got-motion-skins-v1`) and unlock rules driven by campaign progress + medals, so skins can be used as a replay incentive without monetization plumbing yet.
+- Wired player visuals to skin palettes (core material, emissive fallback, glow ring, and player light) and exposed `skins.equippedSkinId` plus `skins.unlockedSkinIds` in `render_game_to_text` for QA.
+- Verified the skins pass in-browser with the required Playwright client (`output/skin-customize-verify/shot-0.png`, `state-0.json`) and a direct equip flow (`output/skin-customize-verify/equip-neonwire.png`, `equip-state.json`), confirming `equippedSkinId: "neonWire"` after selection.
+
+ - Ran a modularity audit on the source tree. Biggest current hotspots after the front-end pass are `src/game/createGame.ts` (2253 lines), `src/render/objects/createWorldVisuals.ts` (1652), `src/style.css` (1198), and `src/game/content/level.ts` (1198).
+ - Extracted the overlay/view-model logic out of `src/game/createGame.ts` into the new pure module `src/game/simulation/viewState.ts`. That module now owns route-card building, campaign medal snapshots, overlay tabs, hero-card data, settings card data, and the full menu/result overlay state builder.
+ - Reduced `src/game/createGame.ts` from 2630 lines to 2253 lines so it reads more like a runtime controller and less like a second UI file.
+ - Re-ran browser smoke after the modularity refactor. Fresh artifacts live at `output/modularity-smoke-title/shot-0.png`, `output/modularity-smoke-title/state-0.json`, `output/modularity-smoke-settings/shot-0.png`, and `output/modularity-smoke-settings/state-0.json`.
+ - Fixed the remaining directional control bug in `src/game/input/createInput.ts`: `A`/`D` were still inverted on the lateral axis, and are now mapped correctly (`D - A`).
+ - Completed the outstanding modularity/doc UX TODOs that were still open: added the architecture note (`src/README.md`) and added a post-run skin unlock toast in results (`newlyUnlockedSkinNames` + `.campaign-unlock-toast` UI).
+ - Built a deterministic full-route playtest harness at `output/progress-route-tuning/playtest-all-levels.mjs` and used it to run all three routes from title-select to result state.
+ - Completed a route accessibility pass in `src/game/content/level.ts` so broad, readable keyboard lines can clear all three routes with deterministic stepping.
+ - Confirmed all three routes now hit `mode: "results"` in the same test run (`output/progress-route-tuning/summary.json`) with observed clears:
+   - Neon Ascent: `0:35.38`
+   - Skyline Switchbacks: `0:19.15`
+   - Orbital Drop: `0:23.71`
+ - Retuned medal targets from observed clears instead of estimates:
+   - Neon Ascent: Bronze `0:50.00`, Silver `0:43.00`, Gold `0:38.50`, Ultra `0:34.50`
+   - Skyline Switchbacks: Bronze `0:27.00`, Silver `0:23.00`, Gold `0:20.00`, Ultra `0:17.50`
+   - Orbital Drop: Bronze `0:35.00`, Silver `0:30.00`, Gold `0:26.50`, Ultra `0:22.50`
+ - Re-ran boost/gyrocopter route validation:
+   - Gyrocopter was collected + activated in all three route clears.
+   - Boost-pad activation was confirmed in Skyline + Orbital clears (see `sawBoost` in `output/progress-route-tuning/summary.json`).
+ - Re-ran the required `develop-web-game` Playwright client after each meaningful pass. Latest smoke artifacts: `output/progress-controls-smoke-final-2/`.
+
+TODO
+- Next modularity targets should be `createWorldVisuals.ts` (split visuals by object family or by player/world FX), `level.ts` (move each campaign route into its own authored data file plus shared factories), and `style.css` (split HUD/overlay/shell sections into separate stylesheets or CSS modules if the tooling changes).
+- Extend the new settings view into a real options surface next if needed: camera sensitivity, HUD scale, audio toggles, or accessibility assists fit there naturally now.
+
+Notes
+- The production build passes, but the Rapier compat chunk is still large in Vite output.
+- Progress saves under localStorage key `got-motion-progress-v1`.
+- Latest full-route deterministic clears + metrics are in `output/progress-route-tuning/summary.json` with matching snapshots in `output/progress-route-tuning/level-0-final.png`, `level-1-final.png`, and `level-2-final.png`.
+- Latest required skill smoke runs are in `output/progress-controls-smoke-final-2/` (plus prior `progress-controls-smoke*` folders from interim passes).
+- Latest deterministic browser artifacts live under `output/web-game-checkpoints/`.
+- Checkpoint reset verification is captured in `output/web-game-checkpoints/checkpoint-reset-state.json` and `output/web-game-checkpoints/checkpoint-reset-shot.png`.
+- Latest mid-route tuning probes are captured in `output/web-game-checkpoints/mid-straight.json` and `output/web-game-checkpoints/mid-straight-right.json`.
+- Latest control sanity probes were run against the live browser build: left/right now push the expected world axis and jump shows airborne state with positive vertical velocity.
+- Latest direct key-control artifacts live under `output/direct-control-checks/`.
+- A simple live `KeyW` route probe still only cleanly verifies the opener plus `drift-gate`, so Neon Ascent after the first checkpoint still needs another authored readability pass.
+- Latest fixed-step Neon Ascent probes live under `output/deterministic-route-checks-2/`, `output/deterministic-route-checks-3/`, and `output/deterministic-route-checks-4/`.
+- Current state: opener/control feel is materially better, but `neon-ascent` still needs one more pass after `drift-gate`; straight continuation reaches pickup 1 and the checkpoint, then bleeds out before pickup 2.
+- Stream-system verification artifacts live at `output/flow-volume-check.json` and `output/flow-volume-check.png`.
+- Level 2/3 smoke verification was run in an ephemeral browser context with `unlockedCount: 3`; it did not modify the persisted local save.
+- Practice launch smoke artifacts live at `output/practice-mode-smoke/state-0.json` and `output/practice-mode-smoke/shot-0.png`.
+- Practice checkpoint verification artifacts live at `output/practice-checkpoint-verify/practice-checkpoint-summary.json` and `output/practice-checkpoint-verify/practice-pause-overlay.png`.
+- Compact-HUD verification artifacts live at `output/ui-compact-hud/state-0.json` and `output/ui-compact-hud/shot-0.png`.
+- Settings-screen verification artifacts live at `output/ui-settings-panel/state-0.json` and `output/ui-settings-panel/shot-0.png`.
+- Full-page UI verification for play-state banner removal and tip toggling lives at `output/ui-boost-verify/playing-fullpage.png`, `output/ui-boost-verify/playing-tips-off-fullpage.png`, `output/ui-boost-verify/settings-before-toggle.png`, and `output/ui-boost-verify/settings-after-toggle.png`.
+- Power-up verification artifacts live at `output/powerup-verify/summary.json`, `output/powerup-verify/powerup-held.png`, and `output/powerup-verify/powerup-fired.png`.
+- Countdown + time-travel verification artifacts live at `output/countdown-check-fast/shot-0.png`, `output/countdown-timebonus-direct/countdown.png`, `output/countdown-timebonus-direct/timebonus.png`, and `output/countdown-timebonus-direct/summary.json`.
+- Audio + Super Speed verification artifacts live at `output/audio-speed-verify/summary.json`, `output/audio-speed-verify/speed-held.png`, `output/audio-speed-verify/speed-active.png`, and `output/audio-speed-verify/settings-audio-off.png`.
+- Bumper verification artifacts live at `output/bumper-verify/summary.json`, `output/bumper-verify/summary-live.json`, `output/bumper-verify/bumper-hit.png`, and `output/bumper-verify/bumper-hit-live.png`.
+- Trapdoor verification artifacts live at `output/trapdoor-client-smoke/state-0.json`, `output/trapdoor-client-smoke/shot-0.png`, `output/trapdoor-verify/summary.json`, and `output/trapdoor-verify/trapdoor-open.png`.
+- Fan + pulse verification artifacts live at `output/fan-pulse-client-smoke/state-0.json`, `output/fan-pulse-client-smoke/shot-0.png`, `output/fan-pulse-verify/summary.json`, and `output/fan-pulse-verify/fan-pulse.png`.
+- Teleporter + HUD verification artifacts live at `output/teleport-ui-client-smoke/state-0.json`, `output/teleport-ui-client-smoke/shot-0.png`, `output/teleport-ui-verify/summary.json`, and `output/teleport-ui-verify/teleport-ui.png`.
+- Mega Marble + ghost + performance smoke artifacts live at `output/mega-ghost-perf-client-smoke/state-0.json` and `output/mega-ghost-perf-client-smoke/shot-0.png`.
+- Mega Marble + ghost + performance direct verification artifacts live at `output/mega-ghost-perf-verify/summary.json`, `output/mega-ghost-perf-verify/mega-held.png`, `output/mega-ghost-perf-verify/mega-active.png`, and `output/mega-ghost-perf-verify/perf-off.png`.
+- Skin customization verification artifacts live at `output/skin-customize-verify/shot-0.png`, `output/skin-customize-verify/state-0.json`, `output/skin-customize-verify/equip-neonwire.png`, and `output/skin-customize-verify/equip-state.json`.
+- Moved the held-powerup readout out of the top-right stats strip and into a dedicated bottom-right dock with a compact badge, label, state chip, and `E`/`LIVE` indicator so the current powerup reads clearly without blocking the route.
+- Added `Shockwave Burst` as a new campaign-wide powerup. It now spawns in all three authored routes, replaces the held slot correctly, launches the marble in a diagonal blast arc on `E`, drives a short active burst state for HUD/world feedback, and has its own synthesized audio cue.
+- Re-ran the stock Playwright smoke after the HUD + shockwave pass. Fresh smoke artifacts live at `output/shockwave-dock-client-smoke-2/state-0.json` and `output/shockwave-dock-client-smoke-2/shot-0.png`.
+- Ran a direct deterministic Neon Ascent verification for the new powerup flow. The probe now reaches `wave-cache`, confirms the bottom-right dock shows `Shockwave Burst` while held, fires it with `E`, and captures the active dock plus burst ring with `audio.lastEvent: "shockwave"`.
+- Direct shockwave verification artifacts live at `output/shockwave-dock-verify/summary.json`, `output/shockwave-dock-verify/held-state.json`, `output/shockwave-dock-verify/active-state.json`, `output/shockwave-dock-verify/wave-held.png`, and `output/shockwave-dock-verify/wave-active.png`.
+- Tightened the top-right HUD again: the performance strip now sits directly under the match stats with much smaller spacing, shorter labels, and inline compact metrics so it reads like a lightweight debug overlay instead of a second panel.
+- Raised overall route speed by about 10% through the core movement caps and power-up travel velocities so the marble carries more like an arcade racer without reworking jump height.
+- Added a new campaign-wide magnet-field obstacle family. `Pull` and `push` magnets are now authored per route, can oscillate in place, apply live steering forces to the marble, drive their own prompts/debug fields, and render as animated glowing field cages.
+- Re-ran the stock Playwright smoke after the compact-perf + speed + magnet pass. Fresh smoke artifacts live at `output/magnet-speed-client-smoke/state-0.json`, `output/magnet-speed-client-smoke/shot-0.png`, `output/magnet-speed-client-smoke/state-1.json`, and `output/magnet-speed-client-smoke/state-2.json`.
+- Ran a direct deterministic Neon Ascent verification for the new obstacle/readability pass. The probe confirms the compact performance HUD renders directly under the match stats, then reaches `drift-magnet`, sets `activeMagnetId: "drift-magnet"`, and captures the live magnet prompt with no browser errors.
+- Direct magnet verification artifacts live at `output/magnet-speed-verify/summary.json`, `output/magnet-speed-verify/perf-state.json`, `output/magnet-speed-verify/magnet-state.json`, `output/magnet-speed-verify/perf-compact.png`, and `output/magnet-speed-verify/magnet-hit.png`.
+- Rebuilt the front end around a more Marble Blast-style cabinet shell. The menu is now split into distinct `Overview`, `Skins`, and `Settings` tabs with a featured route showcase, medal ladder, route-browser deck, and a proper sphere garage instead of one generic modal panel.
+- Results flow was upgraded into a real medal-forward summary surface with a large medal block, previous-best delta, next-medal delta, penalty and clock breakdown, pickup summary, and ghost-status feedback instead of the earlier flat four-metric strip.
+- Added a compact in-run pace strip under the top-right stats so the player can see remaining best-time budget and current medal pace without covering the playfield.
+- Re-ran the stock Playwright smoke after the front-end pass. Fresh title-shell artifacts live at `output/gui-front-end-smoke/shot-0.png` and `output/gui-front-end-smoke/state-0.json`.
+- Ran focused browser captures for the new menu surfaces and live HUD. Settings artifacts live at `output/gui-settings-verify/shot-0.png` and `output/gui-settings-verify/state-0.json`. Skins artifacts live at `output/gui-skins-verify/shot-0.png` and `output/gui-skins-verify/state-0.json`. Live launch/HUD artifacts live at `output/gui-run-hud-verify/shot-0.png` and `output/gui-run-hud-verify/state-0.json`.
+- Extended all three authored routes so they run longer and have a more deliberate late-game beat instead of ending immediately after the previous goal approach. `neon-ascent` now pushes through `sky-thread` / `crown-lane`, `skyline-switchbacks` adds a dusk `glass-ribbon` crown section, and `orbital-drop` now climbs through `ring-bridge` / `apogee-run` before the goal.
+- Added per-route atmosphere data directly to `LevelDefinition` and moved scene lighting/background setup into `src/render/app/createLevelAtmosphere.ts`. Routes now have distinct sky colors, fog ranges, light palettes, and particle fields instead of sharing the same generic star scene.
+- Pulled route dressing out of the main world renderer into `src/render/objects/createRouteBackdrop.ts`. Neon now has city towers, arches, and floating billboards; Skyline gets dusk towers, bridge frames, and warm horizon bands; Orbital gets ring structures, satellites, and debris clusters.
+- De-cluttered the early Neon/practice route. The trapdoor and first checkpoint remain up front, but the vector fan, relay gate, drift magnet, pulse beacon, and several powerups were pushed deeper into the map so the opening third no longer stacks nearly every obstacle family at once.
+- Added a late checkpoint / bonus / hazard pass to support the longer routes: Neon now has `crown-lock` plus a late sweeper, Skyline adds `apex-lock` plus an extra moving platform and crown draft, and Orbital adds `apogee-lock`, `apogee-draft`, a second late bridge, and an apogee sweeper.
+- `npm run build` passes after the route + atmosphere pass.
+- Fresh Neon smoke artifacts live at `output/map-atmosphere-neon/shot-0.png` and `output/map-atmosphere-neon/state-0.json`.
+- Fresh Skyline and Orbital atmosphere captures, using a browser context seeded with `unlockedCount: 3`, live at `output/map-atmosphere-manual/skyline.png`, `output/map-atmosphere-manual/skyline.json`, `output/map-atmosphere-manual/orbital.png`, and `output/map-atmosphere-manual/orbital.json`.
+
+Concrete Milestone Roadmap
+
+Milestone 0: Architecture + Production Readiness
+- Goal: make the project scalable enough to survive a real content push instead of collapsing into giant files and one-off logic.
+- Deliverables:
+  - Split `src/game/content/level.ts` into per-route or per-pack files plus shared type/factory modules.
+  - Split `src/game/createGame.ts` further by runtime domain: run state, powerups, hazards, progression/results, and input orchestration.
+  - Add a stable action map for keyboard + controller so future tuning does not stay hardcoded to raw keys.
+  - Add lightweight content validation for level ids, checkpoint ids, teleporter targets, medal targets, and unlock ordering.
+  - Define save-data versioning for progress, settings, skins, ghosts, eggs, and achievements.
+- Exit criteria:
+  - No single gameplay/content file should continue growing as the sole integration point for new systems.
+  - New level content should be addable without editing one giant array by hand.
+
+Milestone 1: Core Feel Pass
+- Goal: make movement and camera feel much closer to Marble Blast Ultra before adding more breadth.
+- Deliverables:
+  - Decide whether `surge` stays as the modernized blast replacement or whether a real blast meter gets added alongside it.
+  - Add a proper blast or impulse system with route recovery, jump-blast chaining, and shortcut-friendly aerial correction.
+  - Add controller support, deadzone tuning, camera sensitivity, and camera smoothing options.
+  - Revisit friction, bounce, damping, slope handling, landing forgiveness, and airborne steering so the marble supports mastery play.
+  - Make checkpoints preserve the right gameplay state, especially held powerups if we want closer classic behavior.
+- Exit criteria:
+  - The marble should feel fun on a flat test course and a compact challenge route even before art or progression are considered.
+  - Input feel should be verified on both keyboard and controller.
+
+Milestone 2: Classic Powerup + Ruleset Completion
+- Goal: finish the core single-player grammar so the game reads like a true Marble Blast successor.
+- Deliverables:
+  - Add missing staple powerups: `Super Bounce`, `Shock Absorber`, and `Gravity Modifier`.
+  - Audit current powerups against classic behavior and retune `Super Jump`, `Super Speed`, `Gyrocopter`, `Mega Marble`, and `Shockwave/Blast`.
+  - Add level metadata for mechanic teaching, route tags, and powerup introduction order.
+  - Decide which powerups are box-held versus immediate activation and enforce that consistently.
+  - Add collectible or trigger logic for Easter Eggs and hidden-route rewards.
+- Exit criteria:
+  - Every major classic single-player interaction has at least one authored tutorial route and one advanced route use case.
+
+Milestone 3: Campaign Structure v1
+- Goal: replace the current 3-route prototype shell with a proper tiered campaign.
+- Deliverables:
+  - Expand to 18-24 polished routes across `Beginner`, `Intermediate`, and `Advanced`.
+  - Each tier should have a clean mechanic ladder instead of obstacle pileups.
+  - Add chapter progression, route ordering, par/medal logic, and chapter completion gates.
+  - Add route metadata for difficulty, estimated clear time, mechanic tags, egg presence, and best-line expectations.
+  - Retune medal times after real playtesting instead of estimating them from authored distance.
+- Exit criteria:
+  - A new player can learn the game across the first tier without needing prior Marble Blast knowledge.
+  - An experienced player should already find shortcuts and route expression by the second tier.
+
+Milestone 4: Meta Progression + Completion Layer
+- Goal: add the completion pressure that made MBU sticky instead of just playable.
+- Deliverables:
+  - Add Easter Egg tracking and hidden reward surfacing.
+  - Add achievement tracking and a proper achievement or accolade UI.
+  - Expand save data to include total medals, eggs found, best chapter clears, and achievement progress.
+  - Add better unlock rewards: skins, shell effects, trails, menu themes, and route modifiers.
+  - Add route-level stats screens with clean breakdowns beyond clear time.
+- Exit criteria:
+  - The game should support “100% completion” goals, not just raw finish times.
+
+Milestone 5: Front End + Audio Identity
+- Goal: make the game feel like a shipped arcade product instead of a capable prototype.
+- Deliverables:
+  - Replace procedural-only audio with a stronger authored package: music themes, menu transitions, medal stingers, failure stingers, and announcer-style cues where appropriate.
+  - Upgrade the title, chapter-select, results, and garage flows into a fast retry-focused cabinet shell.
+  - Add more visible reward ceremony for medals, eggs, new bests, and unlocks.
+  - Add stronger per-route visual identity through skyboxes, motion graphics, environmental FX, and finish signatures.
+  - Add an accessibility/settings pass: HUD scale, camera inversion, color support, controller remap, and audio mix categories.
+- Exit criteria:
+  - Watching a full launch-to-results loop should feel cohesive and polished even before multiplayer exists.
+
+Milestone 6: Async Competition Layer
+- Goal: add competitive pressure before taking on full real-time networking.
+- Deliverables:
+  - Add online-capable leaderboard plumbing or a mock service abstraction if backend work is deferred.
+  - Expand ghost support into downloadable or shareable ghosts, not just local bests.
+  - Add leaderboard and ghost UX directly into route cards and results flow.
+  - Add clean “beat this ghost / beat this medal / beat this friend” framing.
+- Exit criteria:
+  - A player who never touches real-time multiplayer should still feel meaningful competition.
+
+Milestone 7: Multiplayer Vertical Slice
+- Goal: build one real multiplayer mode well instead of pretending the whole suite exists.
+- Deliverables:
+  - Implement Gem Hunt first as the primary multiplayer vertical slice.
+  - Build 2-4 multiplayer-specific arenas with tuned spawn logic, powerup balance, and scoring.
+  - Add custom room flow, match HUD, score events, and post-match results.
+  - Introduce multiplayer-only balancing for `Mega Marble`, `Blast`, pickup respawns, and arena hazards.
+  - Decide authoritative networking model before adding more modes.
+- Exit criteria:
+  - A small closed multiplayer test should be fun and readable without campaign content carrying it.
+
+Milestone 8: Mode Expansion
+- Goal: broaden from one multiplayer slice into a fuller MBU-style package.
+- Deliverables:
+  - Add at least one additional competitive mode after Gem Hunt is stable.
+  - Add more multiplayer arenas and map-specific rule tuning.
+  - Add ranked or progression-backed multiplayer only after the custom-room flow is stable.
+- Exit criteria:
+  - Multiplayer should feel like a real pillar, not a checkbox.
+
+Milestone 9: Content Scale-Up
+- Goal: push toward the breadth that makes comparisons to Marble Blast Ultra fully earned.
+- Deliverables:
+  - Grow from 18-24 campaign routes to 30+, then decide whether to push to a 60-level target.
+  - Add more advanced route families, shortcut variants, and chapter themes.
+  - Add a formal challenge or modifier layer once the core campaign is stable.
+- Exit criteria:
+  - The game should have enough depth and route variety to support long-term mastery instead of short novelty.
+
+Execution Order
+- Build in this order:
+  - Milestone 0
+  - Milestone 1
+  - Milestone 2
+  - Milestone 3
+  - Milestone 4 and Milestone 5 in parallel once campaign structure is stable
+  - Milestone 6
+  - Milestone 7
+  - Milestone 8
+  - Milestone 9
+
+Recommended Immediate Next Step
+- Start with Milestone 0 and Milestone 1 together, but bias the actual coding effort toward movement.
+- The most important near-term implementation pass is:
+  - modular content/runtime cleanup
+  - blast or surge-system decision
+  - movement + camera tuning testbed
+  - controller support
+- Do not start real multiplayer before the movement model and single-player campaign grammar are stable.
+
+Milestone 0 Execution Log
+- Started Milestone 0 with the content pipeline split instead of adding more mechanics.
+- Extracted level and content interfaces into `src/game/content/types.ts`.
+- Split the monolithic campaign authoring into per-route modules:
+  - `src/game/content/levels/neonAscent.ts`
+  - `src/game/content/levels/skylineSwitchbacks.ts`
+  - `src/game/content/levels/orbitalDrop.ts`
+- Added `src/game/content/campaignLevels.ts` to assemble the route list and keep the campaign export in one place.
+- Added `src/game/content/validateLevels.ts` so duplicate ids, bad medal ordering, missing teleporter targets, and invalid core geometry fail early during content assembly.
+- Reduced `src/game/content/level.ts` into a compatibility barrel that now just re-exports `campaignLevels` and the shared content types. This keeps the rest of the runtime compiling while removing the authored route monolith as the source of truth.
+- `npm run build` passes after the content split and validation pass.
+- Browser smoke after the content-module rewire is clean at `output/modularity-content-smoke/shot-0.png` and `output/modularity-content-smoke/state-0.json`.
+- Next Milestone 0 target: split `src/game/createGame.ts` by domain, especially runtime state, progression/results, and powerup/hazard handlers.
+- Continued the runtime split by extracting gameplay settings persistence into `src/game/simulation/gameplaySettings.ts`.
+- Extracted run/powerup/countdown label helpers into `src/game/simulation/runtimePresentation.ts` so `createGame.ts` no longer owns those presentation utilities.
+- Rewired `src/game/simulation/viewState.ts` to consume the shared `GameplaySettingsState` type instead of defining that settings shape inline.
+- Updated `src/game/createGame.ts` to import the shared settings and runtime-presentation helpers, removing duplicated local helper blocks from the runtime controller.
+- `npm run build` still passes after the runtime helper extraction.
+- Browser smoke after the runtime split is clean at `output/modularity-runtime-smoke/shot-0.png` and `output/modularity-runtime-smoke/state-0.json`.
+- Next Milestone 0 target: keep shrinking `src/game/createGame.ts` by extracting overlay action handling or runtime result/progression presentation before touching deeper physics/gameplay loops.
+- Began Milestone 1 instead of staying in refactor-only mode.
+- Added analog gamepad support in `src/game/input/createInput.ts`:
+  - left stick and D-pad now drive movement
+  - A jumps
+  - RT or RB triggers blast drive
+  - X uses the held powerup
+  - Start pauses
+  - Y restarts
+  - LB reloads the practice checkpoint
+  - Back toggles the compact performance HUD
+- Reframed the live energy strip as a blast meter in `src/ui/createHud.ts`, and updated settings-copy in `src/game/simulation/viewState.ts` so keyboard and gamepad controls are documented together.
+- Upgraded the old sustained surge entry into a real blast-burst opener in `src/game/createGame.ts`. Triggering blast now applies an immediate directional launch impulse before the carry window, which moves the feel closer to Marble Blast Ultra without breaking the current routes.
+- `npm run build` passes after the controller and blast pass.
+- Browser smoke after the Milestone 1 slice is clean at `output/milestone1-controller-smoke/`.
+- Focused blast verification is clean at `output/milestone1-blast-verify/summary.json` and `output/milestone1-blast-verify/blast.png`; the post-trigger state shows forward carry, airborne state, reduced meter, and the new blast message.
+- Next Milestone 1 target: add camera reset / controller camera affordances and decide whether blast fully replaces surge carry or remains a hybrid launch-plus-drive system.
+- Added controller camera affordances in `src/game/input/createInput.ts` and `src/render/app/createCameraRig.ts`:
+  - right stick now feeds camera look
+  - right stick click resets the camera behind the marble
+  - keyboard `C` also resets the camera for desktop testing
+- Added camera debug state to `render_game_to_text` in `src/game/createGame.ts` and a tiny `window.debug_camera_look` hook so automated tests can prove yaw changes and resets deterministically.
+- Updated settings copy in `src/game/simulation/viewState.ts` so the camera controls are documented for both mouse and controller.
+- `npm run build` still passes after the camera slice.
+- Deterministic camera verification is clean at `output/milestone1-camera-reset-verify-2/summary.json` and `output/milestone1-camera-reset-verify-2/camera-reset.png`; yaw moves to `1.512` after the debug look input, then resets to `0` after `C`, with the runtime message confirming the snap-behind action.
+- Next Milestone 1 target: decide whether to fully replace the old sustained surge carry with a shorter, more MBU-authentic blast window, then tune camera follow/reset behavior against controller play instead of only desktop input.
+- Replaced the old long surge carry with a shorter blast model in `src/game/createGame.ts`:
+  - blast still costs meter and launches immediately
+  - the carry window is now short (`0.34s`) instead of a near-1s pseudo-boost
+  - recovery steering during that window is stronger in the air, but the game no longer behaves like a sustained speed state
+- Added Milestone 2 metadata hooks in `src/game/content/types.ts`:
+  - `mechanicTags`
+  - `introducedPowerups`
+- Filled in the missing classic powerup set across the campaign:
+  - `Super Bounce`
+  - `Shock Absorber`
+  - `Gravity Modifier`
+- Added those new powerup types to the runtime, labels, HUD dock codes, route metadata, and world visuals across:
+  - `src/game/createGame.ts`
+  - `src/game/simulation/runtimePresentation.ts`
+  - `src/ui/createHud.ts`
+  - `src/render/objects/createWorldVisuals.ts`
+  - `src/game/content/levels/*.ts`
+- Extended `src/game/content/validateLevels.ts` so the new route metadata is validated and introduced powerups must actually exist in the authored route.
+- `render_game_to_text` now exposes route metadata plus live blast state so browser checks can prove the shortened blast window.
+- `npm run build` passes after the combined Milestone 1 + 2 slice.
+- Focused blast verification is clean at `output/milestone1-2-verify/summary.json` and `output/milestone1-2-verify/verify.png`; the run shows `blasting: true` with `blastTimerMs: 157` shortly after trigger, then `blasting: false` a little later, confirming the shorter carry window is real.
+- Seeded Skyline verification at `output/milestone2-bounce-verify/summary.json` and `output/milestone2-bounce-verify/bounce.png` confirms the new route metadata and the new powerup visuals are present on the route, but the scripted straight-line probe did not actually collect the new `Super Bounce` cache yet, so one more focused pickup/activation check is still needed.
+- Next milestone targets:
+  - finish Milestone 2 verification by explicitly collecting and activating the new powerups
+  - start Milestone 3 by replacing the 3-route shell with the first real tiered campaign slice instead of adding more isolated objects
+- Replaced the flat 3-route shell with a first real tiered campaign slice:
+  - `Beginner`: `Bounce Foundry`, `Cushion Drop`
+  - `Intermediate`: `Neon Ascent`, `Gravity Arc`
+  - `Advanced`: `Skyline Switchbacks`, `Orbital Drop`
+- Added the first three authored teaching routes in:
+  - `src/game/content/levels/bounceFoundry.ts`
+  - `src/game/content/levels/cushionDrop.ts`
+  - `src/game/content/levels/gravityArc.ts`
+- Extended `LevelDefinition` with campaign-structure metadata:
+  - `chapter`
+  - `estimatedClearTimeMs`
+  - existing `mechanicTags`
+  - existing `introducedPowerups`
+- Updated the campaign assembly in `src/game/content/campaignLevels.ts` so the project now boots with six authored routes instead of three.
+- Updated the route browser and overlay state shaping in:
+  - `src/game/simulation/types.ts`
+  - `src/game/simulation/viewState.ts`
+  - `src/ui/createCampaignOverlay.ts`
+  so chapter labels, mechanic summaries, and estimated clear windows are visible in the menu.
+- Tightened `Bounce Foundry` further after browser QA so the teaching powerup sits in the opener instead of being delayed too far into the line.
+- `npm run build` passes after the tiered-campaign slice.
+- Tiered menu verification is clean at `output/milestone3-tier-menu/menu.png` and `output/milestone3-tier-menu/state.json`.
+- Milestone 2 verification gap is now closed for `Super Bounce`: `output/milestone2-bounce-activate-4/summary.json` and `output/milestone2-bounce-activate-4/bounce.png` show `heldPowerupType: "superBounce"` after pickup, then a rebound launch with `y: 6.4` and `vy: 10.21` after activation.
+- Remaining milestone status:
+  - Milestone 1 is materially in place but still needs more feel tuning on blast, slope handling, and checkpoint state.
+  - Milestone 2 has the missing powerups in code, but `Shock Absorber` and `Gravity Modifier` still need explicit pickup/activation browser verification.
+  - Milestone 3 is started, not finished; the campaign now has tiers and six routes, but it is still far short of the 18-24 route target and still needs chapter gating, fuller mechanic ladders, and retuned medal times.
+- Continued milestone execution with the first real meta-progression layer instead of adding another isolated obstacle.
+- Added hidden eggs to every current campaign route through the shared content model in:
+  - `src/game/content/types.ts`
+  - `src/game/content/levels/*.ts`
+  - `src/game/content/validateLevels.ts`
+- Expanded campaign persistence in `src/game/simulation/campaign.ts`:
+  - storage migrated to `got-motion-progress-v2` with legacy fallback
+  - progress now saves found egg ids and unlocked achievements
+  - chapter gating now checks completed prior tiers instead of only linear unlock count
+  - level lock reasons are exposed to the menu
+- Added `src/game/simulation/achievements.ts` with the first accolade board:
+  - `First Roll`
+  - `Gold District`
+  - `Ultra Circuit`
+  - `No Scratches`
+  - egg-tracking accolades
+  - chapter-sweep accolades
+- Updated menu and results UI so the new progression data is visible in:
+  - `src/game/simulation/types.ts`
+  - `src/game/simulation/viewState.ts`
+  - `src/ui/createCampaignOverlay.ts`
+  - `src/style.css`
+  The overlay now has an `Accolades` tab, route cards show lock reasons and egg status, and results can surface new accolades, eggs, and newly opened chapters.
+- Wired hidden egg runtime support through:
+  - `src/game/createGame.ts`
+  - `src/render/objects/createWorldVisuals.ts`
+  Eggs now render as collectible archive objects, persist in campaign progress, and can unlock accolades.
+- Tightened the `Cushion Drop` and `Gravity Arc` tutorial openers so the teaching powerups sit earlier in the lane:
+  - `Shock Absorber` and the first core are now much closer to the start of `Cushion Drop`
+  - `Gravity Modifier` and the first core are now much closer to the start of `Gravity Arc`
+- `npm run build` passes after the progression/meta pass.
+- Browser verification:
+  - bundled client smoke confirms the new menu shell and accolade board:
+    - `output/milestone4-meta-smoke/shot-0.png`
+    - `output/milestone4-meta-smoke/state-0.json`
+    - `output/milestone4-accolades-smoke/shot-0.png`
+    - `output/milestone4-accolades-smoke/state-0.json`
+  - focused direct Playwright checks now close the Milestone 2 verification gap:
+    - `output/milestone2-meta-verify/summary-active.json`
+    - `output/milestone2-meta-verify/cushion-active.png`
+    - `output/milestone2-meta-verify/gravity-active.png`
+    `Shock Absorber` is explicitly verified as held, then active with a live timer, and `Gravity Modifier` is explicitly verified the same way.
+- Updated milestone status after this pass:
+  - Milestone 2 is now materially complete for the current six-route campaign slice.
+  - Milestone 3 is stronger because chapter gating is real, but the route count is still far short of the 18-24 target.
+  - Milestone 4 has started with eggs plus accolades, but it still needs fuller stats, more unlock rewards, and a denser completion loop.
+  - Milestone 5 is still partial; the menu shell is stronger, but audio/settings/retry ceremony are not yet at “shipped arcade product” level.
+  - Milestones 6-9 are still open.
+- Continued Milestone 3 with more real campaign breadth instead of stopping at six routes.
+- Added three new authored routes:
+  - `src/game/content/levels/launchLift.ts`
+  - `src/game/content/levels/relaySpiral.ts`
+  - `src/game/content/levels/crownCascade.ts`
+- Campaign route count is now 9 in `src/game/content/campaignLevels.ts`, with three routes per tier:
+  - Beginner: `Bounce Foundry`, `Launch Lift`, `Cushion Drop`
+  - Intermediate: `Neon Ascent`, `Gravity Arc`, `Relay Spiral`
+  - Advanced: `Skyline Switchbacks`, `Orbital Drop`, `Crown Cascade`
+- The new routes expand the mechanic ladder instead of repeating the same opener:
+  - `Launch Lift` teaches `Super Jump` plus a readable boost-pad conversion.
+  - `Relay Spiral` teaches `Gyrocopter` through a teleporter relay and upper spiral.
+  - `Crown Cascade` adds a denser advanced route using trapdoors, magnets, and a late fan cascade.
+- Each new route includes current campaign metadata and a hidden egg so the Chapter 3 and Milestone 4 systems have more real content to work against.
+- `npm run build` passes after the new route additions.
+- Browser verification:
+  - `output/milestone3-nine-route-menu/shot-0.png` confirms the menu now shows `Route 01 / 09`.
+  - `output/milestone3-nine-route-launch/menu-crown.png` confirms the route browser and hero card on the newly added final route.
+  - `output/milestone3-nine-route-launch/state.json` confirms route index `8`, id `crown-cascade`, and the new route metadata at runtime.
+  - `output/milestone3-nine-route-launch/run-crown.png` confirms the new advanced route actually launches into play.
+- Updated milestone status after this pass:
+  - Milestone 3 is materially stronger and no longer feels like a token shell, but it is still short of the 18-24 route target.
+  - Milestone 4 remains partial; eggs and accolades exist, but the reward layer still needs more unlock ceremony and broader completion stats.
+  - Milestone 5 remains partial; the front end is improved, but music, stronger results fanfare, and better accessibility settings are still missing.
+  - Milestones 6-9 are still open.
+- Bundled the next few roadmap slices into one cabinet/presentation pass across Milestones 4, 5, and 6.
+- Expanded gameplay settings in `src/game/simulation/gameplaySettings.ts` and wired them through the live shell:
+  - `musicEnabled`
+  - `hudScale`
+  - `highContrast`
+  - `reducedMotion`
+- Updated `src/game/createGame.ts` so settings now apply immediately to the live shell instead of only persisting in storage:
+  - app shell now gets `data-hud-scale`
+  - high-contrast and reduced-motion classes are toggled live
+  - new settings actions are handled in the overlay flow
+- Added a lightweight scene-based music layer to `src/audio/createArcadeAudio.ts`:
+  - menu scene
+  - run scene
+  - results scene
+  - music now respects its own settings toggle separately from SFX mute
+- Added async-rival framing in `src/game/simulation/leaderboards.ts` and surfaced it through:
+  - `src/game/simulation/viewState.ts`
+  - `src/game/simulation/types.ts`
+  - `src/ui/createCampaignOverlay.ts`
+- Route cards now show a rival line, the hero panel includes a cabinet-rival stat, and results state now carries rival timing so Milestone 6 is no longer just a stub.
+- Expanded the unlock reward layer in `src/game/simulation/skins.ts` with two meta-driven skins:
+  - `Egg Pulse` for finding 4 hidden eggs
+  - `Cabinet Royal` for unlocking 6 accolades
+- Added CSS support in `src/style.css` for:
+  - HUD scale modes
+  - high-contrast presentation
+  - reduced-motion presentation
+  - route-card rival labels
+- `npm run build` passes after the settings/music/rival/reward pass.
+- Browser verification:
+  - Required `develop-web-game` client smoke ran successfully on the updated settings flow:
+    - `output/milestone5-6-settings-smoke/shot-0.png`
+    - `output/milestone5-6-settings-smoke/state-0.json`
+  - Direct browser verification artifacts:
+    - `output/milestone5-6-verify/routes-rivals.png`
+    - `output/milestone5-6-verify/settings-toggles.png`
+    - `output/milestone5-6-verify/skins-meta-unlocks.png`
+    - `output/milestone5-6-verify/summary.json`
+  - Verified outcomes from `summary.json`:
+    - first route card shows rival copy: `Cinder ahead by 0:01.73`
+    - settings toggles successfully pushed `hudScale: "large"`, `highContrast: true`, `reducedMotion: true`, and `musicEnabled: false` into both shell state and `render_game_to_text`
+    - audio debug state reports `scene: "menu"` with `musicEnabled: false`
+    - seeded meta progress unlocks both `Egg Pulse` and `Cabinet Royal`
+- Updated milestone status after this pass:
+  - Milestone 4 is stronger because unlock rewards now extend past medals into eggs and accolades, but route-level stats and reward ceremony still need more depth.
+  - Milestone 5 is materially stronger because music scenes and real accessibility settings now exist, but the launch-to-results loop still needs more authored fanfare.
+  - Milestone 6 has started in a meaningful way because route cards and results now frame a cabinet rival, but true shareable/downloadable ghosts and real leaderboard plumbing are still open.
+  - Milestones 7-9 are still open.
+- Continued the next roadmap slice with a stronger Milestone 6 feature pass plus part of the remaining Milestone 5 results polish.
+- Expanded the ghost format in `src/game/simulation/ghosts.ts`:
+  - all current powerup types now survive ghost load/import sanitization instead of silently dropping most newer powerups
+  - added share-code export/import helpers using a `GOTMOTION_GHOST:` payload format
+- Added overlay notice plumbing so async-competition actions can report success/failure without dropping back to raw alerts:
+  - `src/game/simulation/types.ts`
+  - `src/game/simulation/viewState.ts`
+  - `src/ui/createCampaignOverlay.ts`
+  - `src/game/createGame.ts`
+- Added real `Share Ghost` and `Import Ghost` actions in the cabinet shell:
+  - route/title flow can export the active route ghost to clipboard or prompt fallback
+  - route/title flow can import a ghost code for the currently selected route
+  - imports immediately attach to the current route and are used on the next launch
+- Strengthened the results presentation in `src/ui/createCampaignOverlay.ts` and `src/style.css`:
+  - added a real results hero block with cabinet-verdict copy
+  - added ceremony chips for medal/new best/ghost/rewards/rival beats
+  - added inline notice styling for ghost transfer feedback
+- `npm run build` passes after the ghost-share/results pass.
+- Browser verification:
+  - required Playwright client smoke still ran successfully after the changes:
+    - `output/milestone6-share-smoke/shot-0.png`
+    - `output/milestone6-share-smoke/state-0.json`
+  - focused direct verification for no-backend ghost transfer now passes:
+    - `output/milestone6-results-ghost-verify/shared-title.png`
+    - `output/milestone6-results-ghost-verify/imported-title.png`
+    - `output/milestone6-results-ghost-verify/summary.json`
+  - verified outcomes from `summary.json`:
+    - seeded route ghost shows `ghostTimeMs: 15220`
+    - share action reports success with `Bounce Foundry ghost copied to the clipboard.`
+    - imported ghost triggers the prompt path and lands back in route state with `importedGhostTimeMs: 15220`
+    - import action reports success with `Bounce Foundry ghost imported. Race it on the next launch.`
+- Remaining gap from this pass:
+  - the new results-ceremony layout is implemented, but I did not complete a deterministic full-route browser harness that captures a fresh live results screenshot end to end this turn. The feature is in code, but that specific surface still needs a finish-run verification pass.
+- Continued Milestone 6 with a dedicated competition surface plus live ghost-budget HUD support.
+- Finished the runtime/HUD competition seam:
+  - `src/game/simulation/types.ts` now carries `HudCompetitionState`, a `competition` HUD field, and overlay typing for the `competition` view/cards
+  - `src/ui/createHud.ts` now renders a compact `Ghost Delta` chip under the pace strip
+  - `src/style.css` now styles the live competition chip and supports detail copy inside competition stat cards
+  - `src/game/createGame.ts` now feeds a live ghost time budget into the HUD and handles the `competition` overlay action
+- Finished the cabinet overlay view path in `src/ui/createCampaignOverlay.ts`:
+  - added local `competition` action support
+  - added `renderCompetition(state)` for ghost/rival/medal/transfer cards
+  - wired the renderer into the existing routes/settings/skins/accolades view switch
+- `npm run build` passes after the competition pass.
+- Browser verification:
+  - required `develop-web-game` client smoke ran successfully on the updated cabinet shell:
+    - `output/milestone6-competition-smoke/shot-0.png`
+    - `output/milestone6-competition-smoke/state-0.json`
+  - focused direct verification with seeded ghost data now passes:
+    - `output/milestone6-competition-verify/competition-title.png`
+    - `output/milestone6-competition-verify/competition-run.png`
+    - `output/milestone6-competition-verify/summary.json`
+  - verified outcomes from `summary.json`:
+    - title-state competition deck renders all four cards, including `Best Ghost 0:15.22`
+    - route state loads the seeded ghost with `ghostTimeMs: 15220`
+    - the live HUD shows `Ghost Delta +0:15.22` during the countdown/run state
+    - no new console or page errors were emitted during the focused verification run
+- Next strong follow-up:
+  - extend competition from time-budget only into richer ghost rivalry during runs, or
+  - finally close the remaining results gap with a deterministic finish-run harness and live results screenshots
+- Closed that remaining results/competition gap with a deterministic QA and presentation pass.
+- Added a real finish-path debug hook in `src/game/createGame.ts`:
+  - `window.debug_complete_run(timeMs?, options?)` now forces a deterministic route completion through the real `completeRun(runtime)` path instead of faking overlay state
+  - the helper fills pickups, can mark time bonuses as collected, seeds the ghost recording tail, and drives real result creation / audio / overlay transitions
+- Expanded `render_game_to_text` in `src/game/createGame.ts` so automation can assert real cabinet state without DOM-only scraping:
+  - now exposes `result`
+  - now exposes a richer `overlay` object with `mode`, `view`, and `headline`
+- Strengthened the live competition HUD:
+  - if a ghost is loaded, the top-right chip still reports `Ghost Delta`
+  - if no ghost is loaded, the chip now falls back to cabinet rival pacing, e.g. `Cinder Pace`
+- Hid the gameplay HUD whenever the cabinet overlay is active:
+  - `src/game/simulation/types.ts`
+  - `src/game/createGame.ts`
+  - `src/ui/createHud.ts`
+  - `src/style.css`
+  - this removes HUD bleed-through from title/pause/results captures and makes the cabinet shell read as a real front end
+- `npm run build` passes after the results/rival pass.
+- Browser verification:
+  - required `develop-web-game` client smoke ran successfully after the HUD visibility change:
+    - `output/milestone6-results-rival-smoke-2/shot-0.png`
+    - `output/milestone6-results-rival-smoke-2/state-0.json`
+  - focused deterministic verification now passes:
+    - `output/milestone6-results-rival-verify/rival-fallback.png`
+    - `output/milestone6-results-rival-verify/results-screen.png`
+    - `output/milestone6-results-rival-verify/summary.json`
+  - verified outcomes from `summary.json`:
+    - with no ghost loaded, the live HUD competition chip shows `Cinder Pace +0:16.16`
+    - forced completion lands on the real `Run Complete` results overlay with `timeMs: 14980`
+    - the forced result records `medal: "gold"`, `isNewBest: true`, `ghostSaved: true`, and `rivalStatus: "ahead"`
+    - no console or page errors were emitted in either scenario
+- Screenshot review:
+  - `results-screen.png` now shows the cabinet results shell cleanly without runtime HUD panels bleeding through underneath
+- Continued the cabinet presentation pass with a title/results UI overhaul rather than more gameplay plumbing.
+- Retuned the outer marquee in `src/main.ts` and `src/style.css`:
+  - replaced the old `Prototype Track` copy with a more cabinet-style `Arcade Cabinet` marquee
+  - added status chips for `Campaign + Practice`, `Ghost Competition`, and `Medals · Eggs · Accolades`
+  - tightened the banner proportions so it reads more like cabinet chrome than a generic app header
+- Strengthened the route overview in `src/ui/createCampaignOverlay.ts` and `src/style.css`:
+  - added a `campaign-cabinet-strip` summary rail under the selected-route hero
+  - surfaces selected-route pressure, routes opened, hidden eggs found, and accolade progress without burying the route browser
+- Rebuilt the results left column in `src/ui/createCampaignOverlay.ts` and `src/style.css`:
+  - removed the weak medal-only slab
+  - replaced it with a real route-finish racecard showing final time, medal, vs-best delta, rival delta, clock savings, core count, and a next-pressure summary line
+  - kept the existing verdict/reward blocks on the right side so results now read like a real post-run cabinet
+- `npm run build` passes after the cabinet/front-end pass.
+- Browser verification:
+  - required `develop-web-game` client smoke still passes:
+    - `output/milestone6-front-end-smoke/shot-0.png`
+    - `output/milestone6-front-end-smoke/state-0.json`
+  - direct full-page title-shell verification now passes:
+    - `output/milestone6-title-shell-verify/title-shell.png`
+    - `output/milestone6-title-shell-verify/summary.json`
+  - deterministic results/rival verification was re-run after the UI pass:
+    - `output/milestone6-results-rival-verify/results-screen.png`
+    - `output/milestone6-results-rival-verify/summary.json`
+  - verified outcomes:
+    - title shell reports `Arcade Cabinet`, `Got Motion`, and the three marquee chips in `summary.json`
+    - route overview now shows the cabinet summary rail under the selected route
+    - results screen still lands on the real `Run Complete` overlay with the richer left-side racecard and no console/page errors
+- Next useful cabinet-facing work:
+  - replace the abstract sphere preview and generic route cards with route art/scene thumbnails or generated route posters
+  - add stronger results motion/fanfare timing and better chip-state assertions in the deterministic verifier
+  - keep broadening the campaign so the improved cabinet shell is serving more than the current route count
+- Added a real boot/loading transition into the cabinet shell in `src/main.ts` and `src/style.css`:
+  - the viewport now shows a dedicated `Arcade Boot` overlay before the route deck appears
+  - boot copy rotates through shell-loading messages
+  - the boot card holds for a short minimum duration, then fades out cleanly once `createGame()` has finished initializing
+- Tightened the menu/UI layout to reduce crowding in `src/ui/createCampaignOverlay.ts` and `src/style.css`:
+  - route cards now use compact compartments instead of stacked `small` lines
+  - cabinet/header chrome, summary cards, section spacing, and button pills were all reduced slightly to reclaim screen space
+  - the selected-route showcase/orb block was compressed so more of the actual route browser remains visible at once
+- Browser verification:
+  - direct Playwright verification passes for the new boot flow and compact menu:
+    - `output/milestone7-loading-ui-verify/boot-screen.png`
+    - `output/milestone7-loading-ui-verify/menu-compact.png`
+    - `output/milestone7-loading-ui-verify/summary.json`
+  - verified outcomes from `summary.json`:
+    - the boot screen is visible during initial load and is removed before the title menu settles
+    - the selected route card now renders `2` compact compartments and `2` meta rows
+    - the cabinet shell still exposes `4` summary cards and `5` top tabs after the layout pass
+  - direct smoke artifacts were also refreshed:
+    - `output/milestone7-loading-ui-smoke/shot-0.png`
+    - `output/milestone7-loading-ui-smoke/state-0.json`
+- `npm run build` passes after the loading/compactness pass.
+- Tooling note:
+  - the shared `WEB_GAME_CLIENT` helper was not configured in this shell, so this pass used direct Playwright scripts instead of the wrapper smoke command
+- Added route-poster identity across the cabinet flow instead of relying on generic cards:
+  - `src/game/content/types.ts` now includes per-route `poster` metadata
+  - all 9 routes under `src/game/content/levels/` now define distinct banner / hook / motif / palette values
+  - `src/game/simulation/viewState.ts` now passes poster data into hero and route-card state
+- Reworked the cabinet title/results presentation in `src/ui/createCampaignOverlay.ts` and `src/style.css`:
+  - the route hero now has a compact attract rail for best / next medal / ghost / rival pressure
+  - the selected route now renders a small procedural poster card next to the sphere preview
+  - every route browser card now has a poster band at the top instead of reading like plain text blocks
+  - the results screen now carries route identity into the left marquee and adds a cleaner verdict ribbon / stamp treatment
+- Added light scene-entry stings in `src/audio/createArcadeAudio.ts`:
+  - switching into `menu` or `results` now plays a short one-shot cabinet-style sting before the loop pattern continues
+- `npm run build` passes after the poster/ceremony pass.
+- Browser verification:
+  - required `develop-web-game` client smoke now runs in-shell with the shared client path:
+    - `output/milestone7-poster-ceremony-smoke/shot-0.png`
+    - `output/milestone7-poster-ceremony-smoke/state-0.json`
+  - focused direct verification for posters + results ceremony passes:
+    - `output/milestone7-poster-ceremony-verify/title-posters.png`
+    - `output/milestone7-poster-ceremony-verify/results-ceremony.png`
+    - `output/milestone7-poster-ceremony-verify/summary.json`
+  - verified outcomes from `summary.json`:
+    - title shell renders `9` route poster bands
+    - the new attract rail renders `4` compact pressure pills
+    - the hero poster hook shows `Drop in, spring out.`
+    - forced completion lands on `Run Complete` with the new verdict ribbon and a `New Best` stamp
+- Next useful follow-up:
+  - replace the procedural poster treatment with real generated route art or thumbnail renders
+  - trim the lower results stat wall further and turn a few long cards into wider, more intentional spans
+  - keep extending route count and chapter progression so the new cabinet shell serves a larger campaign
+- Expanded the campaign from 9 routes to 12 routes:
+  - added Beginner route `Beacon Bend` in `src/game/content/levels/beaconBend.ts`
+  - added Intermediate route `Signal Fork` in `src/game/content/levels/signalFork.ts`
+  - added Advanced route `Aurora Meridian` in `src/game/content/levels/auroraMeridian.ts`
+  - wired the new routes into `src/game/content/campaignLevels.ts`
+- Improved cabinet progression readability in `src/ui/createCampaignOverlay.ts` and `src/style.css`:
+  - added a `campaign-chapter-strip` summary row for Beginner / Intermediate / Advanced
+  - each chapter card now shows open routes, clears, ultras, and the next route target
+  - this keeps the 12-route deck readable without dumping more persistent HUD over the playfield
+- Upgraded finish audio punctuation in `src/audio/createArcadeAudio.ts` and `src/game/createGame.ts`:
+  - finish audio is now medal-specific via `finishBronze`, `finishSilver`, `finishGold`, and `finishUltra`
+  - the runtime maps the earned medal to the corresponding finish event so `render_game_to_text` exposes the correct `audio.lastEvent`
+- `npm run build` passes after the route-expansion / chapter-strip / medal-audio pass.
+- Browser verification:
+  - required `develop-web-game` client smoke passes:
+    - `output/milestone8-route-expansion-smoke/shot-0.png`
+    - `output/milestone8-route-expansion-smoke/state-0.json`
+  - focused direct verification passes:
+    - `output/milestone8-route-expansion-verify/aurora-title.png`
+    - `output/milestone8-route-expansion-verify/aurora-results.png`
+    - `output/milestone8-route-expansion-verify/summary.json`
+  - verified outcomes from `summary.json`:
+    - title shell now renders `12` route cards and `3` chapter summary cards
+    - the new Advanced route `Aurora Meridian` loads and shows poster hook `Cut the aurora line.`
+    - forced completion on `Aurora Meridian` lands on `Run Complete` with `resultMedal: "gold"` and `audioEvent: "finishGold"`
+- Next useful follow-up:
+  - add another route batch toward the 18-route target so each chapter has broader internal progression
+  - replace procedural poster cards with rendered route thumbnails or generated scene art
+  - trim the lower results stat wall into fewer, wider cards now that the chapter/meta surfaces are stronger
+- Reworked the front-end shell toward a full game-flow presentation instead of dropping straight into the route list:
+  - `src/main.ts` now boots with a title-forward loading screen that shows `Got Motion` during cabinet startup
+  - the outer `hero-banner` was compressed into a slimmer marquee so the in-viewport menu can own the actual title presentation
+- Added a real main menu flow across `src/game/createGame.ts`, `src/game/simulation/types.ts`, `src/game/simulation/viewState.ts`, `src/ui/createCampaignOverlay.ts`, and `src/style.css`:
+  - title mode now opens on `view: "main"` instead of the route list
+  - the main menu exposes `Campaign`, `Multiplayer`, `Customization`, `Settings`, and `Quit` as dedicated navigation tiles
+  - `Quit` is implemented as an honest browser notice instead of a fake close attempt
+  - `Multiplayer` now has its own placeholder bay instead of piggybacking invisibly on the competition deck
+- Reworked campaign browsing so difficulty is a first-class filter instead of dumping every route onto the screen:
+  - chapter toggles now switch `Beginner`, `Intermediate`, and `Advanced`
+  - switching a chapter loads the first route in that tier and filters the visible deck to that tier only
+  - the browser summary copy now calls out the active chapter and total visible routes
+- `npm run build` passes after the menu-first shell pass.
+- Browser verification:
+  - required `develop-web-game` client smoke passes:
+    - `output/menu-shell-client/shot-0.png`
+    - `output/menu-shell-client/state-0.json`
+  - focused browser verification passes:
+    - `output/menu-shell-verify/boot-screen.png`
+    - `output/menu-shell-verify/main-menu.png`
+    - `output/menu-shell-verify/campaign-beginner.png`
+    - `output/menu-shell-verify/campaign-intermediate.png`
+    - `output/menu-shell-verify/multiplayer.png`
+    - `output/menu-shell-verify/quit-notice.png`
+    - `output/menu-shell-verify/summary.json`
+  - verified outcomes from `summary.json`:
+    - overlay boots into `view: "main"` with headline `Cabinet Ready`
+    - the campaign button opens `view: "routes"` with headline `Campaign Deck`
+    - the Intermediate difficulty toggle switches the highlighted route from `Bounce Foundry` to `Neon Ascent`
+    - the multiplayer button opens `view: "multiplayer"` with headline `Multiplayer Bay`
+    - the quit button raises the browser-shell notice `Browser builds cannot close themselves reliably. Close the tab or window when you are done.`
+- Next useful follow-up:
+  - reduce the number of top-right sub-tabs in campaign subviews if the shell still feels too dense in hands-on play
+  - add controller-first menu navigation and focus states so the cabinet shell is not mouse-first
+  - add route thumbnail art or lightweight scene renders so the campaign browser feels less card-driven
+
+2026-04-11
+- Fixed `Super Speed` so it no longer auto-drives the marble from rest:
+  - activation now only injects horizontal speed when there is real steer input or existing horizontal momentum
+  - the active `Super Speed` loop no longer keeps accelerating the marble with zero input; it now amplifies intentional driving and lets no-input coasting stay passive
+- Rebalanced core rolling feel in `src/game/createGame.ts` and `src/physics/createPhysicsWorld.ts`:
+  - reduced the grounded linear shove and shifted more of normal movement into torque-driven rolling
+  - added a grounded rolling-grip assist that trims sideways slip and nudges angular velocity toward no-slip rolling
+  - raised surface/player friction and reduced restitution so the marble feels less bouncy and more planted
+  - lowered default angular damping so spin persists more naturally while still keeping Mega Marble heavier
+- Added QA hooks plus richer state output for deterministic browser verification:
+  - `render_game_to_text` now includes player radius and angular velocity (`avx/avy/avz`)
+  - added `window.debug_grant_powerup(...)` and `window.debug_set_player_state(...)` so future agents can test powerups/physics directly without brittle pickup-path scripts
+- Verification:
+  - `npm run build` passes
+  - required `develop-web-game` client smoke passes:
+    - `output/superspeed-rolling-client-smoke/shot-0.png`
+    - `output/superspeed-rolling-client-smoke/state-0.json`
+  - targeted deterministic verification passes on the static preview build:
+    - `output/superspeed-rolling-verify/super-speed-idle.png`
+    - `output/superspeed-rolling-verify/super-speed-drive.png`
+    - `output/superspeed-rolling-verify/rolling-sample.png`
+    - `output/superspeed-rolling-verify/summary.json`
+  - verified outcomes from `summary.json`:
+    - held `Super Speed` activates from a dead stop without changing position or speed (`idleDistance: 0`, `idleSpeedDelta: 0`)
+    - the same active powerup accelerates hard once `W` is applied (`driveSpeedGain: 17.37`)
+    - grounded rolling now shows near-perfect spin/travel coupling on flat ground (`spinRatio: 1.004`)
+- Next useful follow-up:
+  - tune the new rolling constants hands-on across the later Advanced routes, especially boost-pad landings and Mega Marble transitions
+  - decide whether to expose some of the new debug helpers behind a dedicated dev flag if the runtime debug surface grows further
+
+Level editor roadmap
+- Goal:
+  - ship a separate developer-only level editor app that can place geometry, gameplay objects, checkpoints, atmosphere, and asset references, then save levels in a format the runtime can load directly
+- Recommended architecture:
+  - keep the editor external to the shipped game UI, but inside the same repo as a separate app, e.g. `tools/level-editor/`
+  - make serialized level data the source of truth instead of hand-authored TS modules
+  - keep shared schema/types/validation in one place so the editor and runtime both consume the same contract
+- Phase 1: data model split
+  - introduce `LevelAssetDefinition` / `LevelPrefabDefinition` / `SerializedLevelDefinition`
+  - move runtime types into a shared schema package or shared folder, then add JSON-safe validation
+  - add importer code so the runtime can load serialized data and convert it into the existing `LevelDefinition`
+  - keep current TS levels as legacy authored content during migration
+- Phase 2: asset registry
+  - create a stable asset manifest with ids, labels, preview image paths, collision shape policy, scale defaults, category, and editor metadata
+  - separate `render mesh` from `collision proxy` so editor placement is not tied to visual-only assets
+  - support current primitive blocks first, then GLB-based set pieces and props
+- Phase 3: editor app
+  - new Three.js-based editor app with orbit camera, transform gizmos, snap/grid controls, duplicate/delete, hierarchy list, inspector panel, and save/load
+  - editing modes should include: platforms, moving platforms, pickups, powerups, pads, hazards, fans, bumpers, teleporters, trapdoors, magnets, atmosphere, checkpoints, goal, and spawn
+  - every object should have a typed inspector generated from schema metadata rather than one-off hand-coded forms
+- Phase 4: save format and file layout
+  - store levels as JSON files under something like `content/levels/*.level.json`
+  - store reusable prefabs under `content/prefabs/*.prefab.json`
+  - generate optional derived TS exports only as a build step if the runtime needs static imports for bundling
+- Phase 5: runtime integration
+  - add a content loader that can load serialized levels in dev and bundled generated content in production
+  - keep validation strict: missing asset ids, invalid teleporter targets, duplicate ids, bad checkpoint references, and out-of-range values should fail fast
+  - add a small conversion layer so existing systems like `createPhysicsWorld` and `createWorldVisuals` do not need to know whether a level came from TS or JSON
+- Phase 6: developer workflow
+  - editor can open an existing level, save it, and launch a linked playtest preview
+  - add `Play From Spawn`, `Play From Checkpoint`, and `Validate Level` actions
+  - add a `Test In Game` button that writes the current draft and opens the main runtime with that level id
+- Phase 7: asset pipeline
+  - standardize new environment assets on GLB with known pivots, units, and collision authoring rules
+  - support simple preview thumbnails and optional low-cost collision proxies for editor/runtime
+  - keep gameplay-critical collision editable in data even when visuals come from authored assets
+- Phase 8: migration
+  - migrate one simple route first, preferably `bounce-foundry`
+  - then migrate one atmosphere-heavy route and one obstacle-heavy route before converting the rest
+  - only after the editor can round-trip those cleanly should TS-authored levels stop being primary
+- Immediate recommendation:
+  - do not build the full editor first
+  - first build the shared schema + JSON import/export + one primitive-only editor vertical slice
+  - once that works, layer in asset manifests, prefabs, and richer authoring tools
+
+2026-04-11
+- Reworked the cabinet shell to lean harder into a Marble Blast Ultra-style menu split instead of stacked modal sections:
+  - campaign browsing now uses a left rail + featured stage layout in `src/ui/createCampaignOverlay.ts`
+  - the highlighted route hero is visible in title-mode campaign browsing again after tightening the old `campaign-showcase` hide rule in `src/style.css`
+  - the route browser rail now carries chapter toggles plus a compact chapter-scoped route shortlist, while the stage handles route pressure, medal ladder, rival line, and equipped sphere context
+- Added a second cosmetic channel instead of keeping customization palette-only:
+  - new authored trail/effect definitions and persistence live in `src/game/simulation/trails.ts`
+  - overlay/view-state support for trail cards and equipped-trail metadata was added in `src/game/simulation/types.ts` and `src/game/simulation/viewState.ts`
+  - runtime trail equip/select flow was added in `src/game/createGame.ts`
+  - the renderer now supports `setPlayerTrail(...)` in `src/render/objects/createWorldVisuals.ts`, implemented as a lightweight pooled wake that follows the marble without interfering with powerup FX
+- Rebuilt the garage so shells and trails read as a loadout instead of one long unlock wall:
+  - `src/ui/createCampaignOverlay.ts` now renders separate `Shell Library` and `Trail Library` bays
+  - `src/style.css` now lays those bays side by side on desktop, with the showcase panel reflecting both the selected shell and selected trail
+  - the orb preview now carries trail accent color in both the garage and the cabinet hero/summary cards
+- Also verified and implicitly fixed the old stale-notice path:
+  - clicking a locked trail raises the expected inline notice in the garage
+  - switching back to the route browser clears the notice instead of leaking it across views
+- Verification:
+  - `npm run build` passes
+  - required `develop-web-game` client smoke passes:
+    - `output/menu-trails-browser-client/shot-0.png`
+    - `output/menu-trails-browser-client/state-0.json`
+  - focused Playwright verification passes:
+    - `output/menu-trails-browser-verify/main-menu.png`
+    - `output/menu-trails-browser-verify/campaign-browser.png`
+    - `output/menu-trails-browser-verify/campaign-intermediate.png`
+    - `output/menu-trails-browser-verify/garage-default.png`
+    - `output/menu-trails-browser-verify/garage-locked-trail.png`
+    - `output/menu-trails-browser-verify/routes-after-locked-trail.png`
+    - `output/menu-trails-browser-verify/summary.json`
+  - verified outcomes from `summary.json`:
+    - locked trail selection surfaces `Royal Nova locked. Unlock: earn any 6 accolades.`
+    - returning to routes clears the inline notice (`routeNotice: null`)
+    - campaign browsing still reports the expected active route/filter state (`routeHeading: "Intermediate Routes"`, `routeCount: 4`)
+- Next useful follow-up:
+  - add controller focus/navigation for the new route rail and garage libraries so the cabinet shell is not still effectively mouse-first
+  - deepen the second cosmetic channel with trail/effect previews on the live main menu stage, not just in the garage
+  - consider lightweight rendered route thumbnails or chapter art so the featured-stage browser relies less on procedural poster cards
+
+2026-04-11
+- Finished the controller-first cabinet navigation pass for the current menu shell.
+- Input/runtime changes:
+  - `src/game/input/createInput.ts` now exposes explicit menu navigation/confirm consumption and a `setMenuMode(...)` boundary so gameplay queues do not leak into overlay control.
+  - keyboard/gamepad menu mode now owns `WASD`/arrows, `Enter`/`Space`, and `Escape`/back behavior while the overlay is open.
+  - added menu-mode default-prevention for `Enter`/`Space`/escape-navigation keys so focused DOM buttons do not double-fire through both native browser activation and the game input path.
+- Overlay/controller changes in `src/ui/createCampaignOverlay.ts`:
+  - added controller-facing methods: `moveFocus(...)`, `activateFocused()`, and `getFocusState()`
+  - added stable `data-nav-id` focus persistence across re-renders
+  - added local navigation scopes so focus stays compartmentalized:
+    - top tabs: `tabs`
+    - main menu rail: `main-menu`
+    - campaign browser: `route-chapters` and `route-list`
+    - garage: `garage-shells` and `garage-trails`
+    - footer actions: `footer-actions`
+  - added directional scope handoff rules so controller movement only leaves a compartment when explicitly intended
+  - reset focus on overlay view/mode changes so entering `Routes` defaults to the selected route and entering `Customization` defaults to the equipped shell instead of preserving stale focus from the previous screen
+  - added scope-local defaults so moving up from the route list lands on the active difficulty chip, and crossing from shells into trails lands on the selected trail instead of jumping to the top tab row
+- Visual feedback:
+  - `src/style.css` now renders a dedicated controller focus ring/lift state through `[data-nav-focus="true"]`, with accent treatment on medal/rarity chips
+- Runtime/debug:
+  - `src/game/createGame.ts` now exposes overlay focus in `render_game_to_text` (`overlay.focusKey`, `overlay.focusLabel`) and routes non-playing input through the overlay controller
+- Verification:
+  - `npm run build` passes after each integration step
+  - required `develop-web-game` client smoke passes:
+    - `output/menu-controller-client/shot-0.png`
+    - `output/menu-controller-client/state-0.json`
+    - `output/menu-controller-client-2/shot-0.png`
+    - `output/menu-controller-client-2/state-0.json`
+  - focused Playwright verification passes:
+    - `output/menu-controller-verify-3/summary.json`
+    - `output/menu-controller-verify-3/routes-beginner.png`
+    - `output/menu-controller-verify-3/garage-default.png`
+    - `output/menu-controller-verify-3/garage-after-right.png`
+    - `output/menu-controller-verify-4/summary.json`
+    - `output/menu-controller-verify-4/routes-chapter-focus.png`
+    - `output/menu-controller-verify-4/routes-intermediate-route-focus.png`
+    - `output/menu-controller-verify-4/garage-after-second-right.png`
+  - verified outcomes from `summary.json`:
+    - main menu defaults to `action:routes`
+    - `ArrowDown` moves focus to `action:multiplayer`
+    - `Enter` on multiplayer now opens `view: "multiplayer"` without double-activating
+    - `Escape` returns to `view: "main"` and resets focus to `action:routes`
+    - opening `Routes` now defaults to `route:0`
+    - moving up from the route list lands on `action:chapterBeginner`
+    - garage entry now defaults to `skin:classic`
+    - repeated right movement in the garage stays inside the shell library first, then hands off into `trail:classicWake` instead of leaking to header tabs
+- Notes:
+  - the difficulty filter is a vertical stack, so chapter changes are naturally `Up/Down`; it only hands off to the route list once you move out of that chapter stack
+  - the remaining cabinet work should be around richer controller focus motion/sounds and eventually explicit gamepad glyphs in the shell, not basic keyboard/controller routing
+
+## 2026-04-11 - Gameplay Input Regression Fix
+
+- Scope:
+  - investigated a live gameplay regression where `W` moved backward, `S` moved forward, and marble acceleration felt weak
+- Findings:
+  - raw key mapping in `src/game/input/createInput.ts` was still correct
+  - the regression was in the rolling torque impulse signs inside `src/game/createGame.ts`, so linear drive and rotational drive were fighting each other
+- Changes:
+  - corrected the torque impulse signs in `src/game/createGame.ts` so rolling direction matches the forward drive vector again
+- Verification:
+  - `npm run build` passes
+  - required `develop-web-game` client smoke passes:
+    - `output/input-fix-client/shot-0.png`
+    - `output/input-fix-client/state-0.json`
+  - focused Playwright verification passes:
+    - `output/input-fix-verify/summary.json`
+    - `output/input-fix-verify/w-only.png`
+    - `output/input-fix-verify/s-only.png`
+  - verified outcomes from `summary.json`:
+    - `W` now moves the marble forward on `+z` by `2.03`
+    - `S` now moves the marble backward on `-z` by `-2.03`
+    - both probes report no page or console errors
+
+## 2026-04-11 - External Level Editor Vertical Slice
+
+- Plan review:
+  - the roadmap added by Codex CLI is directionally correct
+  - the right first milestone is not a full production editor; it is a shared serialized schema, one migrated route, runtime import/adaptation, and a separate authoring tool that can validate + preview its own output
+- Shared content/runtime work:
+  - enabled JSON module loading in `tsconfig.json`
+  - added `src/game/content/serialized/schema.ts` with:
+    - `SerializedLevelDefinition`
+    - editor-only metadata (`gridSize`, `cameraTarget`, `notes`, `campaignOrder`)
+    - runtime-safe validation for serialized `.level.json` files
+    - conversion helpers for cloning, creating empty levels, and stripping editor metadata back to `LevelDefinition`
+  - added `src/game/content/serialized/registry.ts` to auto-load every `.level.json` file under `src/game/content/serialized/levels/`
+  - added `src/game/content/serialized/draft.ts` for browser-stored draft saves and `?draftLevel=` runtime preview loading
+  - migrated `bounce-foundry` into JSON source-of-truth at `src/game/content/serialized/levels/bounceFoundry.level.json`
+  - updated `src/game/content/campaignLevels.ts` so:
+    - built-in serialized levels can participate in the campaign
+    - extra serialized level JSON files in the folder auto-load as additional campaign routes
+    - draft preview requests (`?draftLevel=...`) load only the requested draft level for isolated playtesting
+  - updated `src/game/createGame.ts` so draft previews open directly into the route browser with an explicit notice instead of looking like a normal campaign boot
+- External editor app:
+  - added standalone Vite entry `editor.html`
+  - added `src/editor/main.ts`, `src/editor/createPreviewScene.ts`, `src/editor/objectSchema.ts`, and `src/editor/style.css`
+  - current editor capabilities:
+    - load built-in serialized levels
+    - create a new empty serialized level
+    - open an external JSON file
+    - inspect and edit route metadata, poster, atmosphere, medals, editor metadata, and all current object collections
+    - add, duplicate, and delete authored objects
+    - live-update a Three.js route preview with click selection
+    - validate against the same runtime schema used by the game
+    - save a browser draft
+    - export a `.level.json` file
+    - launch a draft preview into the actual game runtime
+- Packaging/doc work:
+  - updated `vite.config.ts` so both `index.html` and `editor.html` build
+  - updated `src/README.md` with the serialized content/editor architecture
+- Verification:
+  - `npm run build` passes with both pages emitted (`dist/index.html` and `dist/editor.html`)
+  - required `develop-web-game` runtime smoke passes:
+    - `output/level-editor-runtime-smoke/shot-0.png`
+    - `output/level-editor-runtime-smoke/state-0.json`
+  - focused editor + preview verification passes:
+    - `output/level-editor-verify/editor-initial.png`
+    - `output/level-editor-verify/editor-after-edit.png`
+    - `output/level-editor-verify/editor-bounce-preview.level.json`
+    - `output/level-editor-verify/runtime-draft-preview.png`
+    - `output/level-editor-verify/summary.json`
+  - verified outcomes from `summary.json`:
+    - editor boots on serialized `bounce-foundry`
+    - authoring edits changed the level id to `editor-bounce-preview` and name to `Bounce Foundry Draft`
+    - adding a platform increased platform count from `5` to `6`
+    - exported JSON filename matches the edited level id (`editor-bounce-preview.level.json`)
+    - `Test In Game` launched the runtime preview with `level.id = "editor-bounce-preview"` and `level.name = "Bounce Foundry Draft"`
+    - preview opened directly into `overlay.view = "routes"` with the draft-preview notice
+- Notes / next useful follow-up:
+  - current editor interaction is inspector-driven with click selection and orbit camera; it does not yet have drag gizmos, transform handles, prefab placement, or asset thumbnails
+  - auto-imported campaign JSON levels are appended after the built-in authored list unless they replace an explicitly reserved built-in serialized id such as `bounce-foundry`
+  - the next high-value editor passes are:
+    - transform gizmos / drag placement
+    - prefab or asset manifest support
+    - better scene framing and snapping tools
+    - direct save-to-workspace via File System Access API when available
+
+## 2026-04-11 - External Level Editor Tooling Pass
+
+- Scope:
+  - completed the next editor-authoring pass after the serialized vertical slice
+  - targeted the missing hands-on tooling instead of broader runtime work:
+    - transform handles
+    - snap-aware placement
+    - prefab insertion
+    - framing helpers
+- Editor interaction changes:
+  - added `src/editor/prefabs.ts` with reusable placement bundles for:
+    - `straight-run`
+    - `checkpoint-pocket`
+    - `boost-gap`
+    - `fan-lift`
+    - `teleporter-hop`
+  - upgraded `src/editor/createPreviewScene.ts` to support:
+    - `TransformControls`
+    - transform-mode switching (`translate`, `rotate`, `scale`)
+    - snap-aware translation/rotation/scale settings
+    - selection framing and whole-route framing
+    - stage-object selection callbacks tied to authored object tokens
+  - upgraded `src/editor/main.ts` to support:
+    - explicit stage selection tokens and anchor readback
+    - keyboard transform shortcuts:
+      - `W` translate
+      - `E` rotate
+      - `R` scale
+      - `F` frame selection
+      - `Shift+F` frame route
+      - arrow / page keys for snap-aware nudging
+      - `Delete` and `Ctrl/Cmd+D` for delete/duplicate
+    - prefab insertion UI
+    - snap toggle and stage-status strip
+    - editor debug output for `stageSelectionToken`, `selectionAnchor`, `transformMode`, and `snapEnabled`
+  - updated `src/editor/style.css` with compact stage-control and prefab-card styling
+- Fixes:
+  - corrected the Three.js `TransformControls` integration in `src/editor/createPreviewScene.ts` so the helper object is attached to the scene instead of incorrectly adding the control instance itself
+  - final verification run reports no page or console errors
+- Verification:
+  - `npm run build` passes
+  - required `develop-web-game` runtime smoke passes:
+    - `output/level-editor-tools-runtime-smoke/shot-0.png`
+    - `output/level-editor-tools-runtime-smoke/state-0.json`
+    - `output/level-editor-tools-runtime-smoke-2/shot-0.png`
+    - `output/level-editor-tools-runtime-smoke-2/state-0.json`
+  - focused editor-tool verification passes:
+    - `output/level-editor-tools-verify/editor-tools.png`
+    - `output/level-editor-tools-verify/runtime-prefab-preview.png`
+    - `output/level-editor-tools-verify/summary.json`
+    - `output/level-editor-tools-verify-2/editor-tools.png`
+    - `output/level-editor-tools-verify-2/runtime-prefab-preview.png`
+    - `output/level-editor-tools-verify-2/summary.json`
+  - verified outcomes from `output/level-editor-tools-verify-2/summary.json`:
+    - editor boots with `stageSelectionToken = "spawn"` and snap enabled
+    - inserting `straight-run` increases platform count from `5` to `8`
+    - nudging the selected prefab piece moves its anchor from `[0, 2.45, -5]` to `[2, 2.45, -5]`
+    - transform mode switching reaches `rotate`
+    - snap toggle can be disabled live
+    - `Save Draft` + `Test In Game` still launches the runtime preview with the editor draft notice
+    - final `errors` array is empty
+- Notes / next useful follow-up:
+  - the editor now has the first real placement loop, but it still needs direct workspace save support, richer prefab coverage, and eventually mouse-first drag authoring beyond keyboard nudge flows
+
+## 2026-04-11 - External Level Editor File Access Pass
+
+- Scope:
+  - completed the next editor-authoring loop after transform/prefab tooling
+  - focused on direct file workflow and safety:
+    - workspace open/save support
+    - save-back to the current file handle
+    - dirty-state discard guards
+- Editor workflow changes:
+  - upgraded `src/editor/main.ts` so the toolbar now supports:
+    - `Open File` through the File System Access API when the browser supports it
+    - `Save As` when the route has no current working file
+    - `Save File` back to the existing working file handle after a workspace file has been opened or saved once
+    - fallback `Download JSON` when direct file save is unavailable
+  - added editor state for:
+    - `workingFileHandle`
+    - `workingFileName`
+    - `directFileAccess` in `render_editor_to_text`
+  - added discard confirmation before replacing dirty work through:
+    - `New`
+    - `Open File`
+    - built-in route switching
+  - refined source labeling so the editor distinguishes:
+    - built-in routes
+    - imported files
+    - workspace-backed files
+- Packaging / shell changes:
+  - updated `editor.html` with the same favicon link used by the main game shell so the standalone editor does not rely on the browser default favicon request path
+- Verification:
+  - `npm run build` passes after the integration
+  - required `develop-web-game` client smoke still runs against `editor.html`
+    - latest state remains in `output/web-game/state-0.json`
+    - latest screenshots remain in `output/web-game/shot-0.png`
+  - focused mocked File System Access verification passes:
+    - `output/level-editor-filesave-verify/after-save.png`
+    - `output/level-editor-filesave-verify/after-open.png`
+    - `output/level-editor-filesave-verify/after-resave.png`
+    - `output/level-editor-filesave-verify/summary.json`
+  - verified outcomes from `summary.json`:
+    - first `Save As` writes `bounce-foundry.level.json` and re-labels the editor source as a workspace file
+    - applying the `straight-run` prefab marks the workspace file dirty
+    - canceling the discard prompt blocks a built-in route switch and preserves the dirty route state
+    - mocked workspace open loads `workspace-open.level.json` with `level.id = "workspace-open-mock"`
+    - renaming the opened route and saving again writes back through the same file handle, leaving `dirty = false`
+    - focused verification reports `errors = []`
+- Notes / next useful follow-up:
+  - the editor now has a credible working-file loop
+  - the next strong pass should be either:
+    - autosave recovery / restore prompts
+    - broader prefab coverage with route-blockout bundles
+    - mouse-first drag authoring beyond transform handles
+
+## 2026-04-12 - External Level Editor Autosave Recovery Pass
+
+- Scope:
+  - completed the next editor safety pass after direct file workflow
+  - targeted the missing data-loss guardrails instead of more runtime systems:
+    - autosave debounce
+    - recovery prompt with restore/discard actions
+    - unload/pagehide flushing
+- Editor workflow changes:
+  - expanded `src/game/content/serialized/draft.ts` with autosave storage support:
+    - `DEFAULT_EDITOR_AUTOSAVE_ID`
+    - autosave snapshot serialization
+    - load and clear helpers separate from normal draft preview storage
+  - upgraded `src/editor/main.ts` so the standalone editor now tracks:
+    - `autosavePending`
+    - `autosaveSavedAtMs`
+    - `recoverySnapshot`
+  - added a visible recovery banner with:
+    - `Restore`
+    - `Discard`
+  - added debounced autosave scheduling on dirty edits and immediate flush on:
+    - `pagehide`
+    - `beforeunload`
+  - explicit saves now clear autosave state so the editor does not keep stale recovery snapshots after:
+    - `Save File`
+    - `Save Draft`
+    - `Download JSON`
+- Fixes from review:
+  - corrected the first implementation so the autosave snapshot is not silently loaded into the live editor before the user chooses `Restore`
+  - normalized autosave source labels so repeated recovery cycles do not stack `Recovered Session:` prefixes into storage
+- UI changes:
+  - updated `src/editor/style.css` with compact recovery-banner styling and mobile stacking
+  - added autosave status to the stage footer metadata strip
+- Verification:
+  - `npm run build` passes
+  - required editor smoke passes:
+    - `output/editor-autosave-client-smoke/shot-0.png`
+    - `output/editor-autosave-client-smoke/state-0.json`
+  - focused recovery verification passes:
+    - `output/editor-autosave-verify/recovery-banner.png`
+    - `output/editor-autosave-verify/restored-session.png`
+    - `output/editor-autosave-verify/reloaded-recovery.png`
+    - `output/editor-autosave-verify/discarded-recovery.png`
+    - `output/editor-autosave-verify/summary.json`
+  - verified outcomes from `summary.json`:
+    - initial load stays on the built-in route while exposing a recovery banner for `recovery-lab`
+    - `Restore` swaps the editor into the recovered route and marks the session dirty
+    - a renamed recovered route reports `autosave.pending = true` before flush and writes the new name into autosave storage after `pagehide`
+    - reloading returns to the built-in route with the updated recovery snapshot available to restore again
+    - `Discard` removes the autosave snapshot and hides the recovery banner without console errors
+- Notes / next useful follow-up:
+  - the editor is now materially safer to use for longer sessions
+  - the next strong pass should move back to authoring speed:
+    - broader prefab coverage with route-blockout bundles
+    - mouse-first drag authoring beyond transform handles
+    - longer-term asset manifest integration once prefab coverage is broad enough to justify it
+
+## 2026-04-12 - External Level Editor Prefab Bundle Pass
+
+- Scope:
+  - completed the next authoring-speed pass immediately after autosave recovery
+  - focused on giving the editor larger reusable route beats instead of one-off object stamping
+- Editor authoring changes:
+  - rebuilt `src/editor/prefabs.ts` around categorized prefab definitions:
+    - `Layout`
+    - `Progression`
+    - `Traversal`
+    - `Hazards`
+  - kept the existing prefab set and added broader route-blockout bundles:
+    - `starter-sprint`
+    - `stair-climb`
+    - `moving-platform-ladder`
+    - `magnet-slalom`
+    - `bumper-pocket`
+    - `trapdoor-bridge`
+    - `hazard-chicane`
+  - the full prefab library is now twelve blocks instead of five
+  - upgraded `src/editor/main.ts` so the prefab panel is grouped by category instead of one flat list
+  - updated `src/editor/style.css` with grouped prefab-list spacing
+- Verification:
+  - `npm run build` passes after the prefab expansion
+  - required editor smoke still passes:
+    - `output/editor-prefab-client-smoke/shot-0.png`
+    - `output/editor-prefab-client-smoke/state-0.json`
+  - focused prefab-bundle verification passes:
+    - `output/editor-prefab-bundles-verify/prefab-bundles.png`
+    - `output/editor-prefab-bundles-verify/summary.json`
+  - verified outcomes from `summary.json`:
+    - prefab categories render in the sidebar as `Layout`, `Progression`, `Traversal`, and `Hazards`
+    - the available prefab cards now include all twelve bundles
+    - `starter-sprint` increases platform count from `5` to `10`, plus checkpoint/time-bonus coverage
+    - `moving-platform-ladder` adds two moving platforms and an extra pickup
+    - `magnet-slalom` adds two magnets
+    - `hazard-chicane` adds two hazard volumes
+    - the final authored route still validates cleanly with `errors = []`
+- Notes / next useful follow-up:
+  - the editor now has a more credible blockout library for early route production
+  - the next strongest editor-side pass is mouse-first drag authoring so new bundles can be positioned more quickly than keyboard nudging alone
+  - after drag authoring, the right next content-pipeline step is an asset/prefab manifest so authored visuals are not limited to primitive geometry
+
+## 2026-04-12 - Game Attract and Route Intro Pass
+
+- Scope:
+  - shifted back onto the shipped game shell instead of continuing editor-only work
+  - focused on a stronger cabinet-style presentation loop rather than adding another obstacle or route
+- Front-end / HUD changes:
+  - added a title-screen attract ticker to `src/ui/createCampaignOverlay.ts` and `src/style.css`
+    - it loops route/status copy under the main menu chips so the title shell feels active instead of static
+  - added a staged route-intro card to `src/ui/createHud.ts`, `src/game/simulation/types.ts`, `src/game/createGame.ts`, and `src/style.css`
+    - shows chapter + run label, route title, tagline, and medal/ghost pressure during the opening seconds of a run
+    - temporarily hides the mission card while the intro is on screen so the center stack stays readable
+  - extended `render_game_to_text` with:
+    - `run.routeIntroMs`
+    - `run.routeIntroVisible`
+- Audio changes:
+  - updated `src/audio/createArcadeAudio.ts` so scene-entry stings fire for `run` as well as `menu` and `results`
+- Verification:
+  - `npm run build` passes
+  - required game smoke still passes:
+    - `output/web-game/shot-0.png`
+    - `output/web-game/state-0.json`
+    - `output/web-game/errors-0.json`
+  - focused cabinet/run verification passes:
+    - `output/game-attract-intro-verify/title-main-menu.png`
+    - `output/game-attract-intro-verify/route-intro.png`
+    - `output/game-attract-intro-verify/post-intro.png`
+    - `output/game-attract-intro-verify/summary.json`
+  - verified outcomes from `summary.json`:
+    - title mode lands on `overlayView = "main"` with the cabinet shell visible
+    - launching a route enters `audio.scene = "run"` with `routeIntroVisible = true`
+    - the intro clears cleanly after the opening window and the normal HUD returns
+- Notes / next useful follow-up:
+  - the cabinet shell reads more like a shipped game now, but menu interaction still needed sound feedback to match the stronger visuals
+  - the generic smoke harness still reports the long-standing dev-server 404 in `output/web-game/errors-0.json`
+
+## 2026-04-12 - Game Menu Audio Feedback Pass
+
+- Scope:
+  - completed the next cabinet-feel loop immediately after the attract/intro pass
+  - focused on making menu navigation feel intentional without adding more on-screen clutter
+- Audio / interaction changes:
+  - added dedicated UI events in `src/audio/createArcadeAudio.ts`:
+    - `menuMove`
+    - `menuConfirm`
+    - `menuBack`
+  - wired those events through `src/game/createGame.ts` so they only fire on real handled actions:
+    - keyboard/controller focus moves that actually change focused target
+    - overlay actions
+    - route selection
+    - shell/trail equipment changes
+    - back/escape flows from routes, multiplayer, pause, and results
+  - normalized the audio-on toggle so re-enabling sound now confirms with the new cabinet UI cue instead of borrowing the countdown tick
+- Verification:
+  - `npm run build` passes
+  - required game smoke still passes:
+    - `output/web-game/shot-0.png`
+    - `output/web-game/state-0.json`
+    - `output/web-game/errors-0.json`
+  - focused menu-audio verification passes:
+    - `output/game-menu-audio-verify/title-main.png`
+    - `output/game-menu-audio-verify/multiplayer.png`
+    - `output/game-menu-audio-verify/route-intro.png`
+    - `output/game-menu-audio-verify/summary.json`
+  - verified outcomes from `summary.json`:
+    - `ArrowDown` from the main menu changes focus and reports `audioEvent = "menuMove"`
+    - `Enter` into the multiplayer bay reports `audioEvent = "menuConfirm"`
+    - `Escape` back to the main menu reports `audioEvent = "menuBack"`
+    - launching a route still preserves the intro stack and enters `audioScene = "run"`
+- Notes / next useful follow-up:
+  - the cabinet shell now has both stronger staging and stronger interaction feedback
+  - the next strong actual-game pass should stay on full-game feel:
+    - better pause/results ceremony timing
+    - route-ready loading/launch transitions
+    - richer title/main-menu motion that does not eat into the playfield
+
+## 2026-04-12 - Game Launch Gate and Pause Snapshot Pass
+
+- Scope:
+  - continued on the actual game shell instead of the editor
+  - focused on the run handoff and pause readability rather than adding more route content
+- HUD / launch changes:
+  - added a short `Route Ready` launch gate to `src/game/createGame.ts`, `src/ui/createHud.ts`, `src/game/simulation/types.ts`, and `src/style.css`
+  - the gate now stages the route for just over a second at run start, ahead of the normal intro card
+  - sequenced the opening stack so the launch gate shows first, then the route intro takes over, instead of piling all opening UI layers on screen at once
+  - extended `render_game_to_text` with:
+    - `run.launchGateMs`
+    - `run.launchGateVisible`
+- Pause overlay changes:
+  - extended `src/game/simulation/viewState.ts` and `src/game/simulation/types.ts` with a structured pause snapshot model
+  - the pause cabinet in `src/ui/createCampaignOverlay.ts` now renders a `Live Snapshot` strip above the route deck with:
+    - run clock
+    - checkpoint
+    - core progress
+    - blast meter
+    - loaded powerup
+    - rival / ghost pressure
+  - styled the new pause strip in `src/style.css` so it reads as a compact hold-state panel instead of more loose text
+- Verification:
+  - `npm run build` passes
+  - required game smoke still passes:
+    - `output/web-game/shot-0.png`
+    - `output/web-game/state-0.json`
+    - `output/web-game/errors-0.json`
+  - focused verification passes:
+    - `output/game-launch-pause-verify/launch-gate.png`
+    - `output/game-launch-pause-verify/pause-snapshot.png`
+    - `output/game-launch-pause-verify/summary.json`
+  - verified outcomes from `summary.json`:
+    - route launch reaches `mode = "playing"` with `launchGateVisible = true`, `routeIntroVisible = false`, and `countdownLabel = "3"`
+    - pause returns to `mode = "pause"` with `overlayView = "routes"` and the new snapshot panel visible
+    - focused verification reports no console or page errors
+- Notes / next useful follow-up:
+  - the game shell now has a cleaner launch-to-drive transition and a stronger pause state
+  - the generic smoke harness still shows the long-standing dev-server 404 in `output/web-game/errors-0.json`
+  - the next strong game-feel pass should target:
+    - results-screen motion/fanfare timing
+    - a richer route-complete medal moment
+    - title-shell ambient motion or scene dressing that keeps the cabinet feeling alive without covering the route
+
+## 2026-04-12 - Game Results Ceremony and Finish Flow Pass
+
+- Scope:
+  - continued immediately on the actual game shell after the launch/pause pass
+  - focused on the finish screen because the results loop is a core part of the Marble Blast-style cabinet feel
+- Results presentation changes:
+  - extended `src/ui/createCampaignOverlay.ts` with:
+    - a compact three-card `results callout` rail:
+      - `Immediate Next`
+      - `Cabinet Rival`
+      - `Progression`
+    - a four-step medal ladder showing earned / next / locked status
+  - strengthened `src/style.css` with:
+    - staged rise-in animation on the marquee, ribbon, callouts, ladder, hero, and unlock toasts
+    - compact results-callout card styling
+    - compact medal-ladder styling
+- Finish-flow fix:
+  - fixed a real bug in `src/game/createGame.ts` where route completion could land on `overlayView = "main"` during results, which bypassed the whole ceremony UI and showed the main-menu shell instead
+  - results now force `overlayView = "routes"` so the finish deck always renders on the normal completion path
+- Verification:
+  - `npm run build` passes
+  - focused results verification passes:
+    - `output/game-results-ceremony-verify/summary.json`
+    - `output/game-results-ceremony-verify/results-ceremony.png`
+    - `output/game-results-ceremony-verify/results-ceremony-panel.png`
+  - verified outcomes from `summary.json`:
+    - `mode = "results"`
+    - `overlayView = "routes"`
+    - `resultMedal = "gold"`
+    - `calloutCount = 3`
+    - `ladderCount = 4`
+    - no console or page errors
+- Notes / next useful follow-up:
+  - the finish screen now reads like a real results deck instead of dropping back into the main menu
+  - the next strongest cabinet-feel pass is:
+    - stronger title-shell ambient motion
+    - richer medal/audio timing on route completion
+    - cabinet-side route art or animated backdrop treatment for the featured route
+
+## 2026-04-12 - Game Title Shell Slim Navigation Pass
+
+- Scope:
+  - continued on the shipped game shell instead of the editor
+  - targeted the main menu because the previous title-shell staging still spent too much vertical space and pushed lower cabinet content below the fold
+- Main menu changes:
+  - reworked `src/ui/createCampaignOverlay.ts` so the main menu entries behave more like a slimmer console navigation rail:
+    - each destination now renders as a compact label-plus-badge row
+    - only the active destination expands to show its description
+    - this keeps all five main-menu destinations visible at once instead of treating every destination like a large card
+  - tightened `src/style.css` around the main-menu shell:
+    - slimmer menu-button padding and badge styling
+    - smaller active-description text in the left rail
+    - retained the featured-route stage and lower cabinet summary row while freeing vertical space
+  - folded the previous ambient-strip info back into the lower summary cards so the title shell keeps signal data without adding another full-height row
+- Verification:
+  - `npm run build` passes
+  - focused browser verification on a fresh Vite server at `http://127.0.0.1:4192/` passes:
+    - `output/game-title-shell-slimnav/shot-2.png`
+    - `output/game-title-shell-slimnav/state-2.json`
+  - verified outcomes from `state-2.json`:
+    - `mode = "title"`
+    - `overlay.view = "main"`
+    - focus still defaults to `action:routes`
+  - visual review of `shot-2.png` confirms:
+    - all five main-menu destinations are visible in the left rail
+    - the featured-route stage remains readable
+    - the lower cabinet summary cards are back in frame instead of being hidden by the taller rail
+- Notes / next useful follow-up:
+  - the main menu now reads closer to an MBU-style navigation shell instead of a stack of oversized dashboard tiles
+  - there is still room to tighten the title shell one more step if needed, but the current layout is materially better and no longer loses the primary menu destinations
+  - next strongest game-facing pass:
+    - add a stronger route-launch transition or featured-route backdrop treatment
+    - or upgrade the route browser itself so its difficulty view matches the new slimmer cabinet language

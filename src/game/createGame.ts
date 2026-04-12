@@ -1,0 +1,3655 @@
+import * as THREE from "three";
+import {
+  campaignLevels,
+  type LevelDefinition,
+  type PowerupType,
+  type PulseBeaconConfig,
+  type TeleporterConfig,
+  type TrapdoorConfig,
+} from "./content/level";
+import { hasRequestedDraftPreview } from "./content/serialized/draft";
+import { createInput } from "./input/createInput";
+import {
+  getBestTime,
+  getLevelLockReason,
+  getMedalForTime,
+  getMedalLabel,
+  getNextMedalTarget,
+  type MedalTier,
+  isLevelUnlocked,
+  loadCampaignProgress,
+  recordEggDiscovery,
+  recordLevelResult,
+} from "./simulation/campaign";
+import { getAchievementDefinition } from "./simulation/achievements";
+import type {
+  CampaignChapter,
+  HudState,
+  OverlayActionId,
+  OverlayState,
+  RunResultState,
+  RunType,
+} from "./simulation/types";
+import {
+  buildOverlayState as buildMenuOverlayState,
+} from "./simulation/viewState";
+import {
+  loadGameplaySettings,
+  saveGameplaySettings,
+} from "./simulation/gameplaySettings";
+import {
+  getSphereSkinById,
+  getSphereSkinProgressLabel,
+  getUnlockedSkinIds,
+  listSphereSkins,
+  loadEquippedSkinId,
+  saveEquippedSkinId,
+} from "./simulation/skins";
+import {
+  getTrailEffectById,
+  getTrailEffectProgressLabel,
+  getUnlockedTrailIds,
+  listTrailEffects,
+  loadEquippedTrailId,
+  saveEquippedTrailId,
+} from "./simulation/trails";
+import {
+  exportGhostRunCode,
+  getGhostRun,
+  importGhostRunCode,
+  loadGhostStore,
+  sampleGhostPose,
+  setGhostRun,
+  type GhostRunRecord,
+  type GhostSample,
+} from "./simulation/ghosts";
+import { getRivalState } from "./simulation/leaderboards";
+import {
+  getCountdownDetail,
+  getCountdownLabel,
+  getPowerupLabel,
+  getRunLabel,
+} from "./simulation/runtimePresentation";
+import { clamp, formatTime } from "./utils/math";
+import {
+  getOscillatingPosition,
+  pointInAabb,
+  pointInCenteredBox,
+  tupleToVector3,
+  vectorLikeToObject,
+} from "./utils/vector";
+import { createPhysicsWorld, type PhysicsWorld } from "../physics/createPhysicsWorld";
+import { createCameraRig } from "../render/app/createCameraRig";
+import { createRenderer } from "../render/app/createRenderer";
+import { createScene } from "../render/app/createScene";
+import { disposeScene } from "../render/app/disposeScene";
+import { createWorldVisuals, type WorldVisuals } from "../render/objects/createWorldVisuals";
+import { createCampaignOverlay } from "../ui/createCampaignOverlay";
+import { createHud } from "../ui/createHud";
+import { createArcadeAudio } from "../audio/createArcadeAudio";
+
+const FIXED_STEP = 1 / 60;
+const GHOST_SAMPLE_INTERVAL_MS = 55;
+const SHOCKWAVE_BURST_DURATION = 0.72;
+const GLOBAL_SPEED_MULTIPLIER = 1.1;
+const BLAST_BURST_HORIZONTAL = 9.25;
+const BLAST_BURST_VERTICAL = 6.4;
+const BLAST_AIR_HORIZONTAL = 5.4;
+const BLAST_AIR_VERTICAL = 3.1;
+const BLAST_CARRY_DURATION = 0.34;
+const ROUTE_LAUNCH_GATE_DURATION = 1.15;
+const ROUTE_INTRO_DURATION = 4.7;
+const BLAST_CARRY_DRIVE_MULTIPLIER = 1.2;
+const BLAST_AIR_CONTROL_MULTIPLIER = 1.34;
+const SHOCK_ABSORBER_DURATION = 5.4;
+const GRAVITY_MODIFIER_DURATION = 5.2;
+const DEFAULT_LINEAR_DAMPING = 0.52;
+const DEFAULT_ANGULAR_DAMPING = 0.24;
+const SUPER_SPEED_LINEAR_DAMPING = 0.4;
+const SUPER_SPEED_ANGULAR_DAMPING = 0.16;
+const MEGA_LINEAR_DAMPING = 0.82;
+const MEGA_ANGULAR_DAMPING = 0.58;
+const GROUNDED_DRIVE_FORCE = 30;
+const AIR_DRIVE_FORCE = 14;
+const GROUNDED_LINEAR_DRIVE_FACTOR = 0.34;
+const STANDARD_TORQUE_FORCE = 23;
+const SUPER_SPEED_TORQUE_FORCE = 26.5;
+const MEGA_TORQUE_FORCE = 14.8;
+const ROLL_GRIP_FORCE = 7.2;
+const ROLL_ANGULAR_ASSIST = 2.2;
+
+declare global {
+  interface Window {
+    advanceTime?: (ms: number) => void;
+    render_game_to_text?: () => string;
+    debug_camera_look?: (x: number, y: number, deltaSeconds?: number) => void;
+    debug_complete_run?: (
+      timeMs?: number,
+      options?: { penaltyMs?: number; collectTimeBonuses?: boolean },
+    ) => void;
+    debug_grant_powerup?: (powerupType: PowerupType | null, active?: boolean) => void;
+    debug_set_player_state?: (options: {
+      position?: [number, number, number];
+      velocity?: [number, number, number];
+      angularVelocity?: [number, number, number];
+    }) => void;
+  }
+}
+
+type GameMode = "title" | "pause" | "playing" | "results";
+type TrapdoorPhase = "arming" | "open";
+
+interface TrapdoorRuntimeState {
+  phase: TrapdoorPhase;
+  timer: number;
+}
+
+interface LevelRuntime {
+  levelIndex: number;
+  level: LevelDefinition;
+  scene: THREE.Scene;
+  physics: PhysicsWorld;
+  visuals: WorldVisuals;
+  goalPosition: THREE.Vector3;
+  collectedPickupIds: Set<string>;
+  collectedPowerupIds: Set<string>;
+  collectedTimeBonusIds: Set<string>;
+  collectedEggIds: Set<string>;
+  activatedCheckpointIds: Set<string>;
+  activeCheckpointId: string | null;
+  activeCheckpointPosition: [number, number, number];
+  activeBumperId: string | null;
+  activeBumperTimer: number;
+  armedTrapdoorIds: Set<string>;
+  openTrapdoorIds: Set<string>;
+  trapdoorStates: Map<string, TrapdoorRuntimeState>;
+  activeTeleporterId: string | null;
+  activeTeleporterTimer: number;
+  heldPowerupType: PowerupType | null;
+  activePowerupType: PowerupType | null;
+  activePowerupTimer: number;
+  boostCooldowns: Map<string, number>;
+  bumperCooldowns: Map<string, number>;
+  teleporterCooldowns: Map<string, number>;
+  elapsedSeconds: number;
+  timerMs: number;
+  penaltyMs: number;
+  timeBonusesSavedMs: number;
+  startCountdownTimer: number;
+  launchGateTimer: number;
+  introTimer: number;
+  countdownCueLabel: string;
+  jumpBufferTimer: number;
+  groundedGraceTimer: number;
+  energy: number;
+  surging: boolean;
+  surgeTimer: number;
+  activeFanId: string | null;
+  activeFlowVolumeId: string | null;
+  activeMagnetId: string | null;
+  activePulseBeaconId: string | null;
+  activePulseBeaconTimer: number;
+  pulseBeaconCycles: Map<string, number>;
+  ghostReplay: GhostRunRecord | null;
+  ghostRecording: GhostSample[];
+  runType: RunType;
+  message: string;
+  messageTimer: number;
+  newlyFoundEggIds: Set<string>;
+  newlyUnlockedAchievementIds: Set<string>;
+}
+
+interface PerformanceStats {
+  fps: number;
+  frameMs: number;
+  simMs: number;
+  renderMs: number;
+  latencyEstimateMs: number;
+}
+
+export async function createGame(surface: HTMLElement): Promise<void> {
+  const viewport = surface.querySelector<HTMLElement>("[data-viewport]");
+  const hudRoot = surface.querySelector<HTMLElement>("[data-hud]");
+  const overlayRoot = surface.querySelector<HTMLElement>("[data-overlay]");
+  const appShell = surface.closest<HTMLElement>(".app-shell");
+
+  if (!viewport || !hudRoot || !overlayRoot) {
+    throw new Error("Game shell is missing viewport, HUD, or overlay containers.");
+  }
+
+  const input = createInput();
+  input.setMenuMode(true);
+  const hud = createHud(hudRoot);
+  const cameraRig = createCameraRig(surface);
+  const rendererBundle = createRenderer(viewport, cameraRig.camera);
+  const overlay = createCampaignOverlay(overlayRoot, {
+    onAction(action) {
+      void handleOverlayAction(action);
+    },
+    onSelectLevel(index) {
+      void handleLevelSelection(index);
+    },
+    onSelectSkin(skinId) {
+      handleSkinSelection(skinId);
+    },
+    onSelectTrail(trailId) {
+      handleTrailSelection(trailId);
+    },
+  });
+
+  const progress = loadCampaignProgress(campaignLevels.length);
+  let equippedSkinId = loadEquippedSkinId(progress, campaignLevels);
+  let selectedSkinId = equippedSkinId;
+  let equippedTrailId = loadEquippedTrailId(progress, campaignLevels);
+  let selectedTrailId = equippedTrailId;
+  const ghostStore = loadGhostStore();
+  const gameplaySettings = loadGameplaySettings();
+  const audio = createArcadeAudio(
+    gameplaySettings.audioEnabled,
+    gameplaySettings.musicEnabled,
+  );
+  const performanceStats: PerformanceStats = {
+    fps: 60,
+    frameMs: 16.7,
+    simMs: 0.9,
+    renderMs: 2.4,
+    latencyEstimateMs: 16.7,
+  };
+  const playerDirection = new THREE.Vector3();
+  const velocityVector = new THREE.Vector3();
+  const horizontalVelocity = new THREE.Vector3();
+  const driveVector = new THREE.Vector3();
+  const boostVector = new THREE.Vector3();
+  const powerupVector = new THREE.Vector3();
+  const blastDirection = new THREE.Vector3();
+  const slipVector = new THREE.Vector3();
+  const cameraResetDirection = new THREE.Vector3();
+  const playerPositionVector = new THREE.Vector3();
+  const cameraForward = new THREE.Vector3();
+  const cameraRight = new THREE.Vector3();
+
+  let currentRuntime: LevelRuntime | null = null;
+  let selectedLevelIndex = 0;
+  let mode: GameMode = "title";
+  let overlayView: OverlayState["view"] = "main";
+  let lastResult: RunResultState | undefined;
+  let overlayNotice: OverlayState["notice"];
+  let accumulator = 0;
+  let lastTime = performance.now();
+  let loadingLevel = false;
+  let disposed = false;
+
+  function setRuntimeMessage(runtime: LevelRuntime, next: string, duration = 2.25) {
+    runtime.message = next;
+    runtime.messageTimer = duration;
+  }
+
+  function smoothMetric(current: number, next: number, alpha = 0.16) {
+    return current + (next - current) * alpha;
+  }
+
+  function cycleHudScale() {
+    gameplaySettings.hudScale =
+      gameplaySettings.hudScale === "compact"
+        ? "standard"
+        : gameplaySettings.hudScale === "standard"
+          ? "large"
+          : "compact";
+  }
+
+  function applyPresentationSettings() {
+    if (!appShell) {
+      return;
+    }
+
+    appShell.dataset.hudScale = gameplaySettings.hudScale;
+    appShell.classList.toggle("is-high-contrast", gameplaySettings.highContrast);
+    appShell.classList.toggle("is-reduced-motion", gameplaySettings.reducedMotion);
+  }
+
+  function setOverlayNotice(
+    tone: NonNullable<OverlayState["notice"]>["tone"],
+    message: string,
+  ) {
+    overlayNotice = {
+      tone,
+      message,
+    };
+  }
+
+  function clearOverlayNotice() {
+    overlayNotice = undefined;
+  }
+
+  function triggerMenuMoveSound() {
+    audio.trigger("menuMove");
+  }
+
+  function triggerMenuConfirmSound() {
+    audio.trigger("menuConfirm");
+  }
+
+  function triggerMenuBackSound() {
+    audio.trigger("menuBack");
+  }
+
+  function isMegaMarbleActive(runtime: LevelRuntime) {
+    return runtime.activePowerupType === "megaMarble";
+  }
+
+  function isSuperSpeedActive(runtime: LevelRuntime) {
+    return runtime.activePowerupType === "superSpeed";
+  }
+
+  function syncPlayerHandling(runtime: LevelRuntime) {
+    runtime.physics.playerBody.setLinearDamping(
+      isMegaMarbleActive(runtime)
+        ? MEGA_LINEAR_DAMPING
+        : isSuperSpeedActive(runtime)
+          ? SUPER_SPEED_LINEAR_DAMPING
+          : DEFAULT_LINEAR_DAMPING,
+    );
+    runtime.physics.playerBody.setAngularDamping(
+      isMegaMarbleActive(runtime)
+        ? MEGA_ANGULAR_DAMPING
+        : isSuperSpeedActive(runtime)
+          ? SUPER_SPEED_ANGULAR_DAMPING
+          : DEFAULT_ANGULAR_DAMPING,
+    );
+  }
+
+  function resolveMoveDirection(
+    output: THREE.Vector3,
+    options: {
+      allowVelocityFallback?: boolean;
+      allowCameraFallback?: boolean;
+      minVelocitySq?: number;
+    } = {},
+  ) {
+    if (playerDirection.lengthSq() > 0.04) {
+      output.copy(playerDirection).normalize();
+      return true;
+    }
+
+    if (options.allowVelocityFallback && horizontalVelocity.lengthSq() > (options.minVelocitySq ?? 0.04)) {
+      output.copy(horizontalVelocity).setY(0).normalize();
+      return true;
+    }
+
+    if (options.allowCameraFallback) {
+      const yaw = cameraRig.getYaw();
+      output.set(-Math.sin(yaw), 0, Math.cos(yaw));
+
+      if (output.lengthSq() > 0.001) {
+        output.normalize();
+        return true;
+      }
+    }
+
+    output.set(0, 0, 0);
+    return false;
+  }
+
+  function getFinishAudioEvent(medal: MedalTier) {
+    switch (medal) {
+      case "bronze":
+        return "finishBronze";
+      case "silver":
+        return "finishSilver";
+      case "gold":
+        return "finishGold";
+      case "ultra":
+        return "finishUltra";
+      default:
+        return "finish";
+    }
+  }
+
+  function applyBlastBurst(runtime: LevelRuntime, groundedLaunch: boolean) {
+    const currentVelocity = runtime.physics.playerBody.linvel();
+
+    resolveMoveDirection(blastDirection, {
+      allowVelocityFallback: true,
+      allowCameraFallback: true,
+      minVelocitySq: 0.05,
+    });
+
+    const horizontalStrength =
+      (groundedLaunch ? BLAST_BURST_HORIZONTAL : BLAST_AIR_HORIZONTAL) * GLOBAL_SPEED_MULTIPLIER;
+    const verticalStrength = groundedLaunch ? BLAST_BURST_VERTICAL : BLAST_AIR_VERTICAL;
+
+    runtime.physics.playerBody.applyImpulse(
+      {
+        x: blastDirection.x * horizontalStrength,
+        y: verticalStrength,
+        z: blastDirection.z * horizontalStrength,
+      },
+      true,
+    );
+
+    const postBlastVelocity = runtime.physics.playerBody.linvel();
+    const minimumLift = groundedLaunch ? 5.8 : 2.9;
+
+    if (postBlastVelocity.y < minimumLift) {
+      runtime.physics.playerBody.setLinvel(
+        {
+          x: postBlastVelocity.x,
+          y: minimumLift,
+          z: postBlastVelocity.z,
+        },
+        true,
+      );
+    }
+
+    if (groundedLaunch && horizontalVelocity.lengthSq() < 20) {
+      runtime.physics.playerBody.setLinvel(
+        {
+          x: currentVelocity.x + blastDirection.x * 4.2,
+          y: Math.max(minimumLift, postBlastVelocity.y),
+          z: currentVelocity.z + blastDirection.z * 4.2,
+        },
+        true,
+      );
+    }
+  }
+
+  function applyGroundedRollingGrip(runtime: LevelRuntime, grounded: boolean) {
+    if (!grounded || horizontalVelocity.lengthSq() < 0.06) {
+      return;
+    }
+
+    if (playerDirection.lengthSq() > 0.04) {
+      const forwardSpeed = horizontalVelocity.dot(playerDirection);
+
+      slipVector
+        .copy(horizontalVelocity)
+        .addScaledVector(playerDirection, -forwardSpeed);
+
+      if (slipVector.lengthSq() > 0.01) {
+        const gripForce =
+          (isMegaMarbleActive(runtime) ? ROLL_GRIP_FORCE * 0.74 : ROLL_GRIP_FORCE) * FIXED_STEP;
+
+        runtime.physics.playerBody.applyImpulse(
+          {
+            x: -slipVector.x * gripForce,
+            y: 0,
+            z: -slipVector.z * gripForce,
+          },
+          true,
+        );
+      }
+    }
+
+    const currentAngularVelocity = runtime.physics.playerBody.angvel();
+    const radius = Math.max(runtime.level.playerRadius, 0.001);
+    const angularAssist =
+      (isMegaMarbleActive(runtime) ? ROLL_ANGULAR_ASSIST * 0.8 : ROLL_ANGULAR_ASSIST) * FIXED_STEP;
+
+    runtime.physics.playerBody.applyTorqueImpulse(
+      {
+        x: ((-horizontalVelocity.z / radius) - currentAngularVelocity.x) * angularAssist,
+        y: 0,
+        z: ((horizontalVelocity.x / radius) - currentAngularVelocity.z) * angularAssist,
+      },
+      true,
+    );
+  }
+
+  function resetRun(runtime: LevelRuntime, runType: RunType = runtime.runType) {
+    runtime.collectedPickupIds.clear();
+    runtime.collectedPowerupIds.clear();
+    runtime.collectedTimeBonusIds.clear();
+    runtime.collectedEggIds.clear();
+    runtime.boostCooldowns.clear();
+    runtime.bumperCooldowns.clear();
+    runtime.teleporterCooldowns.clear();
+    runtime.physics.resetPlayer(runtime.level.start);
+    runtime.activatedCheckpointIds.clear();
+    runtime.activeCheckpointId = null;
+    runtime.activeCheckpointPosition = runtime.level.checkpoint;
+    runtime.activeBumperId = null;
+    runtime.activeBumperTimer = 0;
+    resetTrapdoors(runtime);
+    runtime.activeTeleporterId = null;
+    runtime.activeTeleporterTimer = 0;
+    runtime.heldPowerupType = null;
+    runtime.activePowerupType = null;
+    runtime.activePowerupTimer = 0;
+    runtime.elapsedSeconds = 0;
+    runtime.timerMs = 0;
+    runtime.penaltyMs = 0;
+    runtime.timeBonusesSavedMs = 0;
+    runtime.startCountdownTimer = 3.55;
+    runtime.launchGateTimer = ROUTE_LAUNCH_GATE_DURATION;
+    runtime.introTimer = ROUTE_INTRO_DURATION;
+    runtime.countdownCueLabel = "";
+    runtime.jumpBufferTimer = 0;
+    runtime.groundedGraceTimer = 0;
+    runtime.energy = 48;
+    runtime.surging = false;
+    runtime.surgeTimer = 0;
+    runtime.activeFanId = null;
+    runtime.activeFlowVolumeId = null;
+    runtime.activeMagnetId = null;
+    runtime.activePulseBeaconId = null;
+    runtime.activePulseBeaconTimer = 0;
+    runtime.pulseBeaconCycles.clear();
+    runtime.ghostReplay = getGhostRun(ghostStore, runtime.level.id);
+    runtime.ghostRecording = [];
+    runtime.newlyFoundEggIds.clear();
+    runtime.newlyUnlockedAchievementIds.clear();
+    runtime.runType = runType;
+    syncPlayerHandling(runtime);
+    recordGhostSample(runtime, true);
+    setRuntimeMessage(
+      runtime,
+      runType === "practice"
+        ? "Practice route staged. Lock checkpoints, reload freely, and learn the line."
+        : runtime.ghostReplay
+          ? `Route staged. Best ghost loaded at ${formatTime(runtime.ghostReplay.timeMs)}.`
+          : "Route staged. Collect the cores, keep the line clean, and convert speed into control.",
+      2.8,
+    );
+  }
+
+  function disposeRuntime(runtime: LevelRuntime) {
+    runtime.physics.dispose();
+    disposeScene(runtime.scene);
+  }
+
+  async function buildRuntime(levelIndex: number): Promise<LevelRuntime> {
+    const level = campaignLevels[levelIndex];
+    const scene = createScene(level);
+    const physics = await createPhysicsWorld(level);
+    const visuals = createWorldVisuals(
+      scene,
+      physics,
+      level,
+      getEquippedSkinDefinition().palette,
+      getEquippedTrailDefinition().visual,
+    );
+    const runtime: LevelRuntime = {
+      levelIndex,
+      level,
+      scene,
+      physics,
+      visuals,
+      goalPosition: tupleToVector3(level.goal.position),
+      collectedPickupIds: new Set<string>(),
+      collectedPowerupIds: new Set<string>(),
+      collectedTimeBonusIds: new Set<string>(),
+      collectedEggIds: new Set<string>(),
+      activatedCheckpointIds: new Set<string>(),
+      activeCheckpointId: null,
+      activeCheckpointPosition: level.checkpoint,
+      activeBumperId: null,
+      activeBumperTimer: 0,
+      armedTrapdoorIds: new Set<string>(),
+      openTrapdoorIds: new Set<string>(),
+      trapdoorStates: new Map<string, TrapdoorRuntimeState>(),
+      activeTeleporterId: null,
+      activeTeleporterTimer: 0,
+      heldPowerupType: null,
+      activePowerupType: null,
+      activePowerupTimer: 0,
+      boostCooldowns: new Map<string, number>(),
+      bumperCooldowns: new Map<string, number>(),
+      teleporterCooldowns: new Map<string, number>(),
+      elapsedSeconds: 0,
+      timerMs: 0,
+      penaltyMs: 0,
+      timeBonusesSavedMs: 0,
+      startCountdownTimer: 0,
+      launchGateTimer: 0,
+      introTimer: 0,
+      countdownCueLabel: "",
+      jumpBufferTimer: 0,
+      groundedGraceTimer: 0,
+      energy: 48,
+      surging: false,
+      surgeTimer: 0,
+      activeFanId: null,
+      activeFlowVolumeId: null,
+      activeMagnetId: null,
+      activePulseBeaconId: null,
+      activePulseBeaconTimer: 0,
+      pulseBeaconCycles: new Map<string, number>(),
+      ghostReplay: null,
+      ghostRecording: [],
+      runType: "campaign",
+      message: "",
+      messageTimer: 0,
+      newlyFoundEggIds: new Set<string>(),
+      newlyUnlockedAchievementIds: new Set<string>(),
+    };
+
+    resetRun(runtime);
+    return runtime;
+  }
+
+  function getPrompt(runtime: LevelRuntime): string {
+    if (runtime.surging) {
+      return `Blast window live for ${runtime.surgeTimer.toFixed(1)}s. Chain the burst into the next landing before the carry fades.`;
+    }
+
+    if (runtime.activePowerupType === "gyrocopter") {
+      return `Gyrocopter live for ${runtime.activePowerupTimer.toFixed(1)}s. Feather the line and float the landing.`;
+    }
+
+    if (runtime.activePowerupType === "gravityModifier") {
+      return `Gravity Modifier live for ${runtime.activePowerupTimer.toFixed(1)}s. Stay light on the route and use the extra air time to reshape the line.`;
+    }
+
+    if (runtime.activePowerupType === "shockAbsorber") {
+      return `Shock Absorber live for ${runtime.activePowerupTimer.toFixed(1)}s. Heavy falls are safer, so commit to the drop and trust the recovery.`;
+    }
+
+    if (runtime.activePowerupType === "superSpeed") {
+      return `Super Speed live for ${runtime.activePowerupTimer.toFixed(1)}s. Stay committed and let the route stretch open.`;
+    }
+
+    if (runtime.activePowerupType === "megaMarble") {
+      return `Mega Marble live for ${runtime.activePowerupTimer.toFixed(1)}s. Heavier line, weaker air control, and bigger momentum.`;
+    }
+
+    if (runtime.activePowerupType === "shockwave") {
+      return `Shockwave Burst live for ${runtime.activePowerupTimer.toFixed(1)}s. Ride the blast arc, then settle the landing clean.`;
+    }
+
+    if (runtime.activeFanId) {
+      const activeFan = runtime.level.fans.find((entry) => entry.id === runtime.activeFanId);
+
+      if (activeFan) {
+        return `${activeFan.label} live. Stay centered, trust the lift, and spot the next landing early.`;
+      }
+    }
+
+    if (runtime.activeFlowVolumeId) {
+      const activeFlowVolume = runtime.level.flowVolumes.find(
+        (entry) => entry.id === runtime.activeFlowVolumeId,
+      );
+
+      if (activeFlowVolume) {
+        return `${activeFlowVolume.label} live. Stay centered and let the carry do the work.`;
+      }
+    }
+
+    if (runtime.activeMagnetId) {
+      const activeMagnet = runtime.level.magnets.find(
+        (entry) => entry.id === runtime.activeMagnetId,
+      );
+
+      if (activeMagnet) {
+        return activeMagnet.mode === "pull"
+          ? `${activeMagnet.label} live. Let the field bend the line, then leave on the tangent.`
+          : `${activeMagnet.label} live. Respect the shove and rebuild the route on exit.`;
+      }
+    }
+
+    if (runtime.heldPowerupType) {
+      return `${getPowerupLabel(runtime.heldPowerupType)} loaded. Press E to deploy it.`;
+    }
+
+    const remaining = runtime.level.pickups.length - runtime.collectedPickupIds.size;
+
+    if (remaining > 0) {
+      return `${remaining} core${remaining === 1 ? "" : "s"} left before the gate wakes up.`;
+    }
+
+    return "Gate armed. Time the moving bridge and close the run.";
+  }
+
+  function getUnlockedSkins() {
+    return getUnlockedSkinIds(progress, campaignLevels);
+  }
+
+  function getUnlockedTrails() {
+    return getUnlockedTrailIds(progress, campaignLevels);
+  }
+
+  function getEquippedSkinDefinition() {
+    const unlockedSkins = getUnlockedSkins();
+
+    if (!unlockedSkins.has(equippedSkinId)) {
+      equippedSkinId = "classic";
+      saveEquippedSkinId(equippedSkinId);
+      selectedSkinId = equippedSkinId;
+    }
+
+    return getSphereSkinById(equippedSkinId) ?? listSphereSkins()[0];
+  }
+
+  function getEquippedTrailDefinition() {
+    const unlockedTrails = getUnlockedTrails();
+
+    if (!unlockedTrails.has(equippedTrailId)) {
+      equippedTrailId = "classicWake";
+      saveEquippedTrailId(equippedTrailId);
+      selectedTrailId = equippedTrailId;
+    }
+
+    return getTrailEffectById(equippedTrailId) ?? listTrailEffects()[0];
+  }
+
+  function getSkinCards(): NonNullable<OverlayState["skins"]> {
+    const unlockedSkins = getUnlockedSkins();
+
+    return listSphereSkins().map((skin) => {
+      const unlocked = unlockedSkins.has(skin.id);
+      const equipped = skin.id === equippedSkinId;
+      return {
+        id: skin.id,
+        name: skin.name,
+        description: skin.description,
+        unlockLabel: skin.unlockLabel,
+        progressLabel: getSphereSkinProgressLabel(skin.id, progress, campaignLevels),
+        statusLabel: equipped ? "Equipped" : unlocked ? "Unlocked" : "Locked",
+        collection: skin.collection,
+        finishLabel: skin.finishLabel,
+        patternLabel: skin.patternLabel,
+        effectLabel: skin.effectLabel,
+        rarity: skin.rarity,
+        unlocked,
+        equipped,
+        selected: skin.id === selectedSkinId,
+        previewColor: skin.palette.coreColor,
+        emissiveColor: skin.palette.emissiveColor,
+        glowColor: skin.palette.glowColor,
+      };
+    });
+  }
+
+  function getTrailCards(): NonNullable<OverlayState["trails"]> {
+    const unlockedTrails = getUnlockedTrails();
+
+    return listTrailEffects().map((trail) => {
+      const unlocked = unlockedTrails.has(trail.id);
+      const equipped = trail.id === equippedTrailId;
+      return {
+        id: trail.id,
+        name: trail.name,
+        description: trail.description,
+        unlockLabel: trail.unlockLabel,
+        progressLabel: getTrailEffectProgressLabel(trail.id, progress, campaignLevels),
+        statusLabel: equipped ? "Equipped" : unlocked ? "Unlocked" : "Locked",
+        collection: trail.collection,
+        styleLabel: trail.styleLabel,
+        cadenceLabel: trail.cadenceLabel,
+        rarity: trail.rarity,
+        unlocked,
+        equipped,
+        selected: trail.id === selectedTrailId,
+        previewColor: trail.visual.color,
+        accentColor: trail.visual.accentColor,
+      };
+    });
+  }
+
+  function runtimePowerupLabel(runtime: LevelRuntime): string {
+    if (runtime.activePowerupType) {
+      return getPowerupLabel(runtime.activePowerupType);
+    }
+
+    if (runtime.heldPowerupType) {
+      return getPowerupLabel(runtime.heldPowerupType);
+    }
+
+    return "Empty";
+  }
+
+  function runtimePowerupDetail(runtime: LevelRuntime): string {
+    if (runtime.activePowerupType) {
+      return `${runtime.activePowerupTimer.toFixed(1)}s active`;
+    }
+
+    if (runtime.heldPowerupType) {
+      return "Press E";
+    }
+
+    return "Collect one";
+  }
+
+  function getRuntimePowerupType(runtime: LevelRuntime): PowerupType | null {
+    return runtime.activePowerupType ?? runtime.heldPowerupType;
+  }
+
+  function getRuntimePowerupStatus(runtime: LevelRuntime): HudState["powerupStatus"] {
+    if (runtime.activePowerupType) {
+      return "active";
+    }
+
+    if (runtime.heldPowerupType) {
+      return "held";
+    }
+
+    return "empty";
+  }
+
+  function recordGhostSample(runtime: LevelRuntime, force = false) {
+    if (runtime.runType !== "campaign") {
+      return;
+    }
+
+    const effectiveTimeMs = runtime.timerMs + runtime.penaltyMs;
+    const position = runtime.physics.playerBody.translation();
+    const rotation = runtime.physics.playerBody.rotation();
+    const lastSample = runtime.ghostRecording[runtime.ghostRecording.length - 1];
+
+    if (!force && lastSample) {
+      const elapsedMs = effectiveTimeMs - lastSample.timeMs;
+      const dx = position.x - lastSample.position[0];
+      const dy = position.y - lastSample.position[1];
+      const dz = position.z - lastSample.position[2];
+      const movedEnough = dx * dx + dy * dy + dz * dz >= 0.75 * 0.75;
+
+      if (
+        elapsedMs < GHOST_SAMPLE_INTERVAL_MS &&
+        !movedEnough &&
+        lastSample.activePowerupType === runtime.activePowerupType
+      ) {
+        return;
+      }
+    }
+
+    runtime.ghostRecording.push({
+      timeMs: Math.round(effectiveTimeMs),
+      position: [
+        Number(position.x.toFixed(3)),
+        Number(position.y.toFixed(3)),
+        Number(position.z.toFixed(3)),
+      ],
+      rotation: [
+        Number(rotation.x.toFixed(4)),
+        Number(rotation.y.toFixed(4)),
+        Number(rotation.z.toFixed(4)),
+        Number(rotation.w.toFixed(4)),
+      ],
+      activePowerupType: runtime.activePowerupType,
+    });
+  }
+
+  function getGhostPlayback(runtime: LevelRuntime) {
+    if (!gameplaySettings.ghostEnabled || !runtime.ghostReplay || mode !== "playing") {
+      return null;
+    }
+
+    return sampleGhostPose(runtime.ghostReplay, runtime.timerMs + runtime.penaltyMs);
+  }
+
+  function applyTimeBonus(runtime: LevelRuntime, amountMs: number) {
+    let remaining = amountMs;
+
+    if (runtime.penaltyMs > 0) {
+      const reducedPenalty = Math.min(runtime.penaltyMs, remaining);
+      runtime.penaltyMs -= reducedPenalty;
+      remaining -= reducedPenalty;
+    }
+
+    if (remaining > 0) {
+      runtime.timerMs = Math.max(0, runtime.timerMs - remaining);
+    }
+  }
+
+  function setTrapdoorState(
+    runtime: LevelRuntime,
+    trapdoorId: string,
+    nextPhase: TrapdoorPhase | null,
+    timer = 0,
+  ) {
+    runtime.armedTrapdoorIds.delete(trapdoorId);
+    runtime.openTrapdoorIds.delete(trapdoorId);
+
+    if (!nextPhase) {
+      runtime.trapdoorStates.delete(trapdoorId);
+      runtime.physics.setTrapdoorOpen(trapdoorId, false);
+      return;
+    }
+
+    runtime.trapdoorStates.set(trapdoorId, {
+      phase: nextPhase,
+      timer,
+    });
+
+    if (nextPhase === "arming") {
+      runtime.armedTrapdoorIds.add(trapdoorId);
+      runtime.physics.setTrapdoorOpen(trapdoorId, false);
+      return;
+    }
+
+    runtime.openTrapdoorIds.add(trapdoorId);
+    runtime.physics.setTrapdoorOpen(trapdoorId, true);
+  }
+
+  function resetTrapdoors(runtime: LevelRuntime) {
+    runtime.armedTrapdoorIds.clear();
+    runtime.openTrapdoorIds.clear();
+    runtime.trapdoorStates.clear();
+    runtime.level.trapdoors.forEach((trapdoor) => {
+      runtime.physics.setTrapdoorOpen(trapdoor.id, false);
+    });
+  }
+
+  function playerStandingOnTrapdoor(
+    runtime: LevelRuntime,
+    trapdoor: TrapdoorConfig,
+    playerPosition: { x: number; y: number; z: number },
+    grounded: boolean,
+  ) {
+    if (!grounded) {
+      return false;
+    }
+
+    const halfX = trapdoor.size[0] * 0.5 + runtime.level.playerRadius * 0.14;
+    const halfZ = trapdoor.size[2] * 0.5 + runtime.level.playerRadius * 0.14;
+
+    if (
+      Math.abs(playerPosition.x - trapdoor.position[0]) > halfX ||
+      Math.abs(playerPosition.z - trapdoor.position[2]) > halfZ
+    ) {
+      return false;
+    }
+
+    const trapdoorTop = trapdoor.position[1] + trapdoor.size[1] * 0.5;
+    const playerBase = playerPosition.y - runtime.level.playerRadius;
+    return Math.abs(playerBase - trapdoorTop) <= 0.38;
+  }
+
+  function playerBlockingTrapdoor(
+    runtime: LevelRuntime,
+    trapdoor: TrapdoorConfig,
+    playerPosition: { x: number; y: number; z: number },
+  ) {
+    const halfX = trapdoor.size[0] * 0.5 + runtime.level.playerRadius * 0.85;
+    const halfZ = trapdoor.size[2] * 0.5 + runtime.level.playerRadius * 0.85;
+    const minY = trapdoor.position[1] - runtime.level.playerRadius * 1.4;
+    const maxY = trapdoor.position[1] + runtime.level.playerRadius * 2.8;
+
+    return (
+      Math.abs(playerPosition.x - trapdoor.position[0]) <= halfX &&
+      Math.abs(playerPosition.z - trapdoor.position[2]) <= halfZ &&
+      playerPosition.y >= minY &&
+      playerPosition.y <= maxY
+    );
+  }
+
+  function getPulseBeaconWindow(
+    elapsedSeconds: number,
+    beacon: PulseBeaconConfig,
+  ) {
+    const shiftedTime = elapsedSeconds + (beacon.phase ?? 0);
+    const cycle = Math.floor(shiftedTime / beacon.pulseInterval);
+    const cycleTime = shiftedTime - cycle * beacon.pulseInterval;
+
+    return {
+      cycle,
+      active: cycleTime <= beacon.activeWindow,
+      cycleTime,
+    };
+  }
+
+  function isFiniteVector3Like(vector: { x: number; y: number; z: number }) {
+    return (
+      Number.isFinite(vector.x) &&
+      Number.isFinite(vector.y) &&
+      Number.isFinite(vector.z)
+    );
+  }
+
+  function resetCorruptPhysicsState(runtime: LevelRuntime, reason: string) {
+    runtime.physics.resetPlayer(runtime.activeCheckpointPosition);
+    runtime.surging = false;
+    runtime.surgeTimer = 0;
+    runtime.activeTeleporterId = null;
+    runtime.activeTeleporterTimer = 0;
+    runtime.teleporterCooldowns.clear();
+    runtime.activePowerupType = null;
+    runtime.activePowerupTimer = 0;
+    syncPlayerHandling(runtime);
+    setRuntimeMessage(runtime, reason, 2.2);
+    audio.trigger("hazard");
+  }
+
+  function triggerTeleporter(
+    runtime: LevelRuntime,
+    source: TeleporterConfig,
+    target: TeleporterConfig,
+  ) {
+    if (
+      !Number.isFinite(target.position[0]) ||
+      !Number.isFinite(target.position[1]) ||
+      !Number.isFinite(target.position[2]) ||
+      !Number.isFinite(target.exitVelocity[0]) ||
+      !Number.isFinite(target.exitVelocity[1]) ||
+      !Number.isFinite(target.exitVelocity[2])
+    ) {
+      setRuntimeMessage(runtime, `${source.label} offline. Teleporter target data is invalid.`, 1.9);
+      return;
+    }
+
+    runtime.activeTeleporterId = source.id;
+    runtime.activeTeleporterTimer = 0.52;
+    runtime.teleporterCooldowns.set(source.id, runtime.elapsedSeconds);
+    runtime.teleporterCooldowns.set(target.id, runtime.elapsedSeconds);
+
+    const currentVelocity = runtime.physics.playerBody.linvel();
+    runtime.physics.playerBody.setTranslation(
+      {
+        x: target.position[0],
+        y: target.position[1] + runtime.level.playerRadius + 0.24,
+        z: target.position[2],
+      },
+      true,
+    );
+    runtime.physics.playerBody.setLinvel(
+      {
+        x: target.exitVelocity[0],
+        y: Math.max(currentVelocity.y, target.exitVelocity[1]),
+        z: target.exitVelocity[2],
+      },
+      true,
+    );
+    setRuntimeMessage(
+      runtime,
+      `${source.label} linked. Spot the exit line before the marble lands.`,
+      1.7,
+    );
+    audio.trigger("teleport");
+  }
+
+  function buildOverlayState(): OverlayState {
+    const runtime = currentRuntime;
+
+    return buildMenuOverlayState({
+      mode: mode === "playing" ? "title" : mode,
+      overlayView,
+      selectedLevelIndex,
+      levels: campaignLevels,
+      progress,
+      currentRuntime: runtime
+        ? {
+            runType: runtime.runType,
+            activeCheckpointId: runtime.activeCheckpointId,
+            activeCheckpointLabel:
+              runtime.level.checkpoints.find(
+                (checkpoint) => checkpoint.id === runtime.activeCheckpointId,
+              )?.label ?? "Start Grid",
+            activeFlowVolumeLabel:
+              runtime.level.flowVolumes.find(
+                (flow) => flow.id === runtime.activeFlowVolumeId,
+              )?.label ?? null,
+            ghostTimeMs: runtime.ghostReplay?.timeMs ?? null,
+            timerMs: runtime.timerMs,
+            penaltyMs: runtime.penaltyMs,
+            pickupsCollected: runtime.collectedPickupIds.size,
+            pickupsTotal: runtime.level.pickups.length,
+            energy: runtime.energy,
+            heldPowerupType: runtime.heldPowerupType,
+          }
+        : null,
+      lastResult,
+      gameplaySettings,
+      skinCards: getSkinCards(),
+      equippedSkin: getEquippedSkinDefinition(),
+      trailCards: getTrailCards(),
+      equippedTrail: getEquippedTrailDefinition(),
+      notice: overlayNotice,
+    });
+  }
+
+  function updateOverlay() {
+    appShell?.classList.toggle("is-playing", mode === "playing");
+    appShell?.classList.toggle("has-cabinet-overlay", mode !== "playing");
+    input.setMenuMode(mode !== "playing");
+
+    if (mode === "playing") {
+      overlay.update({
+        visible: false,
+        mode: "title",
+        view: "routes",
+        headline: "",
+        subtitle: "",
+        tabs: [],
+        levels: [],
+        skins: [],
+        hero: undefined,
+        settingsGroups: [],
+        settingsActions: [],
+        primaryAction: {
+          action: "start",
+          label: "",
+        },
+        secondaryActions: [],
+      });
+      return;
+    }
+
+    overlay.update(buildOverlayState());
+  }
+
+  function formatBudgetWindow(remainingMs: number | null, emptyLabel: string): string {
+    if (remainingMs === null) {
+      return emptyLabel;
+    }
+
+    return `${remainingMs >= 0 ? "+" : "-"}${formatTime(Math.abs(remainingMs))}`;
+  }
+
+  function updateHud() {
+    if (!currentRuntime) {
+      return;
+    }
+
+    const bestTimeMs = getBestTime(progress, currentRuntime.level.id);
+    const rival = getRivalState(currentRuntime.level, bestTimeMs);
+    const medalLabel = getMedalLabel(
+      getMedalForTime(currentRuntime.level.medalTimes, bestTimeMs),
+    );
+    const nextTarget = getNextMedalTarget(currentRuntime.level, bestTimeMs);
+    const currentTimeMs = currentRuntime.timerMs + currentRuntime.penaltyMs;
+    const bestBudgetMs = bestTimeMs === null ? null : bestTimeMs - currentTimeMs;
+    const targetBudgetMs = nextTarget === null ? null : nextTarget.timeMs - currentTimeMs;
+    const ghostBudgetMs =
+      gameplaySettings.ghostEnabled && currentRuntime.ghostReplay
+        ? currentRuntime.ghostReplay.timeMs - currentTimeMs
+        : null;
+    const rivalBudgetMs = rival.timeMs - currentTimeMs;
+    const launchGateVisible = mode === "playing" && currentRuntime.launchGateTimer > 0;
+    const routeIntroVisible =
+      mode === "playing" && currentRuntime.introTimer > 0 && currentRuntime.launchGateTimer <= 0;
+    const routeIntroTarget =
+      gameplaySettings.ghostEnabled && currentRuntime.ghostReplay
+        ? `Ghost ${formatTime(currentRuntime.ghostReplay.timeMs)} loaded`
+        : nextTarget
+          ? `${getMedalLabel(nextTarget.medal)} target ${formatTime(nextTarget.timeMs)}`
+          : "Top medal already secured";
+    const routeIntroDetail =
+      currentRuntime.startCountdownTimer > 0
+        ? currentRuntime.runType === "practice"
+          ? "Practice line arms on green. Use the count to frame the opening section."
+          : "Clock arms on green. Read the first landing before the timer goes live."
+        : currentRuntime.runType === "practice"
+          ? "Practice line live. Reload checkpoints freely and drill the route."
+          : "Clock live. Carry the opening speed into the first clean split.";
+
+    let message = currentRuntime.message;
+    let prompt = getPrompt(currentRuntime);
+    let variant: HudState["variant"] = "live";
+    const tipsVisible = gameplaySettings.tipsEnabled || mode !== "playing";
+
+    if (mode === "title") {
+      const nextTarget = getNextMedalTarget(currentRuntime.level, bestTimeMs);
+      if (currentRuntime.runType === "practice") {
+        message = "Practice route staged. Checkpoints reload cleanly and runs do not touch campaign progress.";
+        prompt =
+          "Launch a penalty-free training line, lock a checkpoint, then use T to drill the section.";
+      } else if (gameplaySettings.ghostEnabled && currentRuntime.ghostReplay) {
+        message = `Best ghost loaded at ${formatTime(currentRuntime.ghostReplay.timeMs)}.`;
+        prompt = nextTarget
+          ? `Launch and chase the ghost while aiming for ${getMedalLabel(nextTarget.medal)} at ${formatTime(nextTarget.timeMs)}.`
+          : "Launch and chase the ghost line for a cleaner clear.";
+      } else {
+        message = "Route staged. Launch when ready.";
+        prompt = nextTarget
+          ? `Next target: ${getMedalLabel(nextTarget.medal)} at ${formatTime(nextTarget.timeMs)}.`
+          : "Top medal secured. Push the route anyway and chase a cleaner line.";
+      }
+    } else if (mode === "pause") {
+      message =
+        currentRuntime.runType === "practice"
+          ? "Practice paused. Camera input is gated while the menu is open."
+          : "Run paused. Camera input is gated while the menu is open.";
+      prompt =
+        currentRuntime.runType === "practice"
+          ? "Resume, reload the active checkpoint, or restart the full route."
+          : "Resume, restart, or switch to another unlocked route.";
+      variant = "alert";
+    } else if (mode === "results" && lastResult) {
+      if (lastResult.runType === "practice") {
+        message = "Practice clear logged. Campaign medals and unlocks were left untouched.";
+        prompt =
+          "Replay the route, keep drilling checkpoints, or jump back to campaign progression.";
+      } else {
+        message = lastResult.isNewBest
+          ? "New best recorded."
+          : "Run logged. The leaderboard time stands.";
+        prompt = lastResult.unlockedNext
+          ? `Next route unlocked: ${lastResult.nextLevelName ?? "ready"}.`
+          : "Route list is open. Chase a better medal or pivot to another stage.";
+      }
+      variant = "won";
+    } else if (currentRuntime.startCountdownTimer > 0) {
+      message =
+        currentRuntime.runType === "practice"
+          ? "Practice line staged. Roll the route on green."
+          : "Clock staged. Roll on green.";
+      prompt =
+        currentRuntime.runType === "practice"
+          ? "Use the countdown to frame the opening line without penalty pressure."
+          : "Timer stays frozen until GO, so use the opening count to set the line.";
+    } else if (currentRuntime.messageTimer <= 0) {
+      message = getPrompt(currentRuntime);
+      variant = message.includes("locked") || message.includes("Penalty") ? "alert" : "live";
+    } else if (message.includes("Penalty") || message.includes("locked")) {
+      variant = "alert";
+    }
+
+    if (!gameplaySettings.tipsEnabled && mode === "playing") {
+      message = "";
+      prompt = "";
+    }
+
+    const powerupLabel = runtimePowerupLabel(currentRuntime);
+    const powerupDetail = runtimePowerupDetail(currentRuntime);
+    const powerupType = getRuntimePowerupType(currentRuntime);
+    const countdownLabel = getCountdownLabel(mode, currentRuntime.startCountdownTimer);
+
+    const hudState: HudState = {
+      visible: mode === "playing",
+      runLabel: getRunLabel(currentRuntime.runType),
+      levelName: currentRuntime.level.name,
+      objective: currentRuntime.level.objective,
+      launchGate: {
+        visible: launchGateVisible,
+        eyebrow: `${currentRuntime.level.chapter} Tier · ${getRunLabel(currentRuntime.runType)}`,
+        title: "Route Ready",
+        detail:
+          gameplaySettings.ghostEnabled && currentRuntime.ghostReplay
+            ? `${currentRuntime.level.name} · Ghost ${formatTime(currentRuntime.ghostReplay.timeMs)} loaded`
+            : nextTarget
+              ? `${currentRuntime.level.name} · ${getMedalLabel(nextTarget.medal)} target ${formatTime(nextTarget.timeMs)}`
+              : `${currentRuntime.level.name} · Top medal already secured`,
+      },
+      introVisible: routeIntroVisible,
+      introEyebrow: `${currentRuntime.level.chapter} Tier · ${getRunLabel(currentRuntime.runType)}`,
+      introTitle: currentRuntime.level.name,
+      introSubtitle: currentRuntime.level.tagline,
+      introDetail: `${routeIntroTarget} · ${routeIntroDetail}`,
+      countdownLabel,
+      countdownDetail: getCountdownDetail(
+        mode,
+        currentRuntime.startCountdownTimer,
+        currentRuntime.runType,
+      ),
+      countdownVisible: countdownLabel.length > 0,
+      timeMs: currentTimeMs,
+      bestTimeMs,
+      pickupsCollected: currentRuntime.collectedPickupIds.size,
+      totalPickups: currentRuntime.level.pickups.length,
+      speed: horizontalVelocity.length(),
+      energy: currentRuntime.energy,
+      energyLabel:
+        currentRuntime.surging ? "Blast live" : currentRuntime.energy >= 24 ? "Blast ready" : "Charging",
+      medalLabel,
+      powerupType,
+      powerupStatus: getRuntimePowerupStatus(currentRuntime),
+      powerupLabel,
+      powerupDetail,
+      message,
+      prompt,
+      tipsVisible,
+      variant,
+      performanceVisible: gameplaySettings.performanceEnabled,
+      pace: {
+        bestLabel: "Best Window",
+        bestValue: formatBudgetWindow(bestBudgetMs, "Unlogged"),
+        bestTone:
+          bestBudgetMs === null ? "neutral" : bestBudgetMs >= 0 ? "positive" : "negative",
+        targetLabel: nextTarget ? `${getMedalLabel(nextTarget.medal)} Pace` : "Top Pace",
+        targetValue: nextTarget
+          ? formatBudgetWindow(targetBudgetMs, "--")
+          : "Ultra secured",
+        targetTone:
+          nextTarget === null
+            ? "success"
+            : (targetBudgetMs ?? 0) >= 0
+              ? "positive"
+              : "negative",
+      },
+      competition: {
+        visible: mode === "playing",
+        label: ghostBudgetMs !== null ? "Ghost Delta" : `${rival.name} Pace`,
+        value: formatBudgetWindow(ghostBudgetMs ?? rivalBudgetMs, "--"),
+        tone:
+          ghostBudgetMs === null
+            ? rivalBudgetMs >= 0
+              ? "accent"
+              : "negative"
+            : ghostBudgetMs >= 0
+              ? "positive"
+              : "negative",
+      },
+      performance: performanceStats,
+    };
+
+    hud.update(hudState);
+  }
+
+  function renderCurrentFrame(deltaSeconds: number) {
+    if (!currentRuntime) {
+      return;
+    }
+
+    const playerPosition = currentRuntime.physics.playerBody.translation();
+    const playerRotation = currentRuntime.physics.playerBody.rotation();
+    const rawVelocity = currentRuntime.physics.playerBody.linvel();
+    const ghostPlayback = getGhostPlayback(currentRuntime);
+    velocityVector.set(rawVelocity.x, rawVelocity.y, rawVelocity.z);
+    horizontalVelocity.set(rawVelocity.x, 0, rawVelocity.z);
+
+    const renderStart = performance.now();
+    currentRuntime.visuals.update({
+      elapsedSeconds: currentRuntime.elapsedSeconds,
+      playerPosition,
+      playerRotation,
+      speed: horizontalVelocity.length(),
+      surging: currentRuntime.surging,
+      collectedPickupIds: currentRuntime.collectedPickupIds,
+      collectedPowerupIds: currentRuntime.collectedPowerupIds,
+      collectedTimeBonusIds: currentRuntime.collectedTimeBonusIds,
+      collectedEggIds: currentRuntime.collectedEggIds,
+      activatedCheckpointIds: currentRuntime.activatedCheckpointIds,
+      activeCheckpointId: currentRuntime.activeCheckpointId,
+      activeBumperId: currentRuntime.activeBumperId,
+      activeTeleporterId: currentRuntime.activeTeleporterId,
+      activeFanId: currentRuntime.activeFanId,
+      armedTrapdoorIds: currentRuntime.armedTrapdoorIds,
+      openTrapdoorIds: currentRuntime.openTrapdoorIds,
+      heldPowerupType: currentRuntime.heldPowerupType,
+      activePowerupType: currentRuntime.activePowerupType,
+      activePowerupTimer: currentRuntime.activePowerupTimer,
+      activeFlowVolumeId: currentRuntime.activeFlowVolumeId,
+      activeMagnetId: currentRuntime.activeMagnetId,
+      activePulseBeaconId: currentRuntime.activePulseBeaconId,
+      goalUnlocked:
+        currentRuntime.collectedPickupIds.size === currentRuntime.level.pickups.length,
+      ghostVisible: ghostPlayback !== null,
+      ghostPosition:
+        ghostPlayback === null
+          ? null
+          : {
+              x: ghostPlayback.position[0],
+              y: ghostPlayback.position[1],
+              z: ghostPlayback.position[2],
+            },
+      ghostRotation:
+        ghostPlayback === null
+          ? null
+          : {
+              x: ghostPlayback.rotation[0],
+              y: ghostPlayback.rotation[1],
+              z: ghostPlayback.rotation[2],
+              w: ghostPlayback.rotation[3],
+            },
+      ghostPowerupType: ghostPlayback?.activePowerupType ?? null,
+    });
+
+    playerPositionVector.set(playerPosition.x, playerPosition.y, playerPosition.z);
+    cameraRig.update(playerPositionVector, velocityVector, deltaSeconds);
+    updateHud();
+    rendererBundle.renderer.render(currentRuntime.scene, cameraRig.camera);
+    performanceStats.renderMs = smoothMetric(
+      performanceStats.renderMs,
+      performance.now() - renderStart,
+    );
+    performanceStats.latencyEstimateMs = smoothMetric(
+      performanceStats.latencyEstimateMs,
+      Math.max(performanceStats.frameMs, performanceStats.simMs + performanceStats.renderMs),
+    );
+  }
+
+  function renderGameToText(): string {
+    if (!currentRuntime) {
+      return JSON.stringify({ mode, ready: false });
+    }
+
+    const runtime = currentRuntime;
+    const unlockedSkins = getUnlockedSkins();
+    const playerPosition = runtime.physics.playerBody.translation();
+    const playerVelocity = runtime.physics.playerBody.linvel();
+    const playerAngularVelocity = runtime.physics.playerBody.angvel();
+    const bestTimeMs = getBestTime(progress, runtime.level.id);
+    const ghostPlayback = getGhostPlayback(runtime);
+    const rival = getRivalState(runtime.level, bestTimeMs);
+    const overlayState = mode === "playing" ? null : buildOverlayState();
+    const overlayFocus = mode === "playing" ? null : overlay.getFocusState();
+
+    return JSON.stringify({
+      coordinateSystem: "x:right y:up z:forward",
+      mode,
+      loadingLevel,
+      level: {
+        index: runtime.levelIndex,
+        id: runtime.level.id,
+        name: runtime.level.name,
+        runType: runtime.runType,
+        mechanicTags: runtime.level.mechanicTags,
+        introducedPowerups: runtime.level.introducedPowerups,
+        eggsTotal: runtime.level.eggs.length,
+      },
+      player: {
+        radius: runtime.level.playerRadius,
+        x: Number(playerPosition.x.toFixed(2)),
+        y: Number(playerPosition.y.toFixed(2)),
+        z: Number(playerPosition.z.toFixed(2)),
+        vx: Number(playerVelocity.x.toFixed(2)),
+        vy: Number(playerVelocity.y.toFixed(2)),
+        vz: Number(playerVelocity.z.toFixed(2)),
+        avx: Number(playerAngularVelocity.x.toFixed(2)),
+        avy: Number(playerAngularVelocity.y.toFixed(2)),
+        avz: Number(playerAngularVelocity.z.toFixed(2)),
+        speed: Number(horizontalVelocity.length().toFixed(2)),
+        energy: Number(runtime.energy.toFixed(1)),
+        grounded: runtime.physics.isPlayerGrounded(),
+      },
+      camera: {
+        yaw: Number(cameraRig.getYaw().toFixed(3)),
+        pitch: Number(cameraRig.getPitch().toFixed(3)),
+      },
+      run: {
+        timeMs: Math.round(runtime.timerMs + runtime.penaltyMs),
+        penaltyMs: Math.round(runtime.penaltyMs),
+        bestTimeMs,
+        pickupsCollected: runtime.collectedPickupIds.size,
+        pickupsTotal: runtime.level.pickups.length,
+        collectedEggIds: [...runtime.collectedEggIds],
+        eggsFoundOnRoute: runtime.level.eggs.filter((egg) => progress.foundEggIds.includes(egg.id)).length,
+        eggsTotalOnRoute: runtime.level.eggs.length,
+        collectedPowerupIds: [...runtime.collectedPowerupIds],
+        collectedTimeBonusIds: [...runtime.collectedTimeBonusIds],
+        timeBonusesSavedMs: Math.round(runtime.timeBonusesSavedMs),
+        goalUnlocked:
+          runtime.collectedPickupIds.size === runtime.level.pickups.length,
+        activatedCheckpointIds: [...runtime.activatedCheckpointIds],
+        activeCheckpointId: runtime.activeCheckpointId,
+        activeBumperId: runtime.activeBumperId,
+        activeBumperTimerMs: Math.round(runtime.activeBumperTimer * 1000),
+        activeTeleporterId: runtime.activeTeleporterId,
+        activeTeleporterTimerMs: Math.round(runtime.activeTeleporterTimer * 1000),
+        activeFanId: runtime.activeFanId,
+        activeFanLabel:
+          runtime.level.fans.find((entry) => entry.id === runtime.activeFanId)?.label ?? null,
+        armedTrapdoorIds: [...runtime.armedTrapdoorIds],
+        openTrapdoorIds: [...runtime.openTrapdoorIds],
+        activeCheckpointPosition: runtime.activeCheckpointPosition,
+        activeFlowVolumeId: runtime.activeFlowVolumeId,
+        activeFlowVolumeLabel:
+          runtime.level.flowVolumes.find((entry) => entry.id === runtime.activeFlowVolumeId)?.label ??
+          null,
+        activeMagnetId: runtime.activeMagnetId,
+        activeMagnetLabel:
+          runtime.level.magnets.find((entry) => entry.id === runtime.activeMagnetId)?.label ?? null,
+        activePulseBeaconId: runtime.activePulseBeaconId,
+        activePulseBeaconTimerMs: Math.round(runtime.activePulseBeaconTimer * 1000),
+        runType: runtime.runType,
+        blasting: runtime.surging,
+        blastTimerMs: Math.round(runtime.surgeTimer * 1000),
+        heldPowerupType: runtime.heldPowerupType,
+        heldPowerupLabel: runtime.heldPowerupType ? getPowerupLabel(runtime.heldPowerupType) : null,
+        powerupStatus: getRuntimePowerupStatus(runtime),
+        activePowerupType: runtime.activePowerupType,
+        activePowerupTimerMs: Math.round(runtime.activePowerupTimer * 1000),
+        startCountdownMs: Math.round(runtime.startCountdownTimer * 1000),
+        startCountdownLabel: getCountdownLabel(mode, runtime.startCountdownTimer) || null,
+        launchGateMs: Math.round(runtime.launchGateTimer * 1000),
+        launchGateVisible: mode === "playing" && runtime.launchGateTimer > 0,
+        routeIntroMs: Math.round(runtime.introTimer * 1000),
+        routeIntroVisible:
+          mode === "playing" && runtime.introTimer > 0 && runtime.launchGateTimer <= 0,
+        message: runtime.message,
+        tipsEnabled: gameplaySettings.tipsEnabled,
+        ghostEnabled: gameplaySettings.ghostEnabled,
+        ghostTimeMs: runtime.ghostReplay?.timeMs ?? null,
+        achievementsUnlocked: progress.achievements.length,
+        rivalName: rival.name,
+        rivalTimeMs: rival.timeMs,
+        rivalDeltaMs: rival.deltaMs,
+        rivalStatus: rival.status,
+        ghostVisible: ghostPlayback !== null,
+        ghostPosition:
+          ghostPlayback === null
+            ? null
+            : {
+                x: Number(ghostPlayback.position[0].toFixed(2)),
+                y: Number(ghostPlayback.position[1].toFixed(2)),
+                z: Number(ghostPlayback.position[2].toFixed(2)),
+              },
+        ghostPowerupType: ghostPlayback?.activePowerupType ?? null,
+      },
+      audio: audio.getState(),
+      settings: {
+        hudScale: gameplaySettings.hudScale,
+        highContrast: gameplaySettings.highContrast,
+        reducedMotion: gameplaySettings.reducedMotion,
+        musicEnabled: gameplaySettings.musicEnabled,
+      },
+      performance: {
+        enabled: gameplaySettings.performanceEnabled,
+        fps: Number(performanceStats.fps.toFixed(1)),
+        frameMs: Number(performanceStats.frameMs.toFixed(2)),
+        simMs: Number(performanceStats.simMs.toFixed(2)),
+        renderMs: Number(performanceStats.renderMs.toFixed(2)),
+        latencyEstimateMs: Number(performanceStats.latencyEstimateMs.toFixed(2)),
+      },
+      skins: {
+        equippedSkinId,
+        unlockedSkinIds: [...unlockedSkins],
+      },
+      trails: {
+        equippedTrailId,
+        unlockedTrailIds: [...getUnlockedTrails()],
+      },
+      result:
+        mode === "results" && lastResult
+          ? {
+              levelName: lastResult.levelName,
+              runType: lastResult.runType,
+              timeMs: lastResult.timeMs,
+              bestTimeMs: lastResult.bestTimeMs,
+              medal: lastResult.medal,
+              isNewBest: lastResult.isNewBest,
+              unlockedNext: lastResult.unlockedNext,
+              ghostSaved: lastResult.ghostSaved,
+              rivalName: lastResult.rivalName,
+              rivalTimeMs: lastResult.rivalTimeMs,
+              rivalDeltaMs: lastResult.rivalDeltaMs,
+              rivalStatus: lastResult.rivalStatus,
+            }
+          : null,
+      overlayNotice,
+      overlay:
+        overlayState === null
+          ? null
+          : {
+              mode: overlayState.mode,
+              view: overlayState.view,
+              headline: overlayState.headline,
+              focusKey: overlayFocus?.key ?? null,
+              focusLabel: overlayFocus?.label ?? null,
+            },
+      menu: overlayState?.mode ?? null,
+    });
+  }
+
+  async function loadLevel(levelIndex: number) {
+    if (loadingLevel || disposed) {
+      return;
+    }
+
+    loadingLevel = true;
+    selectedLevelIndex = levelIndex;
+    const nextRuntime = await buildRuntime(levelIndex);
+
+    if (disposed) {
+      disposeRuntime(nextRuntime);
+      return;
+    }
+
+    if (currentRuntime) {
+      disposeRuntime(currentRuntime);
+    }
+
+    currentRuntime = nextRuntime;
+    if (mode === "playing") {
+      mode = "title";
+    }
+    clearOverlayNotice();
+    lastResult = undefined;
+    accumulator = 0;
+    cameraRig.reset();
+    cameraRig.setEnabled(false);
+    horizontalVelocity.setScalar(0);
+    velocityVector.setScalar(0);
+    audio.setScene("menu", nextRuntime.level.chapter);
+    updateHud();
+    updateOverlay();
+    loadingLevel = false;
+  }
+
+  function resumeRun() {
+    if (!currentRuntime) {
+      return;
+    }
+
+    audio.prime();
+    audio.setScene("run", currentRuntime.level.chapter);
+    mode = "playing";
+    overlayView = "routes";
+    lastResult = undefined;
+    clearOverlayNotice();
+    cameraRig.setEnabled(true);
+    updateOverlay();
+  }
+
+  function openTitleMenu() {
+    audio.prime();
+    mode = "title";
+    overlayView = "main";
+    cameraRig.setEnabled(false);
+    audio.setScene("menu", currentRuntime?.level.chapter);
+    updateOverlay();
+  }
+
+  function openPauseMenu() {
+    audio.prime();
+    mode = "pause";
+    overlayView = "routes";
+    cameraRig.setEnabled(false);
+    audio.setScene("menu", currentRuntime?.level.chapter);
+    updateOverlay();
+  }
+
+  function reloadCheckpoint(runtime: LevelRuntime, reason: string, applyPenalty: boolean) {
+    runtime.physics.resetPlayer(runtime.activeCheckpointPosition);
+    runtime.energy = Math.max(applyPenalty ? 24 : 42, runtime.energy * (applyPenalty ? 0.55 : 0.82));
+    runtime.surging = false;
+    runtime.surgeTimer = 0;
+    runtime.activePowerupType = null;
+    runtime.activePowerupTimer = 0;
+    runtime.activeFanId = null;
+    runtime.activeFlowVolumeId = null;
+    runtime.activeMagnetId = null;
+    runtime.activeBumperId = null;
+    runtime.activeBumperTimer = 0;
+    runtime.activeTeleporterId = null;
+    runtime.activeTeleporterTimer = 0;
+    runtime.activePulseBeaconId = null;
+    runtime.activePulseBeaconTimer = 0;
+    runtime.pulseBeaconCycles.clear();
+    runtime.teleporterCooldowns.clear();
+    resetTrapdoors(runtime);
+    syncPlayerHandling(runtime);
+
+    if (applyPenalty) {
+      runtime.penaltyMs += 3000;
+      setRuntimeMessage(runtime, `${reason} Penalty +3s.`, 2.6);
+      audio.trigger("hazard");
+      return;
+    }
+
+    setRuntimeMessage(runtime, reason, 1.6);
+  }
+
+  function activateHeldPowerup(runtime: LevelRuntime) {
+    if (!runtime.heldPowerupType) {
+      return;
+    }
+
+    const powerupType = runtime.heldPowerupType;
+    runtime.heldPowerupType = null;
+
+    if (powerupType === "superJump") {
+      const currentVelocity = runtime.physics.playerBody.linvel();
+      powerupVector.set(currentVelocity.x, 0, currentVelocity.z);
+
+      if (powerupVector.lengthSq() > 0.25) {
+        powerupVector.normalize().multiplyScalar(4.2);
+      } else {
+        powerupVector.set(0, 0, 0);
+      }
+
+      runtime.physics.playerBody.setLinvel(
+        {
+          x: currentVelocity.x + powerupVector.x,
+          y: Math.max(currentVelocity.y, 18.8),
+          z: currentVelocity.z + powerupVector.z,
+        },
+        true,
+      );
+      setRuntimeMessage(runtime, "Super Jump fired. Climb high and spot the next platform early.", 1.9);
+      audio.trigger("usePowerup");
+      return;
+    }
+
+    if (powerupType === "superBounce") {
+      const currentVelocity = runtime.physics.playerBody.linvel();
+      const downwardSpeed = Math.max(0, -currentVelocity.y);
+      resolveMoveDirection(powerupVector, {
+        allowVelocityFallback: true,
+        minVelocitySq: 0.01,
+      });
+
+      if (powerupVector.lengthSq() > 0.001) {
+        powerupVector.normalize().multiplyScalar(3.4);
+      }
+
+      runtime.physics.playerBody.setLinvel(
+        {
+          x: currentVelocity.x + powerupVector.x,
+          y: Math.max(20.4, 18.2 + downwardSpeed * 0.8),
+          z: currentVelocity.z + powerupVector.z,
+        },
+        true,
+      );
+      setRuntimeMessage(runtime, "Super Bounce fired. Convert the rebound into height and re-aim on the way up.", 1.9);
+      audio.trigger("usePowerup");
+      return;
+    }
+
+    if (powerupType === "shockwave") {
+      const currentVelocity = runtime.physics.playerBody.linvel();
+      const currentHorizontalSpeed = Math.hypot(currentVelocity.x, currentVelocity.z);
+
+      resolveMoveDirection(powerupVector, {
+        allowVelocityFallback: true,
+        allowCameraFallback: true,
+        minVelocitySq: 0.01,
+      });
+
+      powerupVector.normalize();
+      runtime.activePowerupType = powerupType;
+      runtime.activePowerupTimer = SHOCKWAVE_BURST_DURATION;
+      runtime.physics.playerBody.setLinvel(
+        {
+          x:
+            powerupVector.x *
+            Math.max(14.8 * GLOBAL_SPEED_MULTIPLIER, currentHorizontalSpeed + 6.2),
+          y: Math.max(currentVelocity.y, 10.8),
+          z:
+            powerupVector.z *
+            Math.max(14.8 * GLOBAL_SPEED_MULTIPLIER, currentHorizontalSpeed + 6.2),
+        },
+        true,
+      );
+      setRuntimeMessage(runtime, "Shockwave Burst fired. Ride the blast arc, then reconnect to the route.", 1.8);
+      audio.trigger("shockwave");
+      return;
+    }
+
+    runtime.activePowerupType = powerupType;
+    syncPlayerHandling(runtime);
+
+    if (powerupType === "shockAbsorber") {
+      runtime.activePowerupTimer = SHOCK_ABSORBER_DURATION;
+      setRuntimeMessage(runtime, "Shock Absorber engaged. Heavy drops are safer for a short window.", 1.9);
+      audio.trigger("usePowerup");
+      return;
+    }
+
+    if (powerupType === "gravityModifier") {
+      runtime.activePowerupTimer = GRAVITY_MODIFIER_DURATION;
+      setRuntimeMessage(runtime, "Gravity Modifier engaged. Stay patient and reshape the route in the air.", 1.9);
+      audio.trigger("usePowerup");
+      return;
+    }
+
+    if (powerupType === "superSpeed") {
+      runtime.activePowerupTimer = 4.2;
+      const currentVelocity = runtime.physics.playerBody.linvel();
+      const currentHorizontalSpeed = Math.hypot(currentVelocity.x, currentVelocity.z);
+
+      if (
+        resolveMoveDirection(powerupVector, {
+          allowVelocityFallback: true,
+          minVelocitySq: 0.14,
+        })
+      ) {
+        const launchSpeed = Math.max(15.5 * GLOBAL_SPEED_MULTIPLIER, currentHorizontalSpeed + 5.8);
+
+        runtime.physics.playerBody.setLinvel(
+          {
+            x: powerupVector.x * launchSpeed,
+            y: currentVelocity.y,
+            z: powerupVector.z * launchSpeed,
+          },
+          true,
+        );
+      }
+
+      setRuntimeMessage(runtime, "Super Speed engaged. Keep the marble pointed and let the route compress.", 1.9);
+      audio.trigger("usePowerup");
+      return;
+    }
+
+    if (powerupType === "megaMarble") {
+      runtime.activePowerupTimer = 6.2;
+      const currentVelocity = runtime.physics.playerBody.linvel();
+      powerupVector.set(currentVelocity.x, 0, currentVelocity.z);
+
+      if (powerupVector.lengthSq() > 0.16) {
+        powerupVector.normalize().multiplyScalar(Math.max(11.5, powerupVector.length()));
+        runtime.physics.playerBody.setLinvel(
+          {
+            x: powerupVector.x,
+            y: Math.min(currentVelocity.y, 3.6),
+            z: powerupVector.z,
+          },
+          true,
+        );
+      }
+
+      syncPlayerHandling(runtime);
+      setRuntimeMessage(runtime, "Mega Marble engaged. Heavier line, wider turns, and stronger momentum.", 2);
+      audio.trigger("usePowerup");
+      return;
+    }
+
+    runtime.activePowerupTimer = 4.6;
+    syncPlayerHandling(runtime);
+    setRuntimeMessage(runtime, "Gyrocopter online. Glide the line and steer the drop.", 1.9);
+    audio.trigger("usePowerup");
+  }
+
+  function completeRun(runtime: LevelRuntime) {
+    clearOverlayNotice();
+    const finalTime = runtime.timerMs + runtime.penaltyMs;
+    const medal = getMedalForTime(runtime.level.medalTimes, finalTime);
+    const previousBestTimeMs = getBestTime(progress, runtime.level.id);
+    const unlockedSkinsBeforeRun = getUnlockedSkins();
+    const nextTarget = getNextMedalTarget(runtime.level, finalTime);
+    const nextLevelName =
+      runtime.levelIndex + 1 < campaignLevels.length
+        ? campaignLevels[runtime.levelIndex + 1].name
+        : null;
+
+    if (runtime.runType === "practice") {
+      const rival = getRivalState(runtime.level, finalTime);
+      lastResult = {
+        runType: runtime.runType,
+        levelName: runtime.level.name,
+        timeMs: finalTime,
+        bestTimeMs: previousBestTimeMs ?? finalTime,
+        medal,
+        isNewBest: false,
+        unlockedNext: false,
+        nextLevelName,
+        savedToCampaign: false,
+        previousBestTimeMs,
+        deltaToPreviousBestMs: previousBestTimeMs === null ? null : finalTime - previousBestTimeMs,
+        penaltyMs: runtime.penaltyMs,
+        timeBonusesSavedMs: runtime.timeBonusesSavedMs,
+        pickupsCollected: runtime.collectedPickupIds.size,
+        pickupsTotal: runtime.level.pickups.length,
+        nextTargetMedal: nextTarget?.medal ?? null,
+        nextTargetTimeMs: nextTarget?.timeMs ?? null,
+        nextTargetDeltaMs: nextTarget ? finalTime - nextTarget.timeMs : null,
+        ghostSaved: false,
+        newlyUnlockedSkinNames: [],
+        newlyUnlockedAchievementNames: [],
+        newlyUnlockedChapterNames: [],
+        newlyFoundEggLabels: [],
+        eggsFoundOnRoute: runtime.level.eggs.filter((egg) => progress.foundEggIds.includes(egg.id)).length,
+        eggsTotalOnRoute: runtime.level.eggs.length,
+        rivalName: rival.name,
+        rivalTimeMs: rival.timeMs,
+        rivalDeltaMs: finalTime - rival.timeMs,
+        rivalStatus:
+          finalTime < rival.timeMs
+            ? "ahead"
+            : finalTime > rival.timeMs
+              ? "behind"
+              : "tied",
+      };
+    } else {
+      const record = recordLevelResult(progress, campaignLevels, runtime.levelIndex, finalTime, {
+        medal,
+        penaltyMs: runtime.penaltyMs,
+      });
+      const rival = getRivalState(runtime.level, record.bestTimeMs);
+      const ghostSaved = record.isNewBest && runtime.ghostRecording.length > 1;
+      const unlockedSkinsAfterRun = getUnlockedSkins();
+      const newlyUnlockedSkinNames = [...unlockedSkinsAfterRun]
+        .filter((skinId) => !unlockedSkinsBeforeRun.has(skinId))
+        .map((skinId) => getSphereSkinById(skinId)?.name ?? null)
+        .filter((name): name is string => name !== null);
+      const newlyUnlockedAchievementNames = [
+        ...runtime.newlyUnlockedAchievementIds,
+        ...record.newlyUnlockedAchievementIds
+          .map((achievementId) => getAchievementDefinition(achievementId)?.name ?? null)
+          .filter((name): name is string => name !== null),
+      ].filter((name, index, array) => array.indexOf(name) === index);
+
+      if (ghostSaved) {
+        const ghostRecord: GhostRunRecord = {
+          levelId: runtime.level.id,
+          timeMs: finalTime,
+          samples: runtime.ghostRecording.map((sample) => ({ ...sample })),
+          recordedAt: new Date().toISOString(),
+        };
+        setGhostRun(ghostStore, ghostRecord);
+        runtime.ghostReplay = ghostRecord;
+      }
+
+      lastResult = {
+        runType: runtime.runType,
+        levelName: runtime.level.name,
+        timeMs: finalTime,
+        bestTimeMs: record.bestTimeMs,
+        medal,
+        isNewBest: record.isNewBest,
+        unlockedNext: record.unlockedNext,
+        nextLevelName,
+        savedToCampaign: true,
+        previousBestTimeMs,
+        deltaToPreviousBestMs: previousBestTimeMs === null ? null : finalTime - previousBestTimeMs,
+        penaltyMs: runtime.penaltyMs,
+        timeBonusesSavedMs: runtime.timeBonusesSavedMs,
+        pickupsCollected: runtime.collectedPickupIds.size,
+        pickupsTotal: runtime.level.pickups.length,
+        nextTargetMedal: nextTarget?.medal ?? null,
+        nextTargetTimeMs: nextTarget?.timeMs ?? null,
+        nextTargetDeltaMs: nextTarget ? finalTime - nextTarget.timeMs : null,
+        ghostSaved,
+        newlyUnlockedSkinNames,
+        newlyUnlockedAchievementNames,
+        newlyUnlockedChapterNames: record.newlyUnlockedChapters,
+        newlyFoundEggLabels: [...runtime.newlyFoundEggIds],
+        eggsFoundOnRoute: runtime.level.eggs.filter((egg) => progress.foundEggIds.includes(egg.id)).length,
+        eggsTotalOnRoute: runtime.level.eggs.length,
+        rivalName: rival.name,
+        rivalTimeMs: rival.timeMs,
+        rivalDeltaMs: rival.deltaMs,
+        rivalStatus: rival.status,
+      };
+    }
+
+    mode = "results";
+    overlayView = "routes";
+    cameraRig.setEnabled(false);
+    audio.setScene("results", runtime.level.chapter);
+    audio.trigger(getFinishAudioEvent(medal));
+    updateOverlay();
+    updateHud();
+  }
+
+  function debugCompleteRun(
+    runtime: LevelRuntime,
+    timeMs?: number,
+    options?: { penaltyMs?: number; collectTimeBonuses?: boolean },
+  ) {
+    runtime.collectedPickupIds.clear();
+    runtime.level.pickups.forEach((pickup) => {
+      runtime.collectedPickupIds.add(pickup.id);
+    });
+
+    if (options?.collectTimeBonuses) {
+      runtime.collectedTimeBonusIds.clear();
+      runtime.level.timeBonuses.forEach((timeBonus) => {
+        runtime.collectedTimeBonusIds.add(timeBonus.id);
+      });
+      runtime.timeBonusesSavedMs = runtime.level.timeBonuses.reduce(
+        (sum, timeBonus) => sum + timeBonus.amountMs,
+        0,
+      );
+    }
+
+    runtime.startCountdownTimer = 0;
+    runtime.messageTimer = 0;
+    runtime.timerMs = Math.max(0, timeMs ?? Math.max(runtime.timerMs, 1000));
+    runtime.penaltyMs = Math.max(0, options?.penaltyMs ?? runtime.penaltyMs);
+    recordGhostSample(runtime, true);
+    completeRun(runtime);
+  }
+
+  function handleSkinSelection(skinId: string) {
+    const selectedSkin = getSphereSkinById(skinId);
+
+    if (!selectedSkin) {
+      return;
+    }
+
+    triggerMenuConfirmSound();
+    selectedSkinId = selectedSkin.id;
+
+    const unlockedSkins = getUnlockedSkins();
+
+    if (!unlockedSkins.has(selectedSkin.id)) {
+      setOverlayNotice("accent", `${selectedSkin.name} locked. ${selectedSkin.unlockLabel}.`);
+      updateOverlay();
+      return;
+    }
+
+    if (equippedSkinId === selectedSkin.id) {
+      clearOverlayNotice();
+      updateOverlay();
+      return;
+    }
+
+    equippedSkinId = selectedSkin.id;
+    saveEquippedSkinId(equippedSkinId);
+    clearOverlayNotice();
+
+    if (currentRuntime) {
+      currentRuntime.visuals.setPlayerSkin(selectedSkin.palette);
+      setRuntimeMessage(currentRuntime, `${selectedSkin.name} equipped.`, 1.4);
+    }
+
+    updateOverlay();
+    updateHud();
+  }
+
+  function handleTrailSelection(trailId: string) {
+    const selectedTrail = getTrailEffectById(trailId);
+
+    if (!selectedTrail) {
+      return;
+    }
+
+    triggerMenuConfirmSound();
+    selectedTrailId = selectedTrail.id;
+
+    const unlockedTrails = getUnlockedTrails();
+
+    if (!unlockedTrails.has(selectedTrail.id)) {
+      setOverlayNotice("accent", `${selectedTrail.name} locked. ${selectedTrail.unlockLabel}.`);
+      updateOverlay();
+      return;
+    }
+
+    if (equippedTrailId === selectedTrail.id) {
+      clearOverlayNotice();
+      updateOverlay();
+      return;
+    }
+
+    equippedTrailId = selectedTrail.id;
+    saveEquippedTrailId(equippedTrailId);
+    clearOverlayNotice();
+
+    if (currentRuntime) {
+      currentRuntime.visuals.setPlayerTrail(selectedTrail.visual);
+      setRuntimeMessage(currentRuntime, `${selectedTrail.name} equipped.`, 1.4);
+    }
+
+    updateOverlay();
+    updateHud();
+  }
+
+  async function handleOverlayAction(
+    action: OverlayActionId,
+  ) {
+    if (!currentRuntime || loadingLevel) {
+      return;
+    }
+
+    clearOverlayNotice();
+    if (action === "back" || action === "menu") {
+      triggerMenuBackSound();
+    } else {
+      triggerMenuConfirmSound();
+    }
+
+    async function switchCampaignChapter(chapter: CampaignChapter) {
+      const nextIndex = campaignLevels.findIndex((level) => level.chapter === chapter);
+
+      if (nextIndex === -1) {
+        return;
+      }
+
+      overlayView = "routes";
+
+      if (nextIndex !== selectedLevelIndex) {
+        if (mode === "pause" || mode === "results") {
+          mode = "title";
+          lastResult = undefined;
+        }
+
+        clearOverlayNotice();
+        await loadLevel(nextIndex);
+      } else {
+        updateOverlay();
+        updateHud();
+      }
+    }
+
+    if (action === "main") {
+      overlayView = "main";
+      updateOverlay();
+      updateHud();
+      return;
+    }
+
+    if (action === "routes") {
+      overlayView = "routes";
+      updateOverlay();
+      updateHud();
+      return;
+    }
+
+    if (action === "multiplayer") {
+      overlayView = "multiplayer";
+      updateOverlay();
+      updateHud();
+      return;
+    }
+
+    if (action === "competition") {
+      overlayView = "competition";
+      updateOverlay();
+      updateHud();
+      return;
+    }
+
+    if (action === "settings") {
+      overlayView = "settings";
+      updateOverlay();
+      updateHud();
+      return;
+    }
+
+    if (action === "skins") {
+      overlayView = "skins";
+      updateOverlay();
+      updateHud();
+      return;
+    }
+
+    if (action === "accolades") {
+      overlayView = "accolades";
+      updateOverlay();
+      updateHud();
+      return;
+    }
+
+    if (action === "chapterBeginner") {
+      await switchCampaignChapter("Beginner");
+      return;
+    }
+
+    if (action === "chapterIntermediate") {
+      await switchCampaignChapter("Intermediate");
+      return;
+    }
+
+    if (action === "chapterAdvanced") {
+      await switchCampaignChapter("Advanced");
+      return;
+    }
+
+    if (action === "toggleTips") {
+      gameplaySettings.tipsEnabled = !gameplaySettings.tipsEnabled;
+      saveGameplaySettings(gameplaySettings);
+      updateOverlay();
+      updateHud();
+      return;
+    }
+
+    if (action === "toggleAudio") {
+      gameplaySettings.audioEnabled = !gameplaySettings.audioEnabled;
+      saveGameplaySettings(gameplaySettings);
+      audio.setEnabled(gameplaySettings.audioEnabled);
+      if (gameplaySettings.audioEnabled) {
+        audio.prime();
+        triggerMenuConfirmSound();
+      }
+      updateOverlay();
+      updateHud();
+      return;
+    }
+
+    if (action === "toggleMusic") {
+      gameplaySettings.musicEnabled = !gameplaySettings.musicEnabled;
+      saveGameplaySettings(gameplaySettings);
+      audio.setMusicEnabled(gameplaySettings.musicEnabled);
+      updateOverlay();
+      updateHud();
+      return;
+    }
+
+    if (action === "toggleGhost") {
+      gameplaySettings.ghostEnabled = !gameplaySettings.ghostEnabled;
+      saveGameplaySettings(gameplaySettings);
+      updateOverlay();
+      updateHud();
+      return;
+    }
+
+    if (action === "togglePerformance") {
+      gameplaySettings.performanceEnabled = !gameplaySettings.performanceEnabled;
+      saveGameplaySettings(gameplaySettings);
+      updateOverlay();
+      updateHud();
+      return;
+    }
+
+    if (action === "cycleHudScale") {
+      cycleHudScale();
+      saveGameplaySettings(gameplaySettings);
+      applyPresentationSettings();
+      updateOverlay();
+      updateHud();
+      return;
+    }
+
+    if (action === "toggleContrast") {
+      gameplaySettings.highContrast = !gameplaySettings.highContrast;
+      saveGameplaySettings(gameplaySettings);
+      applyPresentationSettings();
+      updateOverlay();
+      updateHud();
+      return;
+    }
+
+    if (action === "toggleMotion") {
+      gameplaySettings.reducedMotion = !gameplaySettings.reducedMotion;
+      saveGameplaySettings(gameplaySettings);
+      applyPresentationSettings();
+      updateOverlay();
+      updateHud();
+      return;
+    }
+
+    if (action === "back") {
+      overlayView = mode === "title" ? "main" : "routes";
+      updateOverlay();
+      updateHud();
+      return;
+    }
+
+    if (action === "quit") {
+      overlayView = "main";
+      setOverlayNotice(
+        "accent",
+        "Browser builds cannot close themselves reliably. Close the tab or window when you are done.",
+      );
+      updateOverlay();
+      updateHud();
+      return;
+    }
+
+    if (action === "shareGhost") {
+      if (!currentRuntime.ghostReplay) {
+        setOverlayNotice("danger", "No ghost is loaded for this route yet.");
+        updateOverlay();
+        return;
+      }
+
+      const code = exportGhostRunCode(currentRuntime.ghostReplay);
+
+      try {
+        if (window.isSecureContext && navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(code);
+          setOverlayNotice(
+            "success",
+            `${currentRuntime.level.name} ghost copied to the clipboard.`,
+          );
+        } else {
+          window.prompt("Copy this ghost code", code);
+          setOverlayNotice(
+            "accent",
+            `${currentRuntime.level.name} ghost code opened for manual copy.`,
+          );
+        }
+      } catch {
+        window.prompt("Copy this ghost code", code);
+        setOverlayNotice(
+          "accent",
+          `${currentRuntime.level.name} ghost code opened for manual copy.`,
+        );
+      }
+
+      updateOverlay();
+      return;
+    }
+
+    if (action === "importGhost") {
+      const code = window.prompt(
+        `Paste a ghost code for ${currentRuntime.level.name}`,
+      );
+
+      if (!code) {
+        return;
+      }
+
+      const importedGhost = importGhostRunCode(code, currentRuntime.level.id);
+
+      if (!importedGhost) {
+        setOverlayNotice(
+          "danger",
+          `That ghost code is invalid or belongs to a different route than ${currentRuntime.level.name}.`,
+        );
+        updateOverlay();
+        return;
+      }
+
+      setGhostRun(ghostStore, importedGhost);
+      currentRuntime.ghostReplay = importedGhost;
+      setRuntimeMessage(
+        currentRuntime,
+        `Imported ghost loaded at ${formatTime(importedGhost.timeMs)}.`,
+        2,
+      );
+      setOverlayNotice(
+        "success",
+        `${currentRuntime.level.name} ghost imported. Race it on the next launch.`,
+      );
+      updateOverlay();
+      updateHud();
+      return;
+    }
+
+    if (action === "menu") {
+      openTitleMenu();
+      return;
+    }
+
+    if (action === "resume") {
+      resumeRun();
+      return;
+    }
+
+    if (action === "restart") {
+      resetRun(currentRuntime);
+      resumeRun();
+      return;
+    }
+
+    if (action === "checkpoint") {
+      reloadCheckpoint(
+        currentRuntime,
+        currentRuntime.activeCheckpointId ? "Checkpoint reloaded." : "Start reloaded.",
+        false,
+      );
+      resumeRun();
+      return;
+    }
+
+    if (action === "next") {
+      const nextIndex = Math.min(campaignLevels.length - 1, selectedLevelIndex + 1);
+      if (nextIndex !== selectedLevelIndex && isLevelUnlocked(campaignLevels, progress, nextIndex)) {
+        await loadLevel(nextIndex);
+      }
+      if (currentRuntime) {
+        resetRun(currentRuntime);
+      }
+      resumeRun();
+      return;
+    }
+
+    if (action === "practice") {
+      resetRun(currentRuntime, "practice");
+      resumeRun();
+      return;
+    }
+
+    if (action === "start") {
+      if (!isLevelUnlocked(campaignLevels, progress, selectedLevelIndex)) {
+        setRuntimeMessage(
+          currentRuntime,
+          getLevelLockReason(campaignLevels, progress, selectedLevelIndex) ?? "Route locked.",
+          2,
+        );
+        updateOverlay();
+        return;
+      }
+      resetRun(currentRuntime, "campaign");
+      resumeRun();
+    }
+  }
+
+  async function handleLevelSelection(index: number) {
+    if (loadingLevel || index < 0 || index >= campaignLevels.length) {
+      return;
+    }
+
+    if (!isLevelUnlocked(campaignLevels, progress, index)) {
+      if (currentRuntime) {
+        setRuntimeMessage(
+          currentRuntime,
+          getLevelLockReason(campaignLevels, progress, index) ?? "Route locked.",
+          1.8,
+        );
+      }
+      updateOverlay();
+      return;
+    }
+
+    if (index === selectedLevelIndex) {
+      if (mode === "results") {
+        triggerMenuConfirmSound();
+        mode = "title";
+        clearOverlayNotice();
+        lastResult = undefined;
+        updateOverlay();
+      } else if (mode === "title" && overlayView === "routes") {
+        void handleOverlayAction("start");
+      }
+      return;
+    }
+
+    triggerMenuConfirmSound();
+    if (mode === "pause" || mode === "results") {
+      mode = "title";
+      clearOverlayNotice();
+      lastResult = undefined;
+    }
+
+    await loadLevel(index);
+  }
+
+  function softReset(runtime: LevelRuntime, reason: string, penalty = 3000) {
+    if (runtime.runType === "practice") {
+      reloadCheckpoint(runtime, `${reason} Practice reload.`, false);
+      return;
+    }
+
+    runtime.physics.resetPlayer(runtime.activeCheckpointPosition);
+    runtime.energy = Math.max(24, runtime.energy * 0.55);
+    runtime.surging = false;
+    runtime.surgeTimer = 0;
+    runtime.activeFanId = null;
+    runtime.activeFlowVolumeId = null;
+    runtime.activeMagnetId = null;
+    runtime.activeBumperId = null;
+    runtime.activeBumperTimer = 0;
+    runtime.activeTeleporterId = null;
+    runtime.activeTeleporterTimer = 0;
+    runtime.activePulseBeaconId = null;
+    runtime.activePulseBeaconTimer = 0;
+    runtime.pulseBeaconCycles.clear();
+    runtime.teleporterCooldowns.clear();
+    resetTrapdoors(runtime);
+    syncPlayerHandling(runtime);
+    runtime.penaltyMs += penalty;
+    setRuntimeMessage(runtime, `${reason} Penalty +${(penalty / 1000).toFixed(0)}s.`, 2.6);
+    audio.trigger("hazard");
+  }
+
+  function processFrameInputs(runtime: LevelRuntime) {
+    const cameraAxes = input.getCameraAxes();
+
+    if (mode === "playing" && (cameraAxes.x !== 0 || cameraAxes.y !== 0)) {
+      cameraRig.applyLookInput(cameraAxes.x, cameraAxes.y, FIXED_STEP);
+    }
+
+    if (mode === "playing" && input.consumeCameraReset()) {
+      if (horizontalVelocity.lengthSq() > 0.08) {
+        cameraResetDirection.copy(horizontalVelocity).normalize();
+      } else if (playerDirection.lengthSq() > 0.001) {
+        cameraResetDirection.copy(playerDirection);
+      } else {
+        cameraResetDirection.set(0, 0, 1);
+      }
+
+      cameraRig.snapBehind(cameraResetDirection);
+      setRuntimeMessage(runtime, "Camera reset behind the marble.", 1.2);
+    }
+
+    if (input.consumePerformanceToggle()) {
+      gameplaySettings.performanceEnabled = !gameplaySettings.performanceEnabled;
+      saveGameplaySettings(gameplaySettings);
+      updateOverlay();
+      updateHud();
+    }
+
+    if (mode !== "playing") {
+      const navigate = input.consumeMenuNavigate();
+
+      if (navigate) {
+        const focusBefore = overlay.getFocusState().key;
+        overlay.moveFocus(navigate);
+        const focusAfter = overlay.getFocusState().key;
+
+        if (focusAfter && focusAfter !== focusBefore) {
+          triggerMenuMoveSound();
+        }
+      }
+
+      if (input.consumeMenuConfirm()) {
+        overlay.activateFocused();
+        return;
+      }
+    }
+
+    if (input.consumeMenu()) {
+      if (mode === "playing") {
+        openPauseMenu();
+      } else if (mode === "title") {
+        if (overlayView !== "main") {
+          triggerMenuBackSound();
+          overlayView = "main";
+          clearOverlayNotice();
+          updateOverlay();
+          updateHud();
+        }
+      } else if (mode === "pause") {
+        triggerMenuBackSound();
+        resumeRun();
+      } else if (mode === "results") {
+        triggerMenuBackSound();
+        openTitleMenu();
+      }
+    }
+
+    if (mode === "playing" && input.consumeRestart()) {
+      resetRun(runtime);
+    }
+  }
+
+  function activateCheckpoint(runtime: LevelRuntime, checkpointId: string) {
+    const checkpoint = runtime.level.checkpoints.find((entry) => entry.id === checkpointId);
+
+    if (!checkpoint) {
+      return;
+    }
+
+    runtime.activatedCheckpointIds.add(checkpoint.id);
+    runtime.activeCheckpointId = checkpoint.id;
+    runtime.activeCheckpointPosition = checkpoint.respawnPosition ?? checkpoint.position;
+    runtime.energy = clamp(runtime.energy + 12, 0, 100);
+    setRuntimeMessage(runtime, `${checkpoint.label} locked. Respawn pushed forward.`, 2.1);
+    audio.trigger("checkpoint");
+  }
+
+  function playerWithinCheckpoint(runtime: LevelRuntime, checkpointId: string) {
+    const checkpoint = runtime.level.checkpoints.find((entry) => entry.id === checkpointId);
+
+    if (!checkpoint) {
+      return false;
+    }
+
+    const playerPosition = runtime.physics.playerBody.translation();
+    const dx = playerPosition.x - checkpoint.position[0];
+    const dy = playerPosition.y - checkpoint.position[1];
+    const dz = playerPosition.z - checkpoint.position[2];
+    const reach = checkpoint.radius + runtime.level.playerRadius * 0.45;
+
+    return dx * dx + dy * dy + dz * dz <= reach * reach;
+  }
+
+  function stepSimulation(runtime: LevelRuntime) {
+    if (runtime.runType === "practice" && input.consumeCheckpointReset()) {
+      reloadCheckpoint(
+        runtime,
+        runtime.activeCheckpointId ? "Checkpoint reloaded." : "Start reloaded.",
+        false,
+      );
+    }
+
+    runtime.elapsedSeconds += FIXED_STEP;
+
+    if (runtime.messageTimer > 0) {
+      runtime.messageTimer = Math.max(0, runtime.messageTimer - FIXED_STEP);
+    }
+
+    if (runtime.activeBumperTimer > 0) {
+      runtime.activeBumperTimer = Math.max(0, runtime.activeBumperTimer - FIXED_STEP);
+
+      if (runtime.activeBumperTimer <= 0) {
+        runtime.activeBumperId = null;
+      }
+    }
+
+    if (runtime.activeTeleporterTimer > 0) {
+      runtime.activeTeleporterTimer = Math.max(0, runtime.activeTeleporterTimer - FIXED_STEP);
+
+      if (runtime.activeTeleporterTimer <= 0) {
+        runtime.activeTeleporterId = null;
+      }
+    }
+
+    if (runtime.activePulseBeaconTimer > 0) {
+      runtime.activePulseBeaconTimer = Math.max(0, runtime.activePulseBeaconTimer - FIXED_STEP);
+
+      if (runtime.activePulseBeaconTimer <= 0) {
+        runtime.activePulseBeaconId = null;
+      }
+    }
+
+    if (runtime.trapdoorStates.size > 0) {
+      const trapdoorsToOpen: TrapdoorConfig[] = [];
+      const trapdoorsToClose: string[] = [];
+      const playerPosition = runtime.physics.playerBody.translation();
+
+      runtime.trapdoorStates.forEach((state, trapdoorId) => {
+        state.timer = Math.max(0, state.timer - FIXED_STEP);
+
+        if (state.timer > 0) {
+          return;
+        }
+
+        const trapdoor = runtime.level.trapdoors.find((entry) => entry.id === trapdoorId);
+
+        if (!trapdoor) {
+          trapdoorsToClose.push(trapdoorId);
+          return;
+        }
+
+        if (state.phase === "arming") {
+          trapdoorsToOpen.push(trapdoor);
+          return;
+        }
+
+        if (playerBlockingTrapdoor(runtime, trapdoor, playerPosition)) {
+          state.timer = 0.18;
+          return;
+        }
+
+        trapdoorsToClose.push(trapdoor.id);
+      });
+
+      trapdoorsToOpen.forEach((trapdoor) => {
+        setTrapdoorState(runtime, trapdoor.id, "open", trapdoor.openDuration);
+        setRuntimeMessage(runtime, `${trapdoor.label} dropped. Rebuild the route off the gap.`, 1.6);
+        audio.trigger("trapdoor");
+      });
+
+      trapdoorsToClose.forEach((trapdoorId) => {
+        setTrapdoorState(runtime, trapdoorId, null);
+      });
+    }
+
+    const countdownActive = runtime.startCountdownTimer > 0;
+    runtime.launchGateTimer = Math.max(0, runtime.launchGateTimer - FIXED_STEP);
+    runtime.introTimer = Math.max(0, runtime.introTimer - FIXED_STEP);
+
+    if (countdownActive) {
+      runtime.startCountdownTimer = Math.max(0, runtime.startCountdownTimer - FIXED_STEP);
+      const countdownLabel = getCountdownLabel(mode, runtime.startCountdownTimer);
+
+      if (countdownLabel && countdownLabel !== runtime.countdownCueLabel) {
+        runtime.countdownCueLabel = countdownLabel;
+        audio.trigger(countdownLabel === "GO" ? "countdownGo" : "countdownTick");
+      }
+
+      input.consumeJump();
+      input.consumeSurge();
+      input.consumePowerup();
+      runtime.jumpBufferTimer = 0;
+
+      if (runtime.startCountdownTimer <= 0) {
+        runtime.countdownCueLabel = "";
+        setRuntimeMessage(
+          runtime,
+          runtime.runType === "practice"
+            ? "Practice run live. Lock the first checkpoint and build the route."
+            : "Clock live. Convert the drop into speed and keep the route clean.",
+          1.35,
+        );
+      }
+    } else {
+      runtime.timerMs += FIXED_STEP * 1000;
+      runtime.jumpBufferTimer = Math.max(0, runtime.jumpBufferTimer - FIXED_STEP);
+    }
+
+    const moveAxes = input.getMoveAxes();
+    const grounded = runtime.physics.isPlayerGrounded();
+    runtime.groundedGraceTimer = grounded
+      ? 0.12
+      : Math.max(0, runtime.groundedGraceTimer - FIXED_STEP);
+    const rawVelocity = runtime.physics.playerBody.linvel();
+    velocityVector.set(rawVelocity.x, rawVelocity.y, rawVelocity.z);
+    horizontalVelocity.set(rawVelocity.x, 0, rawVelocity.z);
+
+    const moveX = moveAxes.x;
+    const moveY = moveAxes.y;
+
+    if (moveX !== 0 || moveY !== 0) {
+      const yaw = cameraRig.getYaw();
+
+      cameraForward.set(-Math.sin(yaw), 0, Math.cos(yaw));
+      cameraRight.set(cameraForward.z, 0, -cameraForward.x);
+      playerDirection
+        .copy(cameraForward)
+        .multiplyScalar(moveY)
+        .addScaledVector(cameraRight, moveX);
+      playerDirection.normalize();
+    } else {
+      playerDirection.set(0, 0, 0);
+    }
+
+    if (!countdownActive && input.consumePowerup()) {
+      activateHeldPowerup(runtime);
+    }
+
+    if (!countdownActive && input.consumeSurge() && runtime.energy >= 24 && !runtime.surging) {
+      const groundedLaunch = grounded || runtime.groundedGraceTimer > 0;
+      runtime.surging = true;
+      runtime.surgeTimer = BLAST_CARRY_DURATION;
+      runtime.energy = Math.max(0, runtime.energy - 24);
+      applyBlastBurst(runtime, groundedLaunch);
+      setRuntimeMessage(
+        runtime,
+        groundedLaunch
+          ? "Blast fired. Use the launch to build the next platform instead of holding a long boost."
+          : "Air blast fired. Correct the line in the air, then settle the landing clean.",
+        1.65,
+      );
+      audio.trigger("surge");
+    }
+
+    if (runtime.surging) {
+      runtime.surgeTimer = Math.max(0, runtime.surgeTimer - FIXED_STEP);
+
+      if (runtime.surgeTimer <= 0) {
+        runtime.surging = false;
+      }
+    }
+
+    runtime.energy = clamp(runtime.energy + (runtime.surging ? 2.8 : 7.2) * FIXED_STEP, 0, 100);
+
+    if (runtime.activePowerupType === "gyrocopter") {
+      runtime.activePowerupTimer = Math.max(0, runtime.activePowerupTimer - FIXED_STEP);
+
+      const currentVelocity = runtime.physics.playerBody.linvel();
+      runtime.physics.playerBody.applyImpulse({ x: 0, y: 15 * FIXED_STEP, z: 0 }, true);
+
+      if (currentVelocity.y < -5.4) {
+        runtime.physics.playerBody.setLinvel(
+          {
+            x: currentVelocity.x,
+            y: -5.4,
+            z: currentVelocity.z,
+          },
+          true,
+        );
+      }
+
+      if (playerDirection.lengthSq() > 0) {
+        driveVector
+          .copy(playerDirection)
+          .multiplyScalar(18 * GLOBAL_SPEED_MULTIPLIER * FIXED_STEP);
+        runtime.physics.playerBody.applyImpulse(vectorLikeToObject(driveVector), true);
+      }
+
+      if (runtime.activePowerupTimer <= 0) {
+        runtime.activePowerupType = null;
+        syncPlayerHandling(runtime);
+        setRuntimeMessage(runtime, "Gyrocopter spent. Reconnect to the deck and keep the route alive.", 1.7);
+      }
+    }
+
+    if (runtime.activePowerupType === "superSpeed") {
+      runtime.activePowerupTimer = Math.max(0, runtime.activePowerupTimer - FIXED_STEP);
+
+      const currentVelocity = runtime.physics.playerBody.linvel();
+      const currentHorizontalSpeed = Math.hypot(currentVelocity.x, currentVelocity.z);
+
+      if (playerDirection.lengthSq() > 0.04) {
+        powerupVector.copy(playerDirection).normalize();
+        driveVector
+          .copy(powerupVector)
+          .multiplyScalar(34 * GLOBAL_SPEED_MULTIPLIER * FIXED_STEP);
+        runtime.physics.playerBody.applyImpulse(vectorLikeToObject(driveVector), true);
+
+        if (currentHorizontalSpeed < 18 * GLOBAL_SPEED_MULTIPLIER) {
+          runtime.physics.playerBody.setLinvel(
+            {
+              x: powerupVector.x * 18 * GLOBAL_SPEED_MULTIPLIER,
+              y: currentVelocity.y,
+              z: powerupVector.z * 18 * GLOBAL_SPEED_MULTIPLIER,
+            },
+            true,
+          );
+        }
+      }
+
+      if (runtime.activePowerupTimer <= 0) {
+        runtime.activePowerupType = null;
+        syncPlayerHandling(runtime);
+        setRuntimeMessage(runtime, "Super Speed spent. Settle the marble and reconnect to the route.", 1.7);
+      }
+    }
+
+    if (runtime.activePowerupType === "megaMarble") {
+      runtime.activePowerupTimer = Math.max(0, runtime.activePowerupTimer - FIXED_STEP);
+
+      if (!grounded) {
+        runtime.physics.playerBody.applyImpulse({ x: 0, y: -7.5 * FIXED_STEP, z: 0 }, true);
+      }
+
+      if (runtime.activePowerupTimer <= 0) {
+        runtime.activePowerupType = null;
+        syncPlayerHandling(runtime);
+        setRuntimeMessage(runtime, "Mega Marble spent. The line is light again, so respect the air space.", 1.8);
+      }
+    }
+
+    if (runtime.activePowerupType === "shockwave") {
+      runtime.activePowerupTimer = Math.max(0, runtime.activePowerupTimer - FIXED_STEP);
+
+      if (runtime.activePowerupTimer <= 0) {
+        runtime.activePowerupType = null;
+      }
+    }
+
+    if (runtime.activePowerupType === "shockAbsorber") {
+      runtime.activePowerupTimer = Math.max(0, runtime.activePowerupTimer - FIXED_STEP);
+      const currentVelocity = runtime.physics.playerBody.linvel();
+
+      if (currentVelocity.y < -6.4) {
+        runtime.physics.playerBody.setLinvel(
+          {
+            x: currentVelocity.x,
+            y: -6.4,
+            z: currentVelocity.z,
+          },
+          true,
+        );
+      }
+
+      if (runtime.activePowerupTimer <= 0) {
+        runtime.activePowerupType = null;
+        setRuntimeMessage(runtime, "Shock Absorber spent. Big drops are lethal again.", 1.6);
+      }
+    }
+
+    if (runtime.activePowerupType === "gravityModifier") {
+      runtime.activePowerupTimer = Math.max(0, runtime.activePowerupTimer - FIXED_STEP);
+      const currentVelocity = runtime.physics.playerBody.linvel();
+
+      runtime.physics.playerBody.applyImpulse({ x: 0, y: 8.5 * FIXED_STEP, z: 0 }, true);
+
+      if (currentVelocity.y < -4.5) {
+        runtime.physics.playerBody.setLinvel(
+          {
+            x: currentVelocity.x,
+            y: -4.5,
+            z: currentVelocity.z,
+          },
+          true,
+        );
+      }
+
+      if (runtime.activePowerupTimer <= 0) {
+        runtime.activePowerupType = null;
+        setRuntimeMessage(runtime, "Gravity Modifier spent. The route is heavy again, so commit earlier.", 1.6);
+      }
+    }
+
+    if (!countdownActive && playerDirection.lengthSq() > 0) {
+      const speed = horizontalVelocity.length();
+      const speedLimit =
+        runtime.activePowerupType === "superSpeed"
+          ? 34 * GLOBAL_SPEED_MULTIPLIER
+          : runtime.activePowerupType === "megaMarble"
+            ? 22.5 * GLOBAL_SPEED_MULTIPLIER
+            : runtime.surging
+              ? 23.5 * GLOBAL_SPEED_MULTIPLIER
+              : 17.5 * GLOBAL_SPEED_MULTIPLIER;
+      const driveScale =
+        speed < speedLimit ? 1 : Math.max(0.14, 1 - (speed - speedLimit) / 10);
+      const driveStrength =
+        (grounded ? GROUNDED_DRIVE_FORCE : AIR_DRIVE_FORCE) *
+        GLOBAL_SPEED_MULTIPLIER *
+        driveScale *
+        (runtime.surging ? (grounded ? BLAST_CARRY_DRIVE_MULTIPLIER : BLAST_AIR_CONTROL_MULTIPLIER) : 1) *
+        (runtime.activePowerupType === "gravityModifier" && !grounded ? 1.24 : 1) *
+        (runtime.activePowerupType === "superSpeed" ? 1.48 : 1) *
+        (runtime.activePowerupType === "megaMarble" ? (grounded ? 1.16 : 0.88) : 1);
+      const linearDriveStrength = grounded ? driveStrength * GROUNDED_LINEAR_DRIVE_FACTOR : driveStrength;
+      const torqueStrength =
+        (runtime.activePowerupType === "megaMarble"
+          ? MEGA_TORQUE_FORCE
+          : runtime.activePowerupType === "superSpeed"
+            ? SUPER_SPEED_TORQUE_FORCE
+            : STANDARD_TORQUE_FORCE) * driveScale;
+
+      driveVector.copy(playerDirection).multiplyScalar(linearDriveStrength * FIXED_STEP);
+      runtime.physics.playerBody.applyImpulse(vectorLikeToObject(driveVector), true);
+      runtime.physics.playerBody.applyTorqueImpulse(
+        {
+          x: playerDirection.z * torqueStrength * FIXED_STEP,
+          y: 0,
+          z: -playerDirection.x * torqueStrength * FIXED_STEP,
+        },
+        true,
+      );
+    }
+
+    if (!countdownActive) {
+      applyGroundedRollingGrip(runtime, grounded);
+    }
+
+    if (input.consumeJump()) {
+      runtime.jumpBufferTimer = 0.14;
+    }
+
+    if (!countdownActive && runtime.jumpBufferTimer > 0 && runtime.groundedGraceTimer > 0) {
+      runtime.jumpBufferTimer = 0;
+      runtime.groundedGraceTimer = 0;
+      const jumpVelocity =
+        (9.5 + Math.min(horizontalVelocity.length() * 0.1, 1.4)) *
+        (runtime.activePowerupType === "megaMarble" ? 0.78 : 1);
+      const currentVelocity = runtime.physics.playerBody.linvel();
+      runtime.physics.playerBody.setLinvel(
+        {
+          x: currentVelocity.x,
+          y: Math.max(currentVelocity.y, jumpVelocity),
+          z: currentVelocity.z,
+        },
+        true,
+      );
+      setRuntimeMessage(runtime, "Air pop. Keep the nose pointed at the next landing.", 1.3);
+      audio.trigger("jump");
+    }
+
+    runtime.physics.step(runtime.elapsedSeconds);
+
+    let playerPosition = runtime.physics.playerBody.translation();
+    const steppedVelocity = runtime.physics.playerBody.linvel();
+    if (!isFiniteVector3Like(playerPosition) || !isFiniteVector3Like(steppedVelocity)) {
+      resetCorruptPhysicsState(runtime, "Physics state recovered. Resuming from checkpoint.");
+      return;
+    }
+
+    const groundedAfterStep = runtime.physics.isPlayerGrounded();
+
+    if (countdownActive) {
+      return;
+    }
+
+    runtime.level.pickups.forEach((pickup) => {
+      if (runtime.collectedPickupIds.has(pickup.id)) {
+        return;
+      }
+
+      const dx = playerPosition.x - pickup.position[0];
+      const dy = playerPosition.y - pickup.position[1];
+      const dz = playerPosition.z - pickup.position[2];
+      const reach = pickup.radius + runtime.level.playerRadius * 0.45;
+
+      if (dx * dx + dy * dy + dz * dz <= reach * reach) {
+        runtime.collectedPickupIds.add(pickup.id);
+        runtime.energy = clamp(runtime.energy + pickup.energy, 0, 100);
+        const remaining = runtime.level.pickups.length - runtime.collectedPickupIds.size;
+
+        if (remaining === 0) {
+          setRuntimeMessage(runtime, "Gate armed. Ride the bridge and close the run.", 2.8);
+        } else {
+          setRuntimeMessage(
+            runtime,
+            `${remaining} core${remaining === 1 ? "" : "s"} left.`,
+            1.8,
+          );
+        }
+        audio.trigger("pickupCore");
+      }
+    });
+
+    runtime.level.timeBonuses.forEach((timeBonus) => {
+      if (runtime.collectedTimeBonusIds.has(timeBonus.id)) {
+        return;
+      }
+
+      const dx = playerPosition.x - timeBonus.position[0];
+      const dy = playerPosition.y - timeBonus.position[1];
+      const dz = playerPosition.z - timeBonus.position[2];
+      const reach = timeBonus.radius + runtime.level.playerRadius * 0.45;
+
+      if (dx * dx + dy * dy + dz * dz <= reach * reach) {
+        runtime.collectedTimeBonusIds.add(timeBonus.id);
+        runtime.timeBonusesSavedMs += timeBonus.amountMs;
+        applyTimeBonus(runtime, timeBonus.amountMs);
+        setRuntimeMessage(
+          runtime,
+          `${timeBonus.label} clocked. ${formatTime(timeBonus.amountMs)} off the board.`,
+          1.9,
+        );
+        audio.trigger("pickupTimeBonus");
+      }
+    });
+
+    runtime.level.eggs.forEach((egg) => {
+      if (runtime.collectedEggIds.has(egg.id)) {
+        return;
+      }
+
+      const dx = playerPosition.x - egg.position[0];
+      const dy = playerPosition.y - egg.position[1];
+      const dz = playerPosition.z - egg.position[2];
+      const reach = egg.radius + runtime.level.playerRadius * 0.42;
+
+      if (dx * dx + dy * dy + dz * dz <= reach * reach) {
+        runtime.collectedEggIds.add(egg.id);
+
+        if (runtime.runType === "campaign") {
+          const eggRecord = recordEggDiscovery(progress, campaignLevels, egg.id);
+
+          if (eggRecord.isNew) {
+            runtime.newlyFoundEggIds.add(egg.label);
+            eggRecord.newlyUnlockedAchievementIds.forEach((achievementId) => {
+              const achievement = getAchievementDefinition(achievementId);
+              if (achievement) {
+                runtime.newlyUnlockedAchievementIds.add(achievement.name);
+              }
+            });
+            setRuntimeMessage(runtime, `${egg.label} logged. Hidden archive updated.`, 2.25);
+          } else {
+            setRuntimeMessage(runtime, `${egg.label} revisited. Archive already logged.`, 1.8);
+          }
+        } else {
+          setRuntimeMessage(runtime, `${egg.label} spotted. Switch to campaign to log it.`, 2.1);
+        }
+
+        audio.trigger("pickupCore");
+        updateOverlay();
+      }
+    });
+
+    runtime.level.powerups.forEach((powerup) => {
+      if (runtime.collectedPowerupIds.has(powerup.id)) {
+        return;
+      }
+
+      const dx = playerPosition.x - powerup.position[0];
+      const dy = playerPosition.y - powerup.position[1];
+      const dz = playerPosition.z - powerup.position[2];
+      const reach = powerup.radius + runtime.level.playerRadius * 0.45;
+
+      if (dx * dx + dy * dy + dz * dz <= reach * reach) {
+        const replacedLabel = runtime.heldPowerupType
+          ? getPowerupLabel(runtime.heldPowerupType)
+          : null;
+
+        runtime.collectedPowerupIds.add(powerup.id);
+        runtime.heldPowerupType = powerup.type;
+        setRuntimeMessage(
+          runtime,
+          replacedLabel
+            ? `${powerup.label} loaded. Replaced ${replacedLabel}.`
+            : `${powerup.label} loaded. Press E to deploy it.`,
+          2,
+        );
+        audio.trigger("pickupPowerup");
+      }
+    });
+
+    runtime.level.teleporters.some((teleporter) => {
+      const lastTrigger = runtime.teleporterCooldowns.get(teleporter.id) ?? -Infinity;
+
+      if (runtime.elapsedSeconds - lastTrigger < 0.9) {
+        return false;
+      }
+
+      const dx = playerPosition.x - teleporter.position[0];
+      const dy = playerPosition.y - teleporter.position[1];
+      const dz = playerPosition.z - teleporter.position[2];
+      const reach = teleporter.radius + runtime.level.playerRadius * 0.42;
+
+      if (dx * dx + dy * dy + dz * dz > reach * reach) {
+        return false;
+      }
+
+      const target = runtime.level.teleporters.find((entry) => entry.id === teleporter.targetId);
+
+      if (!target) {
+        setRuntimeMessage(runtime, `${teleporter.label} offline. Missing target gate.`, 1.8);
+        return false;
+      }
+
+      triggerTeleporter(runtime, teleporter, target);
+      playerPosition = runtime.physics.playerBody.translation();
+      if (!isFiniteVector3Like(playerPosition)) {
+        resetCorruptPhysicsState(runtime, "Physics state recovered after teleport. Resuming.");
+        return true;
+      }
+
+      return true;
+    });
+
+    runtime.level.checkpoints.forEach((checkpoint) => {
+      if (
+        runtime.activatedCheckpointIds.has(checkpoint.id) ||
+        runtime.activeCheckpointId === checkpoint.id
+      ) {
+        return;
+      }
+
+      if (playerWithinCheckpoint(runtime, checkpoint.id)) {
+        activateCheckpoint(runtime, checkpoint.id);
+      }
+    });
+
+    runtime.level.trapdoors.forEach((trapdoor) => {
+      if (runtime.trapdoorStates.has(trapdoor.id)) {
+        return;
+      }
+
+      if (playerStandingOnTrapdoor(runtime, trapdoor, playerPosition, groundedAfterStep)) {
+        setTrapdoorState(runtime, trapdoor.id, "arming", trapdoor.triggerDelay);
+        setRuntimeMessage(runtime, `${trapdoor.label} armed. Clear the panel before it drops.`, 1.35);
+      }
+    });
+
+    runtime.level.bumpers.forEach((bumper) => {
+      const lastTrigger = runtime.bumperCooldowns.get(bumper.id) ?? -Infinity;
+
+      if (runtime.elapsedSeconds - lastTrigger < bumper.cooldown) {
+        return;
+      }
+
+      const dx = playerPosition.x - bumper.position[0];
+      const dy = playerPosition.y - bumper.position[1];
+      const dz = playerPosition.z - bumper.position[2];
+      const reach = bumper.radius + runtime.level.playerRadius * 0.78;
+      const distanceSq = dx * dx + dy * dy + dz * dz;
+
+      if (distanceSq > reach * reach) {
+        return;
+      }
+
+      runtime.bumperCooldowns.set(bumper.id, runtime.elapsedSeconds);
+      runtime.activeBumperId = bumper.id;
+      runtime.activeBumperTimer = 0.36;
+
+      const currentVelocity = runtime.physics.playerBody.linvel();
+      boostVector.set(dx, dy + 0.35, dz);
+
+      if (boostVector.lengthSq() < 0.06) {
+        boostVector.set(-currentVelocity.x, 0.4, -currentVelocity.z);
+      }
+
+      if (boostVector.lengthSq() < 0.06) {
+        boostVector.set(0, 0.55, -1);
+      }
+
+      boostVector
+        .normalize()
+        .multiplyScalar(
+          bumper.strength * (runtime.activePowerupType === "megaMarble" ? 0.58 : 1),
+        );
+      runtime.physics.playerBody.setLinvel(
+        {
+          x: boostVector.x,
+          y: Math.max(currentVelocity.y, boostVector.y * 0.88),
+          z: boostVector.z,
+        },
+        true,
+      );
+      setRuntimeMessage(runtime, `${bumper.label} fired. Rebuild the line before the next commit.`, 1.8);
+      audio.trigger("bumper");
+    });
+
+    runtime.level.boostPads.forEach((pad) => {
+      const halfX = pad.size[0] * 0.5;
+      const halfY = 1.2;
+      const halfZ = pad.size[2] * 0.5;
+      const insidePad =
+        playerPosition.x >= pad.position[0] - halfX &&
+        playerPosition.x <= pad.position[0] + halfX &&
+        playerPosition.y >= pad.position[1] - halfY &&
+        playerPosition.y <= pad.position[1] + halfY &&
+        playerPosition.z >= pad.position[2] - halfZ &&
+        playerPosition.z <= pad.position[2] + halfZ;
+
+      if (!insidePad) {
+        return;
+      }
+
+      const lastTrigger = runtime.boostCooldowns.get(pad.id) ?? -Infinity;
+
+      if (runtime.elapsedSeconds - lastTrigger < pad.cooldown) {
+        return;
+      }
+
+      runtime.boostCooldowns.set(pad.id, runtime.elapsedSeconds);
+      boostVector
+        .set(pad.direction[0], pad.direction[1], pad.direction[2])
+        .normalize()
+        .multiplyScalar(pad.strength * (runtime.activePowerupType === "megaMarble" ? 1.08 : 1));
+
+      runtime.physics.playerBody.applyImpulse(vectorLikeToObject(boostVector), true);
+      const boostedVelocity = runtime.physics.playerBody.linvel();
+      const liftFloor = Math.max(7.6, boostVector.y * 0.62);
+
+      if (boostVector.y > 0.2 && boostedVelocity.y < liftFloor) {
+        runtime.physics.playerBody.setLinvel(
+          {
+            x: boostedVelocity.x,
+            y: liftFloor,
+            z: boostedVelocity.z,
+          },
+          true,
+        );
+      }
+
+      setRuntimeMessage(runtime, "Launch vector locked. Ride the lift and spot the landing early.", 1.8);
+      audio.trigger("boostPad");
+    });
+
+    const previousFanId = runtime.activeFanId;
+    const activeFan =
+      runtime.level.fans.find((fan) =>
+        pointInCenteredBox(playerPosition, fan.position, fan.size),
+      ) ?? null;
+
+    runtime.activeFanId = activeFan?.id ?? null;
+
+    if (activeFan) {
+      const fanResponse = runtime.activePowerupType === "megaMarble" ? 0.72 : 1;
+      boostVector
+        .set(activeFan.direction[0], activeFan.direction[1], activeFan.direction[2])
+        .normalize()
+        .multiplyScalar(activeFan.strength * fanResponse * FIXED_STEP);
+
+      runtime.physics.playerBody.applyImpulse(vectorLikeToObject(boostVector), true);
+      const fanVelocity = runtime.physics.playerBody.linvel();
+
+      if (activeFan.direction[1] > 0.08 && fanVelocity.y < activeFan.liftFloor * fanResponse) {
+        runtime.physics.playerBody.setLinvel(
+          {
+            x: fanVelocity.x,
+            y: activeFan.liftFloor * fanResponse,
+            z: fanVelocity.z,
+          },
+          true,
+        );
+      }
+
+      if (previousFanId !== activeFan.id) {
+        setRuntimeMessage(
+          runtime,
+          `${activeFan.label} engaged. Stay centered and let the lift build the next line.`,
+          1.6,
+        );
+        audio.trigger("fan");
+      }
+    }
+
+    const previousFlowVolumeId = runtime.activeFlowVolumeId;
+    const activeFlowVolume =
+      runtime.level.flowVolumes.find((flowVolume) =>
+        pointInCenteredBox(playerPosition, flowVolume.position, flowVolume.size),
+      ) ?? null;
+
+    runtime.activeFlowVolumeId = activeFlowVolume?.id ?? null;
+
+    if (activeFlowVolume) {
+      const flowResponse = runtime.activePowerupType === "megaMarble" ? 0.74 : 1;
+      boostVector
+        .set(
+          activeFlowVolume.direction[0],
+          activeFlowVolume.direction[1],
+          activeFlowVolume.direction[2],
+        )
+        .normalize()
+        .multiplyScalar(activeFlowVolume.strength * flowResponse * FIXED_STEP);
+
+      runtime.physics.playerBody.applyImpulse(vectorLikeToObject(boostVector), true);
+      runtime.energy = clamp(runtime.energy + 7.5 * FIXED_STEP, 0, 100);
+
+      if (previousFlowVolumeId !== activeFlowVolume.id) {
+        setRuntimeMessage(
+          runtime,
+          `${activeFlowVolume.label} engaged. Stay centered and trust the carry.`,
+          1.8,
+        );
+        audio.trigger("flowEnter");
+      }
+    }
+
+    const previousMagnetId = runtime.activeMagnetId;
+    let activeMagnetPosition: [number, number, number] | null = null;
+    const activeMagnet =
+      runtime.level.magnets.find((magnet) => {
+        const magnetPosition =
+          magnet.axis && magnet.amplitude && magnet.speed
+            ? getOscillatingPosition(
+                magnet.position,
+                magnet.axis,
+                magnet.amplitude,
+                magnet.speed,
+                magnet.phase,
+                runtime.elapsedSeconds,
+              )
+            : magnet.position;
+        const dx = playerPosition.x - magnetPosition[0];
+        const dy = playerPosition.y - magnetPosition[1];
+        const dz = playerPosition.z - magnetPosition[2];
+        const reach = magnet.radius + runtime.level.playerRadius * 0.6;
+
+        if (dx * dx + dy * dy + dz * dz > reach * reach) {
+          return false;
+        }
+
+        activeMagnetPosition = magnetPosition;
+        return true;
+      }) ?? null;
+
+    runtime.activeMagnetId = activeMagnet?.id ?? null;
+
+    if (activeMagnet && activeMagnetPosition) {
+      const currentVelocity = runtime.physics.playerBody.linvel();
+      const dx = activeMagnetPosition[0] - playerPosition.x;
+      const dy = activeMagnetPosition[1] - playerPosition.y;
+      const dz = activeMagnetPosition[2] - playerPosition.z;
+      const reach = activeMagnet.radius + runtime.level.playerRadius * 0.6;
+
+      boostVector.set(
+        activeMagnet.mode === "pull" ? dx : -dx,
+        activeMagnet.mode === "pull" ? dy : -dy,
+        activeMagnet.mode === "pull" ? dz : -dz,
+      );
+
+      if (boostVector.lengthSq() > 0.0001) {
+        const magnetDistance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        const magnetFalloff = clamp(1 - magnetDistance / reach, 0.18, 1);
+        const magnetResponse = runtime.activePowerupType === "megaMarble" ? 0.82 : 1;
+
+        boostVector
+          .normalize()
+          .multiplyScalar(activeMagnet.strength * magnetFalloff * magnetResponse * FIXED_STEP);
+        runtime.physics.playerBody.applyImpulse(vectorLikeToObject(boostVector), true);
+
+        if (
+          activeMagnet.mode === "pull" &&
+          activeMagnetPosition[1] > playerPosition.y + 0.4 &&
+          currentVelocity.y < 7.8 * magnetResponse
+        ) {
+          runtime.physics.playerBody.setLinvel(
+            {
+              x: currentVelocity.x,
+              y: Math.max(currentVelocity.y, 7.8 * magnetResponse),
+              z: currentVelocity.z,
+            },
+            true,
+          );
+        }
+      }
+
+      if (previousMagnetId !== activeMagnet.id) {
+        setRuntimeMessage(
+          runtime,
+          activeMagnet.mode === "pull"
+            ? `${activeMagnet.label} engaged. Let the field bend the line, then leave on the tangent.`
+            : `${activeMagnet.label} engaged. Respect the shove and reset the angle early.`,
+          1.75,
+        );
+        audio.trigger("magnet");
+      }
+    }
+
+    runtime.level.pulseBeacons.forEach((beacon) => {
+      const pulseWindow = getPulseBeaconWindow(runtime.elapsedSeconds, beacon);
+
+      if (!pulseWindow.active) {
+        return;
+      }
+
+      const lastTriggeredCycle = runtime.pulseBeaconCycles.get(beacon.id) ?? -1;
+
+      if (lastTriggeredCycle === pulseWindow.cycle) {
+        return;
+      }
+
+      const dx = playerPosition.x - beacon.position[0];
+      const dy = playerPosition.y - beacon.position[1];
+      const dz = playerPosition.z - beacon.position[2];
+      const reach = beacon.radius + runtime.level.playerRadius * 0.72;
+      const distanceSq = dx * dx + dy * dy + dz * dz;
+
+      if (distanceSq > reach * reach) {
+        return;
+      }
+
+      runtime.pulseBeaconCycles.set(beacon.id, pulseWindow.cycle);
+      runtime.activePulseBeaconId = beacon.id;
+      runtime.activePulseBeaconTimer = 0.42;
+
+      const currentVelocity = runtime.physics.playerBody.linvel();
+      boostVector.set(dx, dy + 0.55, dz);
+
+      if (boostVector.lengthSq() < 0.06) {
+        boostVector.set(-currentVelocity.x, 0.85, -currentVelocity.z);
+      }
+
+      if (boostVector.lengthSq() < 0.06) {
+        boostVector.set(0, 0.9, -1);
+      }
+
+      boostVector
+        .normalize()
+        .multiplyScalar(
+          beacon.strength * (runtime.activePowerupType === "megaMarble" ? 0.56 : 1),
+        );
+      runtime.physics.playerBody.setLinvel(
+        {
+          x: boostVector.x,
+          y: Math.max(currentVelocity.y, boostVector.y * 0.9),
+          z: boostVector.z,
+        },
+        true,
+      );
+      setRuntimeMessage(
+        runtime,
+        `${beacon.label} fired. Respect the cadence and rebuild around the pulse.`,
+        1.75,
+      );
+      audio.trigger("pulseBeacon");
+    });
+
+    const hitStaticHazard = runtime.level.hazards.some((hazard) => {
+      if (pointInAabb(playerPosition, hazard.min, hazard.max)) {
+        softReset(runtime, "Plasma wash.");
+        return true;
+      }
+
+      return false;
+    });
+
+    if (hitStaticHazard) {
+      return;
+    }
+
+    const hitMovingHazard = runtime.level.movingHazards.some((hazard) => {
+      const hazardPosition = getOscillatingPosition(
+        hazard.basePosition,
+        hazard.axis,
+        hazard.amplitude,
+        hazard.speed,
+        hazard.phase,
+        runtime.elapsedSeconds,
+      );
+      const expandedSize = [
+        hazard.size[0] + runtime.level.playerRadius * 2,
+        hazard.size[1] + runtime.level.playerRadius * 2,
+        hazard.size[2] + runtime.level.playerRadius * 2,
+      ] as [number, number, number];
+
+      if (pointInCenteredBox(playerPosition, hazardPosition, expandedSize)) {
+        softReset(
+          runtime,
+          hazard.message ?? "Moving hazard clipped the line.",
+          hazard.penaltyMs ?? 3500,
+        );
+        return true;
+      }
+
+      return false;
+    });
+
+    if (hitMovingHazard) {
+      return;
+    }
+
+    if (playerPosition.y < runtime.level.fallY) {
+      if (runtime.activePowerupType === "shockAbsorber") {
+        runtime.activePowerupType = null;
+        reloadCheckpoint(
+          runtime,
+          "Shock Absorber caught the fall. No penalty applied.",
+          false,
+        );
+        return;
+      }
+
+      softReset(runtime, "Void drop.");
+      return;
+    }
+
+    recordGhostSample(runtime);
+
+    playerPositionVector.set(playerPosition.x, playerPosition.y, playerPosition.z);
+    const goalDistance = runtime.goalPosition.distanceTo(playerPositionVector);
+
+    if (goalDistance <= runtime.level.goal.radius) {
+      if (runtime.collectedPickupIds.size === runtime.level.pickups.length) {
+        recordGhostSample(runtime, true);
+        completeRun(runtime);
+      } else {
+        setRuntimeMessage(runtime, "Gate locked. Pull every flow core first.", 1.6);
+      }
+    }
+  }
+
+  applyPresentationSettings();
+  await loadLevel(selectedLevelIndex);
+  openTitleMenu();
+
+  if (hasRequestedDraftPreview()) {
+    overlayView = "routes";
+    setOverlayNotice("accent", "Editor draft preview loaded. Start the route or run it in practice.");
+    updateOverlay();
+  }
+
+  window.render_game_to_text = renderGameToText;
+  window.debug_camera_look = (x: number, y: number, deltaSeconds = FIXED_STEP) => {
+    cameraRig.applyLookInput(x, y, deltaSeconds);
+    renderCurrentFrame(deltaSeconds);
+  };
+  window.debug_complete_run = (
+    timeMs?: number,
+    options?: { penaltyMs?: number; collectTimeBonuses?: boolean },
+  ) => {
+    if (!currentRuntime || disposed) {
+      return;
+    }
+
+    debugCompleteRun(currentRuntime, timeMs, options);
+  };
+  window.debug_grant_powerup = (powerupType: PowerupType | null, active = false) => {
+    if (!currentRuntime || disposed) {
+      return;
+    }
+
+    currentRuntime.heldPowerupType = active ? null : powerupType;
+    currentRuntime.activePowerupType = active ? powerupType : null;
+    currentRuntime.activePowerupTimer =
+      active && powerupType
+        ? powerupType === "shockwave"
+          ? SHOCKWAVE_BURST_DURATION
+          : powerupType === "shockAbsorber"
+            ? SHOCK_ABSORBER_DURATION
+            : powerupType === "gravityModifier"
+              ? GRAVITY_MODIFIER_DURATION
+              : powerupType === "megaMarble"
+                ? 6.2
+                : powerupType === "superSpeed"
+                  ? 4.2
+                  : 4.6
+        : 0;
+    syncPlayerHandling(currentRuntime);
+    renderCurrentFrame(FIXED_STEP);
+  };
+  window.debug_set_player_state = (options) => {
+    if (!currentRuntime || disposed) {
+      return;
+    }
+
+    if (options.position) {
+      currentRuntime.physics.playerBody.setTranslation(
+        tupleToVector3(options.position),
+        true,
+      );
+    }
+
+    if (options.velocity) {
+      currentRuntime.physics.playerBody.setLinvel(
+        tupleToVector3(options.velocity),
+        true,
+      );
+    }
+
+    if (options.angularVelocity) {
+      currentRuntime.physics.playerBody.setAngvel(
+        tupleToVector3(options.angularVelocity),
+        true,
+      );
+    }
+
+    renderCurrentFrame(FIXED_STEP);
+  };
+  window.advanceTime = (ms: number) => {
+    if (!currentRuntime || disposed) {
+      return;
+    }
+
+    const steps = Math.max(1, Math.round(ms / (FIXED_STEP * 1000)));
+    const simStart = performance.now();
+
+    for (let step = 0; step < steps; step += 1) {
+      processFrameInputs(currentRuntime);
+
+      if (mode === "playing") {
+        stepSimulation(currentRuntime);
+      }
+    }
+
+    performanceStats.simMs = smoothMetric(performanceStats.simMs, performance.now() - simStart);
+    performanceStats.frameMs = smoothMetric(performanceStats.frameMs, steps * FIXED_STEP * 1000);
+    performanceStats.fps = smoothMetric(
+      performanceStats.fps,
+      1000 / Math.max(1, steps * FIXED_STEP * 1000),
+    );
+    renderCurrentFrame(FIXED_STEP);
+    lastTime = performance.now();
+  };
+
+  const frame = (time: number) => {
+    if (disposed) {
+      return;
+    }
+
+    const deltaSeconds = Math.min((time - lastTime) / 1000, 0.05);
+    lastTime = time;
+
+    if (!currentRuntime) {
+      requestAnimationFrame(frame);
+      return;
+    }
+
+    processFrameInputs(currentRuntime);
+
+    if (mode === "playing") {
+      accumulator += deltaSeconds;
+      const simStart = performance.now();
+      let stepped = false;
+
+      while (accumulator >= FIXED_STEP) {
+        stepSimulation(currentRuntime);
+        accumulator -= FIXED_STEP;
+        stepped = true;
+      }
+
+      if (stepped) {
+        performanceStats.simMs = smoothMetric(
+          performanceStats.simMs,
+          performance.now() - simStart,
+        );
+      }
+    }
+
+    performanceStats.frameMs = smoothMetric(performanceStats.frameMs, deltaSeconds * 1000);
+    performanceStats.fps = smoothMetric(
+      performanceStats.fps,
+      1000 / Math.max(1, deltaSeconds * 1000),
+    );
+    renderCurrentFrame(deltaSeconds);
+    requestAnimationFrame(frame);
+  };
+
+  updateHud();
+  requestAnimationFrame(frame);
+
+  const onBeforeUnload = () => {
+    disposed = true;
+    input.dispose();
+    cameraRig.dispose();
+    rendererBundle.dispose();
+    audio.dispose();
+
+    if (currentRuntime) {
+      disposeRuntime(currentRuntime);
+      currentRuntime = null;
+    }
+
+    delete window.advanceTime;
+    delete window.render_game_to_text;
+    delete window.debug_camera_look;
+    delete window.debug_complete_run;
+    delete window.debug_grant_powerup;
+    delete window.debug_set_player_state;
+  };
+
+  window.addEventListener("beforeunload", onBeforeUnload, { once: true });
+}

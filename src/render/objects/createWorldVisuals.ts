@@ -1,0 +1,1990 @@
+import * as THREE from "three";
+import type {
+  BumperConfig,
+  EggConfig,
+  FanConfig,
+  LevelDefinition,
+  MagnetConfig,
+  PowerupConfig,
+  PowerupType,
+  PulseBeaconConfig,
+  TeleporterConfig,
+  TrapdoorConfig,
+} from "../../game/content/level";
+import { getOscillatingPosition } from "../../game/utils/vector";
+import type { PhysicsWorld } from "../../physics/createPhysicsWorld";
+import type { RotationLike, VectorLike } from "../../game/utils/vector";
+import type { TrailEffectVisual } from "../../game/simulation/trails";
+import { createRouteBackdrop } from "./createRouteBackdrop";
+
+export interface WorldVisualState {
+  elapsedSeconds: number;
+  playerPosition: VectorLike;
+  playerRotation: RotationLike;
+  speed: number;
+  surging: boolean;
+  collectedPickupIds: ReadonlySet<string>;
+  collectedPowerupIds: ReadonlySet<string>;
+  collectedTimeBonusIds: ReadonlySet<string>;
+  collectedEggIds: ReadonlySet<string>;
+  activatedCheckpointIds: ReadonlySet<string>;
+  activeCheckpointId: string | null;
+  activeBumperId: string | null;
+  activeTeleporterId: string | null;
+  activeFanId: string | null;
+  armedTrapdoorIds: ReadonlySet<string>;
+  openTrapdoorIds: ReadonlySet<string>;
+  heldPowerupType: PowerupType | null;
+  activePowerupType: PowerupType | null;
+  activePowerupTimer: number;
+  activeFlowVolumeId: string | null;
+  activeMagnetId: string | null;
+  activePulseBeaconId: string | null;
+  goalUnlocked: boolean;
+  ghostVisible: boolean;
+  ghostPosition: VectorLike | null;
+  ghostRotation: RotationLike | null;
+  ghostPowerupType: PowerupType | null;
+}
+
+export interface PlayerSkinPalette {
+  coreColor: string;
+  emissiveColor: string;
+  glowColor: string;
+  lightColor: string;
+}
+
+export interface WorldVisuals {
+  update(state: WorldVisualState): void;
+  setPlayerSkin(palette: PlayerSkinPalette): void;
+  setPlayerTrail(trail: TrailEffectVisual): void;
+}
+
+function createOutlinedBox(size: [number, number, number], color: string): THREE.Group {
+  const group = new THREE.Group();
+  const geometry = new THREE.BoxGeometry(size[0], size[1], size[2]);
+  const material = new THREE.MeshStandardMaterial({
+    color,
+    roughness: 0.32,
+    metalness: 0.56,
+    emissive: new THREE.Color(color).multiplyScalar(0.18),
+    emissiveIntensity: 0.35,
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  group.add(mesh);
+
+  const edgeMaterial = new THREE.LineBasicMaterial({
+    color: "#d8fbff",
+    transparent: true,
+    opacity: 0.28,
+  });
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry), edgeMaterial);
+  group.add(edges);
+
+  return group;
+}
+
+function getPowerupPalette(type: PowerupType) {
+  if (type === "superJump") {
+    return {
+      color: "#ffe36d",
+      emissive: "#ffd04a",
+      accent: "#fff4c1",
+    };
+  }
+
+  if (type === "superBounce") {
+    return {
+      color: "#ffe0a6",
+      emissive: "#ffbb58",
+      accent: "#fff3d3",
+    };
+  }
+
+  if (type === "superSpeed") {
+    return {
+      color: "#ffb86f",
+      emissive: "#ff9348",
+      accent: "#ffe0bb",
+    };
+  }
+
+  if (type === "megaMarble") {
+    return {
+      color: "#9cff90",
+      emissive: "#61e06b",
+      accent: "#efffe8",
+    };
+  }
+
+  if (type === "shockwave") {
+    return {
+      color: "#ff8cb2",
+      emissive: "#ff5d8f",
+      accent: "#ffe3ef",
+    };
+  }
+
+  if (type === "shockAbsorber") {
+    return {
+      color: "#83ffd5",
+      emissive: "#45d9af",
+      accent: "#ddfff4",
+    };
+  }
+
+  if (type === "gravityModifier") {
+    return {
+      color: "#b1a4ff",
+      emissive: "#8b72ff",
+      accent: "#ede8ff",
+    };
+  }
+
+  return {
+    color: "#7cf2ff",
+    emissive: "#55d9ff",
+    accent: "#dafcff",
+  };
+}
+
+function createPowerupVisual(powerup: PowerupConfig) {
+  const palette = getPowerupPalette(powerup.type);
+  const group = new THREE.Group();
+
+  const coreGeometry =
+    powerup.type === "superJump"
+      ? new THREE.OctahedronGeometry(0.92, 0)
+      : powerup.type === "superBounce"
+        ? new THREE.SphereGeometry(0.8, 16, 16)
+      : powerup.type === "superSpeed"
+        ? new THREE.CylinderGeometry(0.52, 0.78, 1.45, 6)
+        : powerup.type === "megaMarble"
+          ? new THREE.SphereGeometry(0.88, 18, 16)
+          : powerup.type === "shockwave"
+            ? new THREE.TetrahedronGeometry(0.98, 0)
+            : powerup.type === "shockAbsorber"
+              ? new THREE.DodecahedronGeometry(0.82, 0)
+              : powerup.type === "gravityModifier"
+                ? new THREE.OctahedronGeometry(0.84, 1)
+            : new THREE.IcosahedronGeometry(0.72, 0);
+  const core = new THREE.Mesh(
+    coreGeometry,
+    new THREE.MeshStandardMaterial({
+      color: palette.color,
+      roughness: 0.16,
+      metalness: 0.72,
+      emissive: palette.emissive,
+      emissiveIntensity: 0.92,
+    }),
+  );
+  core.castShadow = true;
+  group.add(core);
+
+  const outerRing = new THREE.Mesh(
+    new THREE.TorusGeometry(1.15, 0.09, 12, 36),
+    new THREE.MeshBasicMaterial({
+      color: palette.accent,
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
+    }),
+  );
+  outerRing.rotation.x = Math.PI / 2;
+  group.add(outerRing);
+
+  const accent =
+    powerup.type === "superJump"
+      ? new THREE.Mesh(
+          new THREE.ConeGeometry(0.38, 1.25, 5),
+          new THREE.MeshStandardMaterial({
+            color: palette.accent,
+            roughness: 0.18,
+            metalness: 0.55,
+            emissive: palette.emissive,
+            emissiveIntensity: 0.8,
+          }),
+        )
+      : powerup.type === "superBounce"
+        ? new THREE.Mesh(
+            new THREE.TorusKnotGeometry(0.44, 0.07, 64, 8, 2, 5),
+            new THREE.MeshStandardMaterial({
+              color: palette.accent,
+              roughness: 0.18,
+              metalness: 0.6,
+              emissive: palette.emissive,
+              emissiveIntensity: 0.72,
+            }),
+          )
+      : powerup.type === "superSpeed"
+        ? new THREE.Mesh(
+            new THREE.TorusGeometry(0.94, 0.08, 10, 28),
+            new THREE.MeshBasicMaterial({
+              color: palette.accent,
+              transparent: true,
+              opacity: 0.56,
+              depthWrite: false,
+            }),
+          )
+        : powerup.type === "megaMarble"
+          ? new THREE.Mesh(
+              new THREE.TorusKnotGeometry(0.62, 0.08, 72, 10, 2, 3),
+              new THREE.MeshStandardMaterial({
+                color: palette.accent,
+                roughness: 0.18,
+                metalness: 0.64,
+                emissive: palette.emissive,
+                emissiveIntensity: 0.7,
+              }),
+            )
+          : powerup.type === "shockwave"
+            ? new THREE.Mesh(
+                new THREE.OctahedronGeometry(0.56, 0),
+                new THREE.MeshStandardMaterial({
+                  color: palette.accent,
+                  roughness: 0.16,
+                  metalness: 0.62,
+                  emissive: palette.emissive,
+                  emissiveIntensity: 0.78,
+                }),
+              )
+            : powerup.type === "shockAbsorber"
+              ? new THREE.Mesh(
+                  new THREE.TorusGeometry(0.76, 0.12, 10, 28),
+                  new THREE.MeshBasicMaterial({
+                    color: palette.accent,
+                    transparent: true,
+                    opacity: 0.62,
+                    depthWrite: false,
+                  }),
+                )
+              : powerup.type === "gravityModifier"
+                ? new THREE.Mesh(
+                    new THREE.ConeGeometry(0.42, 1.3, 6),
+                    new THREE.MeshStandardMaterial({
+                      color: palette.accent,
+                      roughness: 0.2,
+                      metalness: 0.58,
+                      emissive: palette.emissive,
+                      emissiveIntensity: 0.8,
+                    }),
+                  )
+      : new THREE.Mesh(
+          new THREE.TorusGeometry(0.82, 0.07, 10, 28),
+          new THREE.MeshBasicMaterial({
+            color: palette.accent,
+            transparent: true,
+            opacity: 0.48,
+            depthWrite: false,
+          }),
+        );
+
+  accent.position.y =
+    powerup.type === "superJump" ? 0.9 : powerup.type === "gravityModifier" ? 0.82 : 0;
+  accent.rotation.x =
+    powerup.type === "superJump"
+      ? 0
+      : powerup.type === "superBounce"
+        ? 0.35
+      : powerup.type === "megaMarble"
+        ? 0.55
+        : powerup.type === "shockwave"
+          ? 0.2
+          : powerup.type === "gravityModifier"
+            ? Math.PI
+          : Math.PI / 2;
+  accent.rotation.y = powerup.type === "shockwave" ? Math.PI / 4 : accent.rotation.y;
+  group.add(accent);
+
+  return { group, core, outerRing, accent };
+}
+
+function createTimeBonusVisual() {
+  const group = new THREE.Group();
+
+  const halo = new THREE.Mesh(
+    new THREE.TorusGeometry(1.04, 0.08, 12, 40),
+    new THREE.MeshBasicMaterial({
+      color: "#fff2a8",
+      transparent: true,
+      opacity: 0.76,
+      depthWrite: false,
+    }),
+  );
+  halo.rotation.x = Math.PI / 2;
+  group.add(halo);
+
+  const face = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.82, 0.82, 0.24, 24),
+    new THREE.MeshStandardMaterial({
+      color: "#ffe58c",
+      roughness: 0.18,
+      metalness: 0.72,
+      emissive: "#ffd265",
+      emissiveIntensity: 0.82,
+    }),
+  );
+  face.rotation.x = Math.PI / 2;
+  face.castShadow = true;
+  group.add(face);
+
+  const handMaterial = new THREE.MeshBasicMaterial({
+    color: "#fffbe1",
+    transparent: true,
+    opacity: 0.92,
+    depthWrite: false,
+  });
+  const minuteHand = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.52, 0.1), handMaterial);
+  minuteHand.position.set(0, 0.26, 0.14);
+  group.add(minuteHand);
+
+  const hourHand = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.34, 0.1), handMaterial);
+  hourHand.position.set(0.16, 0.12, 0.15);
+  hourHand.rotation.z = Math.PI / 4;
+  group.add(hourHand);
+
+  const jewel = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.2, 0),
+    new THREE.MeshBasicMaterial({
+      color: "#fffbe1",
+      transparent: true,
+      opacity: 0.82,
+      depthWrite: false,
+    }),
+  );
+  jewel.position.z = 0.26;
+  group.add(jewel);
+
+  return { group, halo, minuteHand, hourHand, jewel };
+}
+
+function createEggVisual(egg: EggConfig) {
+  const group = new THREE.Group();
+  const shellMaterial = new THREE.MeshStandardMaterial({
+    color: "#f8f0d0",
+    roughness: 0.22,
+    metalness: 0.32,
+    emissive: "#ffd67a",
+    emissiveIntensity: 0.78,
+  });
+  const shell = new THREE.Mesh(new THREE.OctahedronGeometry(0.78, 1), shellMaterial);
+  shell.castShadow = true;
+  group.add(shell);
+
+  const haloMaterial = new THREE.MeshBasicMaterial({
+    color: "#fff6cb",
+    transparent: true,
+    opacity: 0.58,
+    depthWrite: false,
+  });
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.06, 10, 32), haloMaterial);
+  halo.rotation.x = Math.PI / 2;
+  group.add(halo);
+
+  const tracer = new THREE.Mesh(
+    new THREE.ConeGeometry(0.16, 0.92, 6),
+    new THREE.MeshStandardMaterial({
+      color: "#ffe9a2",
+      roughness: 0.14,
+      metalness: 0.48,
+      emissive: "#ffd780",
+      emissiveIntensity: 0.9,
+    }),
+  );
+  tracer.position.y = 1;
+  group.add(tracer);
+
+  group.position.set(egg.position[0], egg.position[1], egg.position[2]);
+  return { group, shell, halo, haloMaterial, tracer };
+}
+
+function createMagnetVisual(magnet: MagnetConfig) {
+  const group = new THREE.Group();
+  const accent = magnet.mode === "pull" ? "#efffff" : "#ffe8f5";
+
+  const coreMaterial = new THREE.MeshStandardMaterial({
+    color: magnet.color,
+    roughness: 0.16,
+    metalness: 0.72,
+    emissive: new THREE.Color(magnet.color).multiplyScalar(0.82),
+    emissiveIntensity: 0.94,
+  });
+  const core = new THREE.Mesh(
+    new THREE.SphereGeometry(magnet.radius * 0.24, 18, 16),
+    coreMaterial,
+  );
+  core.castShadow = true;
+  group.add(core);
+
+  const cageMaterial = new THREE.MeshBasicMaterial({
+    color: accent,
+    transparent: true,
+    opacity: 0.18,
+    wireframe: true,
+    depthWrite: false,
+  });
+  const cage = new THREE.Mesh(
+    new THREE.SphereGeometry(magnet.radius, 18, 14),
+    cageMaterial,
+  );
+  group.add(cage);
+
+  const ringMaterial = new THREE.MeshBasicMaterial({
+    color: accent,
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+  });
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(magnet.radius * 0.78, 0.08, 10, 40),
+    ringMaterial,
+  );
+  ring.rotation.x = Math.PI / 2;
+  group.add(ring);
+
+  const fieldMaterial = new THREE.MeshBasicMaterial({
+    color: magnet.color,
+    transparent: true,
+    opacity: 0.16,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const field = new THREE.Mesh(
+    new THREE.RingGeometry(magnet.radius * 0.44, magnet.radius * 0.96, 40),
+    fieldMaterial,
+  );
+  field.rotation.x = -Math.PI / 2;
+  group.add(field);
+
+  const shard = new THREE.Mesh(
+    new THREE.OctahedronGeometry(magnet.radius * 0.16, 0),
+    new THREE.MeshStandardMaterial({
+      color: accent,
+      roughness: 0.14,
+      metalness: 0.62,
+      emissive: magnet.color,
+      emissiveIntensity: 0.78,
+    }),
+  );
+  shard.position.set(magnet.radius * 0.38, 0, 0);
+  shard.castShadow = true;
+  group.add(shard);
+
+  return { group, coreMaterial, core, cageMaterial, cage, ringMaterial, ring, fieldMaterial, field, shard };
+}
+
+function createBumperVisual(bumper: BumperConfig) {
+  const group = new THREE.Group();
+
+  const shellMaterial = new THREE.MeshStandardMaterial({
+    color: bumper.color,
+    roughness: 0.18,
+    metalness: 0.72,
+    emissive: new THREE.Color(bumper.color).multiplyScalar(0.72),
+    emissiveIntensity: 0.9,
+    transparent: true,
+    opacity: 0.84,
+  });
+  const shell = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(bumper.radius * 0.58, 1),
+    shellMaterial,
+  );
+  shell.castShadow = true;
+  group.add(shell);
+
+  const cageMaterial = new THREE.MeshBasicMaterial({
+    color: "#efffc9",
+    transparent: true,
+    opacity: 0.28,
+    wireframe: true,
+    depthWrite: false,
+  });
+  const cage = new THREE.Mesh(
+    new THREE.SphereGeometry(bumper.radius, 14, 12),
+    cageMaterial,
+  );
+  group.add(cage);
+
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(bumper.radius * 0.9, 0.08, 10, 36),
+    new THREE.MeshBasicMaterial({
+      color: "#efffc9",
+      transparent: true,
+      opacity: 0.52,
+      depthWrite: false,
+    }),
+  );
+  ring.rotation.x = Math.PI / 2;
+  group.add(ring);
+
+  const spikeCount = 6;
+  const spikes = Array.from({ length: spikeCount }, (_, index) => {
+    const spike = new THREE.Mesh(
+      new THREE.ConeGeometry(bumper.radius * 0.16, bumper.radius * 0.55, 5),
+      new THREE.MeshStandardMaterial({
+        color: "#f9ffd8",
+        roughness: 0.18,
+        metalness: 0.48,
+        emissive: new THREE.Color(bumper.color).multiplyScalar(0.4),
+        emissiveIntensity: 0.52,
+      }),
+    );
+    const angle = (index / spikeCount) * Math.PI * 2;
+    spike.position.set(
+      Math.cos(angle) * bumper.radius * 0.9,
+      0,
+      Math.sin(angle) * bumper.radius * 0.9,
+    );
+    spike.rotation.z = Math.PI / 2;
+    spike.rotation.y = -angle;
+    group.add(spike);
+    return spike;
+  });
+
+  return { group, shellMaterial, cageMaterial, ring, spikes };
+}
+
+function createTrapdoorVisual(trapdoor: TrapdoorConfig) {
+  const group = new THREE.Group();
+
+  const frameMaterial = new THREE.MeshStandardMaterial({
+    color: "#10344d",
+    roughness: 0.52,
+    metalness: 0.64,
+    emissive: "#0f2d40",
+    emissiveIntensity: 0.28,
+  });
+  const frame = new THREE.Mesh(
+    new THREE.BoxGeometry(
+      trapdoor.size[0] + 0.28,
+      Math.max(0.26, trapdoor.size[1] * 0.42),
+      trapdoor.size[2] + 0.28,
+    ),
+    frameMaterial,
+  );
+  frame.receiveShadow = true;
+  group.add(frame);
+
+  const panelMaterial = new THREE.MeshStandardMaterial({
+    color: trapdoor.color,
+    roughness: 0.22,
+    metalness: 0.78,
+    emissive: new THREE.Color(trapdoor.color).multiplyScalar(0.62),
+    emissiveIntensity: 0.44,
+  });
+  const panel = new THREE.Mesh(
+    new THREE.BoxGeometry(trapdoor.size[0], trapdoor.size[1], trapdoor.size[2]),
+    panelMaterial,
+  );
+  panel.castShadow = true;
+  panel.receiveShadow = true;
+  panel.position.y = trapdoor.size[1] * 0.12;
+  group.add(panel);
+
+  const stripeMaterial = new THREE.MeshBasicMaterial({
+    color: "#fff3b0",
+    transparent: true,
+    opacity: 0.36,
+    depthWrite: false,
+  });
+  const stripes = [-0.26, 0, 0.26].map((offset) => {
+    const stripe = new THREE.Mesh(
+      new THREE.BoxGeometry(trapdoor.size[0] * 0.7, 0.03, 0.18),
+      stripeMaterial,
+    );
+    stripe.position.set(0, trapdoor.size[1] * 0.64, offset * trapdoor.size[2]);
+    group.add(stripe);
+    return stripe;
+  });
+
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(
+      Math.max(0.58, Math.min(trapdoor.size[0], trapdoor.size[2]) * 0.28),
+      0.05,
+      8,
+      28,
+    ),
+    new THREE.MeshBasicMaterial({
+      color: "#f7ffd4",
+      transparent: true,
+      opacity: 0.34,
+      depthWrite: false,
+    }),
+  );
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = trapdoor.size[1] * 0.76;
+  group.add(ring);
+
+  return {
+    group,
+    frameMaterial,
+    panel,
+    panelMaterial,
+    stripeMaterial,
+    stripes,
+    ring,
+  };
+}
+
+function createFanVisual(fan: FanConfig) {
+  const group = new THREE.Group();
+
+  const housingMaterial = new THREE.MeshStandardMaterial({
+    color: fan.color,
+    roughness: 0.22,
+    metalness: 0.76,
+    emissive: new THREE.Color(fan.color).multiplyScalar(0.6),
+    emissiveIntensity: 0.52,
+  });
+  const housing = new THREE.Mesh(
+    new THREE.CylinderGeometry(fan.size[0] * 0.24, fan.size[0] * 0.24, fan.size[2] * 0.42, 20),
+    housingMaterial,
+  );
+  housing.rotation.x = Math.PI / 2;
+  housing.castShadow = true;
+  housing.receiveShadow = true;
+  group.add(housing);
+
+  const ringMaterial = new THREE.MeshBasicMaterial({
+    color: "#ebffff",
+    transparent: true,
+    opacity: 0.22,
+    depthWrite: false,
+  });
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(Math.max(fan.size[0], fan.size[2]) * 0.34, 0.08, 10, 36),
+    ringMaterial,
+  );
+  ring.rotation.x = Math.PI / 2;
+  group.add(ring);
+
+  const bladeGroup = new THREE.Group();
+  const bladeMaterial = new THREE.MeshStandardMaterial({
+    color: "#f2fffc",
+    roughness: 0.18,
+    metalness: 0.58,
+    emissive: "#d6fffb",
+    emissiveIntensity: 0.3,
+  });
+  const blades = Array.from({ length: 3 }, (_, index) => {
+    const blade = new THREE.Mesh(
+      new THREE.BoxGeometry(fan.size[0] * 0.1, 0.08, fan.size[2] * 0.44),
+      bladeMaterial,
+    );
+    blade.rotation.y = (index / 3) * Math.PI * 2;
+    bladeGroup.add(blade);
+    return blade;
+  });
+  group.add(bladeGroup);
+
+  const plumeMaterial = new THREE.MeshBasicMaterial({
+    color: fan.color,
+    transparent: true,
+    opacity: 0.18,
+    depthWrite: false,
+    wireframe: true,
+  });
+  const plume = new THREE.Mesh(
+    new THREE.CylinderGeometry(fan.size[0] * 0.3, fan.size[0] * 0.56, fan.size[1], 18, 1, true),
+    plumeMaterial,
+  );
+  plume.position.y = fan.size[1] * 0.46;
+  group.add(plume);
+
+  return {
+    group,
+    housingMaterial,
+    bladeGroup,
+    blades,
+    ringMaterial,
+    ring,
+    plumeMaterial,
+    plume,
+  };
+}
+
+function getPulseBeaconWindow(elapsedSeconds: number, beacon: PulseBeaconConfig) {
+  const shiftedTime = elapsedSeconds + (beacon.phase ?? 0);
+  const cycleTime = shiftedTime % beacon.pulseInterval;
+  return {
+    active: cycleTime <= beacon.activeWindow,
+    progress: cycleTime / beacon.pulseInterval,
+    windowProgress:
+      beacon.activeWindow > 0 ? Math.min(1, cycleTime / beacon.activeWindow) : 1,
+  };
+}
+
+function createPulseBeaconVisual(beacon: PulseBeaconConfig) {
+  const group = new THREE.Group();
+
+  const coreMaterial = new THREE.MeshStandardMaterial({
+    color: beacon.color,
+    roughness: 0.18,
+    metalness: 0.74,
+    emissive: new THREE.Color(beacon.color).multiplyScalar(0.62),
+    emissiveIntensity: 0.54,
+  });
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(beacon.radius * 0.24, 0), coreMaterial);
+  core.castShadow = true;
+  group.add(core);
+
+  const stem = new THREE.Mesh(
+    new THREE.CylinderGeometry(beacon.radius * 0.08, beacon.radius * 0.12, beacon.radius * 0.8, 12),
+    new THREE.MeshStandardMaterial({
+      color: "#294457",
+      roughness: 0.34,
+      metalness: 0.62,
+      emissive: "#162532",
+      emissiveIntensity: 0.3,
+    }),
+  );
+  stem.position.y = -beacon.radius * 0.4;
+  group.add(stem);
+
+  const haloMaterial = new THREE.MeshBasicMaterial({
+    color: "#fff0d2",
+    transparent: true,
+    opacity: 0.28,
+    depthWrite: false,
+  });
+  const halo = new THREE.Mesh(
+    new THREE.TorusGeometry(beacon.radius * 0.42, 0.06, 10, 34),
+    haloMaterial,
+  );
+  halo.rotation.x = Math.PI / 2;
+  group.add(halo);
+
+  const waveMaterial = new THREE.MeshBasicMaterial({
+    color: beacon.color,
+    transparent: true,
+    opacity: 0.12,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const wave = new THREE.Mesh(
+    new THREE.RingGeometry(beacon.radius * 0.36, beacon.radius * 0.42, 42),
+    waveMaterial,
+  );
+  wave.rotation.x = -Math.PI / 2;
+  group.add(wave);
+
+  return {
+    group,
+    coreMaterial,
+    core,
+    haloMaterial,
+    halo,
+    waveMaterial,
+    wave,
+  };
+}
+
+function createTeleporterVisual(teleporter: TeleporterConfig) {
+  const group = new THREE.Group();
+
+  const ringMaterial = new THREE.MeshStandardMaterial({
+    color: teleporter.color,
+    roughness: 0.18,
+    metalness: 0.8,
+    emissive: new THREE.Color(teleporter.color).multiplyScalar(0.78),
+    emissiveIntensity: 0.62,
+  });
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(teleporter.radius * 0.9, 0.14, 14, 40),
+    ringMaterial,
+  );
+  ring.rotation.x = Math.PI / 2;
+  group.add(ring);
+
+  const columnMaterial = new THREE.MeshBasicMaterial({
+    color: teleporter.color,
+    transparent: true,
+    opacity: 0.16,
+    depthWrite: false,
+  });
+  const column = new THREE.Mesh(
+    new THREE.CylinderGeometry(
+      teleporter.radius * 0.44,
+      teleporter.radius * 0.62,
+      teleporter.radius * 2.2,
+      18,
+      1,
+      true,
+    ),
+    columnMaterial,
+  );
+  group.add(column);
+
+  const coreMaterial = new THREE.MeshBasicMaterial({
+    color: "#f3e7ff",
+    transparent: true,
+    opacity: 0.52,
+    depthWrite: false,
+  });
+  const core = new THREE.Mesh(
+    new THREE.SphereGeometry(teleporter.radius * 0.34, 18, 16),
+    coreMaterial,
+  );
+  core.position.y = 0.12;
+  group.add(core);
+
+  return {
+    group,
+    ringMaterial,
+    ring,
+    columnMaterial,
+    column,
+    coreMaterial,
+    core,
+  };
+}
+
+export function createWorldVisuals(
+  scene: THREE.Scene,
+  physics: PhysicsWorld,
+  level: LevelDefinition,
+  initialSkin: PlayerSkinPalette,
+  initialTrail: TrailEffectVisual,
+): WorldVisuals {
+  const playerMaterial = new THREE.MeshStandardMaterial({
+    color: initialSkin.coreColor,
+    roughness: 0.18,
+    metalness: 0.84,
+    emissive: new THREE.Color(initialSkin.emissiveColor),
+    emissiveIntensity: 0.35,
+  });
+  const playerMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(level.playerRadius, 32, 32),
+    playerMaterial,
+  );
+  playerMesh.castShadow = true;
+  playerMesh.receiveShadow = true;
+  scene.add(playerMesh);
+
+  const playerGlowMaterial = new THREE.MeshBasicMaterial({
+    color: initialSkin.glowColor,
+    transparent: true,
+    opacity: 0.4,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const playerGlow = new THREE.Mesh(
+    new THREE.RingGeometry(level.playerRadius * 1.25, level.playerRadius * 1.8, 32),
+    playerGlowMaterial,
+  );
+  playerGlow.rotation.x = -Math.PI / 2;
+  scene.add(playerGlow);
+
+  const playerLight = new THREE.PointLight(initialSkin.lightColor, 1.5, 24, 2);
+  scene.add(playerLight);
+  let currentSkin = initialSkin;
+  let currentTrail = initialTrail;
+
+  function applyPlayerSkin(nextSkin: PlayerSkinPalette) {
+    currentSkin = nextSkin;
+    playerMaterial.color.set(nextSkin.coreColor);
+    playerGlowMaterial.color.set(nextSkin.glowColor);
+    playerLight.color.set(nextSkin.lightColor);
+  }
+
+  const trailGeometry = new THREE.SphereGeometry(level.playerRadius * 0.34, 12, 12);
+  const trailNodes = Array.from({ length: 7 }, (_, index) => {
+    const material = new THREE.MeshBasicMaterial({
+      color: index === 0 ? currentTrail.accentColor : currentTrail.color,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(trailGeometry, material);
+    mesh.visible = false;
+    scene.add(mesh);
+    return { mesh, material };
+  });
+  const trailTarget = new THREE.Vector3();
+
+  function applyPlayerTrail(nextTrail: TrailEffectVisual) {
+    currentTrail = nextTrail;
+    trailNodes.forEach(({ material }, index) => {
+      material.color.set(index === 0 ? nextTrail.accentColor : nextTrail.color);
+    });
+  }
+
+  const gyroRing = new THREE.Mesh(
+    new THREE.TorusGeometry(level.playerRadius * 1.55, 0.12, 12, 36),
+    new THREE.MeshBasicMaterial({
+      color: "#dafcff",
+      transparent: true,
+      opacity: 0.68,
+      depthWrite: false,
+    }),
+  );
+  gyroRing.rotation.x = Math.PI / 2;
+  gyroRing.visible = false;
+  scene.add(gyroRing);
+
+  const speedAura = new THREE.Group();
+  speedAura.visible = false;
+  scene.add(speedAura);
+
+  const speedRings = Array.from({ length: 3 }, (_, index) => {
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(level.playerRadius * (1.35 + index * 0.18), 0.08, 10, 34),
+      new THREE.MeshBasicMaterial({
+        color: index === 1 ? "#ffd79a" : "#ffb86f",
+        transparent: true,
+        opacity: 0.55 - index * 0.1,
+        depthWrite: false,
+      }),
+    );
+    ring.rotation.x = Math.PI / 2;
+    speedAura.add(ring);
+    return ring;
+  });
+
+  const megaShell = new THREE.Group();
+  megaShell.visible = false;
+  scene.add(megaShell);
+
+  const megaCore = new THREE.Mesh(
+    new THREE.SphereGeometry(level.playerRadius * 1.42, 28, 24),
+    new THREE.MeshBasicMaterial({
+      color: "#95ff8d",
+      transparent: true,
+      opacity: 0.16,
+      depthWrite: false,
+    }),
+  );
+  megaShell.add(megaCore);
+
+  const megaRing = new THREE.Mesh(
+    new THREE.TorusGeometry(level.playerRadius * 1.78, 0.12, 12, 40),
+    new THREE.MeshBasicMaterial({
+      color: "#efffe6",
+      transparent: true,
+      opacity: 0.52,
+      depthWrite: false,
+    }),
+  );
+  megaRing.rotation.x = Math.PI / 2;
+  megaShell.add(megaRing);
+
+  const shockwaveBurst = new THREE.Group();
+  shockwaveBurst.visible = false;
+  scene.add(shockwaveBurst);
+
+  const shockwaveShellMaterial = new THREE.MeshBasicMaterial({
+    color: "#ff8cb2",
+    transparent: true,
+    opacity: 0.14,
+    depthWrite: false,
+  });
+  const shockwaveShell = new THREE.Mesh(
+    new THREE.SphereGeometry(level.playerRadius * 1.24, 24, 18),
+    shockwaveShellMaterial,
+  );
+  shockwaveBurst.add(shockwaveShell);
+
+  const shockwaveRingMaterial = new THREE.MeshBasicMaterial({
+    color: "#ffe6f1",
+    transparent: true,
+    opacity: 0.58,
+    depthWrite: false,
+  });
+  const shockwaveRing = new THREE.Mesh(
+    new THREE.TorusGeometry(level.playerRadius * 1.8, 0.1, 12, 40),
+    shockwaveRingMaterial,
+  );
+  shockwaveRing.rotation.x = Math.PI / 2;
+  shockwaveBurst.add(shockwaveRing);
+
+  const shockwaveRippleMaterial = new THREE.MeshBasicMaterial({
+    color: "#ff94bc",
+    transparent: true,
+    opacity: 0.34,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const shockwaveRipple = new THREE.Mesh(
+    new THREE.RingGeometry(level.playerRadius * 1.02, level.playerRadius * 2.05, 40),
+    shockwaveRippleMaterial,
+  );
+  shockwaveRipple.rotation.x = -Math.PI / 2;
+  shockwaveBurst.add(shockwaveRipple);
+
+  const ghostMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(level.playerRadius, 24, 24),
+    new THREE.MeshBasicMaterial({
+      color: "#9ae8ff",
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+    }),
+  );
+  ghostMesh.visible = false;
+  scene.add(ghostMesh);
+
+  const ghostRing = new THREE.Mesh(
+    new THREE.TorusGeometry(level.playerRadius * 1.38, 0.08, 10, 36),
+    new THREE.MeshBasicMaterial({
+      color: "#d9fbff",
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false,
+    }),
+  );
+  ghostRing.rotation.x = Math.PI / 2;
+  ghostRing.visible = false;
+  scene.add(ghostRing);
+
+  level.platforms.forEach((platform) => {
+    const group = createOutlinedBox(platform.size, platform.color);
+    group.position.set(platform.position[0], platform.position[1], platform.position[2]);
+
+    if (platform.rotation) {
+      group.rotation.set(platform.rotation[0], platform.rotation[1], platform.rotation[2]);
+    }
+
+    scene.add(group);
+  });
+
+  const movingPlatformVisuals = physics.movingPlatforms.map(({ config, body }) => {
+    const group = createOutlinedBox(config.size, config.color);
+    scene.add(group);
+
+    return { body, group };
+  });
+
+  const pickupVisuals = level.pickups.map((pickup) => {
+    const group = new THREE.Group();
+    const shard = new THREE.Mesh(
+      new THREE.OctahedronGeometry(1.1, 0),
+      new THREE.MeshStandardMaterial({
+        color: "#c7ff7c",
+        roughness: 0.14,
+        metalness: 0.55,
+        emissive: "#b7ff66",
+        emissiveIntensity: 0.8,
+      }),
+    );
+    shard.castShadow = true;
+    group.add(shard);
+
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(1.6, 0.08, 10, 32),
+      new THREE.MeshBasicMaterial({
+        color: "#edffbe",
+        transparent: true,
+        opacity: 0.72,
+      }),
+    );
+    ring.rotation.x = Math.PI / 2;
+    group.add(ring);
+
+    group.position.set(pickup.position[0], pickup.position[1], pickup.position[2]);
+    scene.add(group);
+    return { pickup, group, ring };
+  });
+
+  const powerupVisuals = level.powerups.map((powerup) => {
+    const { group, core, outerRing, accent } = createPowerupVisual(powerup);
+    group.position.set(powerup.position[0], powerup.position[1], powerup.position[2]);
+    scene.add(group);
+    return { powerup, group, core, outerRing, accent };
+  });
+
+  const timeBonusVisuals = level.timeBonuses.map((timeBonus) => {
+    const { group, halo, minuteHand, hourHand, jewel } = createTimeBonusVisual();
+    group.position.set(timeBonus.position[0], timeBonus.position[1], timeBonus.position[2]);
+    scene.add(group);
+    return { timeBonus, group, halo, minuteHand, hourHand, jewel };
+  });
+
+  const eggVisuals = level.eggs.map((egg) => {
+    const { group, shell, halo, haloMaterial, tracer } = createEggVisual(egg);
+    scene.add(group);
+    return { egg, group, shell, halo, haloMaterial, tracer };
+  });
+
+  const boostVisuals = level.boostPads.map((pad) => {
+    const group = new THREE.Group();
+    const plate = new THREE.Mesh(
+      new THREE.BoxGeometry(pad.size[0], pad.size[1], pad.size[2]),
+      new THREE.MeshStandardMaterial({
+        color: pad.color,
+        roughness: 0.18,
+        metalness: 0.78,
+        emissive: new THREE.Color(pad.color).multiplyScalar(0.8),
+        emissiveIntensity: 0.8,
+      }),
+    );
+    plate.receiveShadow = true;
+    group.add(plate);
+
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(pad.size[0] * 0.32, 0.15, 12, 32),
+      new THREE.MeshBasicMaterial({
+        color: "#fff1d2",
+        transparent: true,
+        opacity: 0.55,
+      }),
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.18;
+    group.add(ring);
+
+    group.position.set(pad.position[0], pad.position[1], pad.position[2]);
+    scene.add(group);
+    return { group, ring };
+  });
+
+  const bumperVisuals = level.bumpers.map((bumper) => {
+    const { group, shellMaterial, cageMaterial, ring, spikes } = createBumperVisual(bumper);
+    group.position.set(bumper.position[0], bumper.position[1], bumper.position[2]);
+    scene.add(group);
+    return { bumper, group, shellMaterial, cageMaterial, ring, spikes };
+  });
+
+  const trapdoorVisuals = level.trapdoors.map((trapdoor) => {
+    const { group, frameMaterial, panel, panelMaterial, stripeMaterial, stripes, ring } =
+      createTrapdoorVisual(trapdoor);
+    group.position.set(trapdoor.position[0], trapdoor.position[1], trapdoor.position[2]);
+
+    if (trapdoor.rotation) {
+      group.rotation.set(trapdoor.rotation[0], trapdoor.rotation[1], trapdoor.rotation[2]);
+    }
+
+    scene.add(group);
+    return {
+      trapdoor,
+      group,
+      frameMaterial,
+      panel,
+      panelMaterial,
+      stripeMaterial,
+      stripes,
+      ring,
+    };
+  });
+
+  const fanVisuals = level.fans.map((fan) => {
+    const { group, housingMaterial, bladeGroup, blades, ringMaterial, ring, plumeMaterial, plume } =
+      createFanVisual(fan);
+    group.position.set(fan.position[0], fan.position[1], fan.position[2]);
+    scene.add(group);
+    return {
+      fan,
+      group,
+      housingMaterial,
+      bladeGroup,
+      blades,
+      ringMaterial,
+      ring,
+      plumeMaterial,
+      plume,
+    };
+  });
+
+  const pulseBeaconVisuals = level.pulseBeacons.map((beacon) => {
+    const { group, coreMaterial, core, haloMaterial, halo, waveMaterial, wave } =
+      createPulseBeaconVisual(beacon);
+    group.position.set(beacon.position[0], beacon.position[1], beacon.position[2]);
+    scene.add(group);
+    return {
+      beacon,
+      group,
+      coreMaterial,
+      core,
+      haloMaterial,
+      halo,
+      waveMaterial,
+      wave,
+    };
+  });
+
+  const teleporterVisuals = level.teleporters.map((teleporter) => {
+    const { group, ringMaterial, ring, columnMaterial, column, coreMaterial, core } =
+      createTeleporterVisual(teleporter);
+    group.position.set(teleporter.position[0], teleporter.position[1], teleporter.position[2]);
+    scene.add(group);
+    return {
+      teleporter,
+      group,
+      ringMaterial,
+      ring,
+      columnMaterial,
+      column,
+      coreMaterial,
+      core,
+    };
+  });
+
+  const flowVolumeVisuals = level.flowVolumes.map((flowVolume) => {
+    const group = new THREE.Group();
+    group.position.set(flowVolume.position[0], flowVolume.position[1], flowVolume.position[2]);
+
+    const shellMaterial = new THREE.MeshBasicMaterial({
+      color: flowVolume.color,
+      transparent: true,
+      opacity: 0.12,
+      wireframe: true,
+      depthWrite: false,
+    });
+    const shell = new THREE.Mesh(
+      new THREE.BoxGeometry(flowVolume.size[0], flowVolume.size[1], flowVolume.size[2]),
+      shellMaterial,
+    );
+    group.add(shell);
+
+    const streamGroup = new THREE.Group();
+    const direction = new THREE.Vector3(
+      flowVolume.direction[0],
+      flowVolume.direction[1],
+      flowVolume.direction[2],
+    ).normalize();
+    streamGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction);
+
+    const streamLength = Math.max(flowVolume.size[0], flowVolume.size[1], flowVolume.size[2]) * 0.92;
+    const streamRadius = Math.max(0.9, Math.min(flowVolume.size[0], flowVolume.size[2]) * 0.18);
+
+    const beamMaterial = new THREE.MeshBasicMaterial({
+      color: flowVolume.color,
+      transparent: true,
+      opacity: 0.16,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(streamRadius * 0.75, streamRadius, streamLength, 18, 1, true),
+      beamMaterial,
+    );
+    streamGroup.add(beam);
+
+    const capMaterial = new THREE.MeshStandardMaterial({
+      color: flowVolume.color,
+      roughness: 0.18,
+      metalness: 0.62,
+      emissive: new THREE.Color(flowVolume.color).multiplyScalar(0.85),
+      emissiveIntensity: 0.5,
+    });
+    const cap = new THREE.Mesh(
+      new THREE.ConeGeometry(streamRadius * 1.15, streamLength * 0.22, 18),
+      capMaterial,
+    );
+    cap.position.y = streamLength * 0.42;
+    streamGroup.add(cap);
+
+    const rings = Array.from({ length: 3 }, (_, index) => {
+      const ringMaterial = new THREE.MeshBasicMaterial({
+        color: "#f3feff",
+        transparent: true,
+        opacity: 0.24,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(streamRadius * 1.28, 0.06, 10, 32),
+        ringMaterial,
+      );
+      ring.rotation.x = Math.PI / 2;
+      streamGroup.add(ring);
+      return { ring, ringMaterial, offset: index / 3 };
+    });
+
+    group.add(streamGroup);
+    scene.add(group);
+    return {
+      flowVolume,
+      shellMaterial,
+      beamMaterial,
+      capMaterial,
+      rings,
+      streamLength,
+    };
+  });
+
+  const magnetVisuals = level.magnets.map((magnet) => {
+    const { group, coreMaterial, core, cageMaterial, cage, ringMaterial, ring, fieldMaterial, field, shard } =
+      createMagnetVisual(magnet);
+    group.position.set(magnet.position[0], magnet.position[1], magnet.position[2]);
+    scene.add(group);
+    return {
+      magnet,
+      group,
+      coreMaterial,
+      core,
+      cageMaterial,
+      cage,
+      ringMaterial,
+      ring,
+      fieldMaterial,
+      field,
+      shard,
+    };
+  });
+
+  const hazardVisuals = level.hazards.map((hazard) => {
+    const size = [
+      hazard.max[0] - hazard.min[0],
+      hazard.max[1] - hazard.min[1],
+      hazard.max[2] - hazard.min[2],
+    ] as const;
+    const center = [
+      (hazard.min[0] + hazard.max[0]) * 0.5,
+      (hazard.min[1] + hazard.max[1]) * 0.5,
+      (hazard.min[2] + hazard.max[2]) * 0.5,
+    ] as const;
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(size[0], size[1], size[2]),
+      new THREE.MeshBasicMaterial({
+        color: "#ff576a",
+        transparent: true,
+        opacity: 0.26,
+      }),
+    );
+    mesh.position.set(center[0], center[1], center[2]);
+    scene.add(mesh);
+    return mesh;
+  });
+
+  const checkpointVisuals = level.checkpoints.map((checkpoint) => {
+    const group = new THREE.Group();
+    group.position.set(
+      checkpoint.position[0],
+      checkpoint.position[1],
+      checkpoint.position[2],
+    );
+
+    const ringMaterial = new THREE.MeshBasicMaterial({
+      color: "#79f2ff",
+      transparent: true,
+      opacity: 0.42,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(checkpoint.radius * 0.68, 0.14, 12, 48),
+      ringMaterial,
+    );
+    ring.rotation.x = Math.PI / 2;
+    group.add(ring);
+
+    const beamMaterial = new THREE.MeshBasicMaterial({
+      color: "#79f2ff",
+      transparent: true,
+      opacity: 0.18,
+      depthWrite: false,
+    });
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(
+        checkpoint.radius * 0.4,
+        checkpoint.radius * 0.64,
+        4.2,
+        20,
+        1,
+        true,
+      ),
+      beamMaterial,
+    );
+    beam.position.y = -2.1;
+    group.add(beam);
+
+    const marker = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.7, 0),
+      new THREE.MeshStandardMaterial({
+        color: "#b9feff",
+        roughness: 0.18,
+        metalness: 0.62,
+        emissive: "#79f2ff",
+        emissiveIntensity: 0.75,
+      }),
+    );
+    marker.castShadow = true;
+    marker.position.y = 0.95;
+    group.add(marker);
+
+    scene.add(group);
+    return { checkpoint, group, ringMaterial, beamMaterial, marker };
+  });
+
+  const movingHazardVisuals = level.movingHazards.map((hazard) => {
+    const group = new THREE.Group();
+    const coreMaterial = new THREE.MeshStandardMaterial({
+      color: hazard.color,
+      roughness: 0.14,
+      metalness: 0.72,
+      emissive: new THREE.Color(hazard.color).multiplyScalar(0.85),
+      emissiveIntensity: 1,
+      transparent: true,
+      opacity: 0.88,
+    });
+    const core = new THREE.Mesh(
+      new THREE.BoxGeometry(hazard.size[0], hazard.size[1], hazard.size[2]),
+      coreMaterial,
+    );
+    core.castShadow = true;
+    group.add(core);
+
+    const shellMaterial = new THREE.MeshBasicMaterial({
+      color: "#ffd3db",
+      transparent: true,
+      opacity: 0.16,
+      wireframe: true,
+    });
+    const shell = new THREE.Mesh(
+      new THREE.BoxGeometry(
+        hazard.size[0] + 0.3,
+        hazard.size[1] + 0.3,
+        hazard.size[2] + 0.3,
+      ),
+      shellMaterial,
+    );
+    group.add(shell);
+
+    scene.add(group);
+    return { hazard, group, coreMaterial, shellMaterial };
+  });
+
+  const goalGroup = new THREE.Group();
+  const goalRingMaterial = new THREE.MeshStandardMaterial({
+    color: "#ffbb6f",
+    roughness: 0.1,
+    metalness: 0.62,
+    emissive: "#ffb66a",
+    emissiveIntensity: 0.65,
+  });
+  const goalRing = new THREE.Mesh(
+    new THREE.TorusGeometry(level.goal.radius, 0.26, 16, 48),
+    goalRingMaterial,
+  );
+  goalRing.rotation.x = Math.PI / 2;
+  goalGroup.add(goalRing);
+
+  const goalBeamMaterial = new THREE.MeshBasicMaterial({
+    color: "#ffd39f",
+    transparent: true,
+    opacity: 0.22,
+  });
+  const goalBeam = new THREE.Mesh(
+    new THREE.CylinderGeometry(
+      level.goal.radius * 0.55,
+      level.goal.radius * 0.55,
+      5.4,
+      24,
+      1,
+      true,
+    ),
+    goalBeamMaterial,
+  );
+  goalBeam.position.y = -2.7;
+  goalGroup.add(goalBeam);
+  goalGroup.position.set(level.goal.position[0], level.goal.position[1], level.goal.position[2]);
+  scene.add(goalGroup);
+  const routeBackdrop = createRouteBackdrop(scene, level);
+
+  return {
+    setPlayerSkin(palette) {
+      applyPlayerSkin(palette);
+    },
+    setPlayerTrail(trail) {
+      applyPlayerTrail(trail);
+    },
+    update({
+      elapsedSeconds,
+      playerPosition,
+      playerRotation,
+      speed,
+      surging,
+      collectedPickupIds,
+      collectedPowerupIds,
+      collectedTimeBonusIds,
+      collectedEggIds,
+      activatedCheckpointIds,
+      activeCheckpointId,
+      activeBumperId,
+      activeTeleporterId,
+      activeFanId,
+      armedTrapdoorIds,
+      openTrapdoorIds,
+      heldPowerupType,
+      activePowerupType,
+      activePowerupTimer,
+      activeFlowVolumeId,
+      activeMagnetId,
+      activePulseBeaconId,
+      goalUnlocked,
+      ghostVisible,
+      ghostPosition,
+      ghostRotation,
+      ghostPowerupType,
+    }) {
+      const megaActive = activePowerupType === "megaMarble";
+      const shockwaveActive = activePowerupType === "shockwave";
+      const playerScale = megaActive ? 1.62 : 1;
+      playerMesh.position.set(playerPosition.x, playerPosition.y, playerPosition.z);
+      playerMesh.quaternion.set(
+        playerRotation.x,
+        playerRotation.y,
+        playerRotation.z,
+        playerRotation.w,
+      );
+      playerMesh.scale.setScalar(playerScale);
+
+      playerGlow.position.set(
+        playerPosition.x,
+        playerPosition.y - level.playerRadius + 0.08,
+        playerPosition.z,
+      );
+      playerGlow.scale.setScalar((1 + Math.min(speed / 20, 1.2)) * (megaActive ? 1.25 : 1));
+      playerGlowMaterial.opacity = surging ? 0.78 : 0.28 + Math.min(speed / 35, 0.22);
+
+      playerLight.position.set(playerPosition.x, playerPosition.y + 1.1 * playerScale, playerPosition.z);
+      playerLight.intensity =
+        megaActive ? 2.35 : surging ? 2.8 : 1.25 + Math.min(speed / 14, 0.9);
+      playerLight.color.set(
+        activePowerupType === "gyrocopter"
+          ? "#8cf4ff"
+        : activePowerupType === "gravityModifier"
+            ? "#b1a4ff"
+          : activePowerupType === "shockAbsorber"
+            ? "#83ffd5"
+        : activePowerupType === "superSpeed"
+            ? "#ffb86f"
+          : activePowerupType === "shockwave"
+            ? "#ff8cb2"
+          : activePowerupType === "megaMarble"
+            ? "#8cff90"
+          : surging
+            ? "#79f2ff"
+            : currentSkin.lightColor,
+      );
+
+      playerMaterial.emissive.set(
+        activePowerupType === "gyrocopter"
+          ? "#8cf4ff"
+        : activePowerupType === "gravityModifier"
+            ? "#a99aff"
+          : activePowerupType === "shockAbsorber"
+            ? "#7deccc"
+        : activePowerupType === "superSpeed"
+            ? "#ffb86f"
+          : activePowerupType === "shockwave"
+            ? "#ff74a4"
+          : activePowerupType === "megaMarble"
+            ? "#8cff90"
+          : heldPowerupType === "superBounce"
+            ? "#ffc16b"
+          : heldPowerupType === "shockAbsorber"
+            ? "#7eeace"
+          : heldPowerupType === "gravityModifier"
+            ? "#b3a4ff"
+          : heldPowerupType === "superJump"
+            ? "#ffd873"
+          : heldPowerupType === "superSpeed"
+              ? "#ffb86f"
+            : heldPowerupType === "shockwave"
+              ? "#ff9dbf"
+            : heldPowerupType === "megaMarble"
+              ? "#8cff90"
+            : surging
+              ? "#79f2ff"
+              : currentSkin.emissiveColor,
+      );
+      playerMaterial.emissiveIntensity =
+        activePowerupType === "gyrocopter"
+          ? 1.3
+        : activePowerupType === "gravityModifier"
+            ? 1.18
+          : activePowerupType === "shockAbsorber"
+            ? 1.08
+        : activePowerupType === "superSpeed"
+            ? 1.22
+          : activePowerupType === "shockwave"
+            ? 1.28
+          : activePowerupType === "megaMarble"
+            ? 1.1
+          : surging
+            ? 1.15
+            : 0.35 + Math.min(speed / 20, 0.35);
+
+      const trailStrength = Math.min(1, speed / 16);
+      const trailVisible = trailStrength > 0.08;
+      const trailLift = 0.08 + playerScale * 0.06;
+      const trailLerp = 0.2 + trailStrength * 0.22;
+
+      trailNodes.forEach(({ mesh, material }, index) => {
+        const source = index === 0 ? playerMesh.position : trailNodes[index - 1].mesh.position;
+        mesh.visible = trailVisible;
+
+        if (!trailVisible) {
+          mesh.position.set(playerMesh.position.x, playerMesh.position.y + trailLift, playerMesh.position.z);
+          material.opacity = Math.max(0, material.opacity - 0.08);
+          return;
+        }
+
+        trailTarget.set(source.x, source.y + trailLift, source.z);
+        mesh.position.lerp(trailTarget, trailLerp);
+        mesh.scale.setScalar(
+          (0.22 + trailStrength * 0.26 - index * 0.018) * currentTrail.spread * playerScale,
+        );
+        material.opacity = Math.max(
+          0,
+          0.34 * trailStrength * (1 - index / trailNodes.length) +
+            Math.sin(elapsedSeconds * currentTrail.pulseSpeed + index * 0.45) * 0.04,
+        );
+      });
+
+      gyroRing.visible = activePowerupType === "gyrocopter";
+      if (gyroRing.visible) {
+        gyroRing.position.set(playerPosition.x, playerPosition.y + 0.25, playerPosition.z);
+        gyroRing.scale.setScalar(playerScale);
+        gyroRing.rotation.z = elapsedSeconds * 4.5;
+      }
+
+      speedAura.visible = activePowerupType === "superSpeed";
+      if (speedAura.visible) {
+        speedAura.position.set(playerPosition.x, playerPosition.y + 0.2, playerPosition.z);
+        speedRings.forEach((ring, index) => {
+          ring.rotation.z = elapsedSeconds * (5.5 + index * 1.3);
+          ring.position.y = Math.sin(elapsedSeconds * (4 + index) + index) * 0.18;
+          ring.scale.setScalar(1 + Math.sin(elapsedSeconds * (6 + index * 0.8)) * 0.08);
+        });
+      }
+
+      megaShell.visible = megaActive;
+      if (megaShell.visible) {
+        megaShell.position.set(playerPosition.x, playerPosition.y + 0.16, playerPosition.z);
+        megaRing.rotation.z = elapsedSeconds * 2.1;
+        megaCore.scale.setScalar(1 + Math.sin(elapsedSeconds * 5.5) * 0.05);
+      }
+
+      shockwaveBurst.visible = shockwaveActive;
+      if (shockwaveBurst.visible) {
+        const burstProgress = 1 - Math.min(1, activePowerupTimer / 0.72);
+        shockwaveBurst.position.set(playerPosition.x, playerPosition.y, playerPosition.z);
+        shockwaveShell.scale.setScalar(1.04 + burstProgress * 0.42);
+        shockwaveShellMaterial.opacity = 0.18 * (1 - burstProgress);
+        shockwaveRing.rotation.z = elapsedSeconds * 8.2;
+        shockwaveRing.scale.setScalar(0.92 + burstProgress * 0.98);
+        shockwaveRingMaterial.opacity = 0.7 * (1 - burstProgress * 0.52);
+        shockwaveRipple.scale.setScalar(0.94 + burstProgress * 1.12);
+        shockwaveRippleMaterial.opacity = 0.34 * (1 - burstProgress);
+      }
+
+      ghostMesh.visible = ghostVisible && ghostPosition !== null && ghostRotation !== null;
+      ghostRing.visible = ghostMesh.visible;
+      if (ghostMesh.visible && ghostPosition && ghostRotation) {
+        const ghostScale = ghostPowerupType === "megaMarble" ? 1.62 : 1;
+        ghostMesh.position.set(ghostPosition.x, ghostPosition.y, ghostPosition.z);
+        ghostMesh.quaternion.set(
+          ghostRotation.x,
+          ghostRotation.y,
+          ghostRotation.z,
+          ghostRotation.w,
+        );
+        ghostMesh.scale.setScalar(ghostScale);
+        ghostRing.position.set(ghostPosition.x, ghostPosition.y - level.playerRadius * 0.82, ghostPosition.z);
+        ghostRing.scale.setScalar(ghostScale);
+        ghostRing.rotation.z = elapsedSeconds * 1.75;
+      }
+
+      movingPlatformVisuals.forEach(({ body, group }) => {
+        const translation = body.translation();
+        const rotation = body.rotation();
+        group.position.set(translation.x, translation.y, translation.z);
+        group.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
+      });
+
+      pickupVisuals.forEach(({ pickup, group, ring }, index) => {
+        const isCollected = collectedPickupIds.has(pickup.id);
+        group.visible = !isCollected;
+
+        if (!isCollected) {
+          group.rotation.y = elapsedSeconds * 1.8 + index * 0.5;
+          group.position.y = pickup.position[1] + Math.sin(elapsedSeconds * 3 + index) * 0.35;
+          ring.rotation.z = elapsedSeconds * 2.4;
+        }
+      });
+
+      powerupVisuals.forEach(({ powerup, group, core, outerRing, accent }, index) => {
+        const collected = collectedPowerupIds.has(powerup.id);
+        group.visible = !collected;
+
+        if (!collected) {
+          group.rotation.y = elapsedSeconds * (1.6 + index * 0.22);
+          group.position.y = powerup.position[1] + Math.sin(elapsedSeconds * 3.4 + index) * 0.28;
+          outerRing.rotation.z = elapsedSeconds * (2.1 + index * 0.18);
+          accent.rotation.y +=
+            powerup.type === "superJump"
+              ? 0.045
+              : powerup.type === "superSpeed"
+                ? 0.08
+                : powerup.type === "shockwave"
+                  ? 0.11
+                  : 0.025;
+          core.scale.setScalar(
+            powerup.type === "superJump"
+              ? 1 + Math.sin(elapsedSeconds * 6 + index) * 0.08
+              : powerup.type === "superSpeed"
+                ? 1 + Math.sin(elapsedSeconds * 7 + index) * 0.06
+                : powerup.type === "megaMarble"
+                  ? 1 + Math.sin(elapsedSeconds * 4.4 + index) * 0.07
+                  : powerup.type === "shockwave"
+                    ? 1 + Math.sin(elapsedSeconds * 8.2 + index) * 0.1
+                    : 1 + Math.sin(elapsedSeconds * 5 + index) * 0.05,
+          );
+        }
+      });
+
+      timeBonusVisuals.forEach(({ timeBonus, group, halo, minuteHand, hourHand, jewel }, index) => {
+        const collected = collectedTimeBonusIds.has(timeBonus.id);
+        group.visible = !collected;
+
+        if (!collected) {
+          group.rotation.y = elapsedSeconds * (1.2 + index * 0.18);
+          group.position.y = timeBonus.position[1] + Math.sin(elapsedSeconds * 4 + index) * 0.22;
+          halo.rotation.z = elapsedSeconds * (2.4 + index * 0.22);
+          minuteHand.rotation.z = -elapsedSeconds * (1.9 + index * 0.16);
+          hourHand.rotation.z = Math.PI / 4 - elapsedSeconds * (0.9 + index * 0.1);
+          jewel.scale.setScalar(1 + Math.sin(elapsedSeconds * 6 + index) * 0.14);
+        }
+      });
+
+      eggVisuals.forEach(({ egg, group, shell, halo, haloMaterial, tracer }, index) => {
+        const collected = collectedEggIds.has(egg.id);
+        group.visible = !collected;
+
+        if (!collected) {
+          group.rotation.y = elapsedSeconds * (1.4 + index * 0.16);
+          group.position.y = egg.position[1] + Math.sin(elapsedSeconds * 3.6 + index) * 0.18;
+          shell.scale.setScalar(1 + Math.sin(elapsedSeconds * 5.5 + index) * 0.06);
+          halo.rotation.z = elapsedSeconds * (1.8 + index * 0.14);
+          haloMaterial.opacity = 0.4 + Math.sin(elapsedSeconds * 4.2 + index) * 0.12;
+          tracer.rotation.z = Math.sin(elapsedSeconds * 3.2 + index) * 0.22;
+        }
+      });
+
+      boostVisuals.forEach(({ group, ring }, index) => {
+        ring.rotation.z = elapsedSeconds * (2.6 + index * 0.18);
+        group.position.y =
+          level.boostPads[index].position[1] + Math.sin(elapsedSeconds * 4.2 + index) * 0.05;
+      });
+
+      bumperVisuals.forEach(
+        ({ bumper, group, shellMaterial, cageMaterial, ring, spikes }, index) => {
+          const active = activeBumperId === bumper.id;
+          group.rotation.y = elapsedSeconds * (0.8 + index * 0.14);
+          group.position.y = bumper.position[1] + Math.sin(elapsedSeconds * 2.8 + index) * 0.08;
+          ring.rotation.z = elapsedSeconds * (2.1 + index * 0.2);
+          shellMaterial.emissiveIntensity = active ? 1.6 : 0.9 + Math.sin(elapsedSeconds * 5 + index) * 0.16;
+          cageMaterial.opacity = active ? 0.5 : 0.22 + Math.sin(elapsedSeconds * 4 + index) * 0.04;
+          spikes.forEach((spike, spikeIndex) => {
+            spike.position.y = Math.sin(elapsedSeconds * 4.6 + spikeIndex + index) * 0.06;
+            spike.rotation.x = Math.sin(elapsedSeconds * 3.2 + spikeIndex) * 0.12;
+          });
+        },
+      );
+
+      trapdoorVisuals.forEach(
+        (
+          {
+            trapdoor,
+            frameMaterial,
+            panel,
+            panelMaterial,
+            stripeMaterial,
+            stripes,
+            ring,
+          },
+          index,
+        ) => {
+          const armed = armedTrapdoorIds.has(trapdoor.id);
+          const open = openTrapdoorIds.has(trapdoor.id);
+          const wobble = armed && !open ? Math.sin(elapsedSeconds * 24 + index) * 0.04 : 0;
+          const sink = open ? trapdoor.size[1] * 1.45 : armed ? trapdoor.size[1] * 0.16 : 0;
+
+          panel.position.y = trapdoor.size[1] * 0.12 - sink;
+          panel.rotation.x = open ? -1.08 : wobble;
+          panelMaterial.emissiveIntensity = open
+            ? 0.12
+            : armed
+              ? 1.18
+              : 0.42 + Math.sin(elapsedSeconds * 4.4 + index) * 0.08;
+          frameMaterial.emissiveIntensity = open ? 0.14 : armed ? 0.56 : 0.28;
+          stripeMaterial.opacity = open ? 0.08 : armed ? 0.86 : 0.34;
+          ring.position.y = trapdoor.size[1] * 0.76 - (open ? trapdoor.size[1] * 0.8 : 0);
+          ring.rotation.z = elapsedSeconds * (armed ? 5.8 : 2.2) + index * 0.2;
+          ring.scale.setScalar(open ? 0.84 : armed ? 1.08 : 1);
+          stripes.forEach((stripe, stripeIndex) => {
+            stripe.position.y =
+              trapdoor.size[1] * 0.64 - (open ? trapdoor.size[1] * 0.72 : 0) +
+              Math.sin(elapsedSeconds * 12 + stripeIndex + index) * (armed && !open ? 0.03 : 0);
+          });
+        },
+      );
+
+      fanVisuals.forEach(
+        (
+          { fan, group, housingMaterial, bladeGroup, blades, ringMaterial, ring, plumeMaterial, plume },
+          index,
+        ) => {
+          const active = activeFanId === fan.id;
+          group.rotation.y = elapsedSeconds * (0.35 + index * 0.08);
+          bladeGroup.rotation.y = elapsedSeconds * (active ? 18 : 10);
+          housingMaterial.emissiveIntensity = active ? 1.02 : 0.52;
+          ringMaterial.opacity = active ? 0.48 : 0.22;
+          ring.rotation.z = elapsedSeconds * (active ? 4.8 : 2.1);
+          plumeMaterial.opacity = active ? 0.34 : 0.14;
+          plume.scale.y = active ? 1.12 : 0.92 + Math.sin(elapsedSeconds * 3 + index) * 0.04;
+          blades.forEach((blade, bladeIndex) => {
+            blade.position.y = Math.sin(elapsedSeconds * 6 + bladeIndex + index) * 0.02;
+          });
+        },
+      );
+
+      pulseBeaconVisuals.forEach(
+        ({ beacon, coreMaterial, core, haloMaterial, halo, waveMaterial, wave }, index) => {
+          const pulse = getPulseBeaconWindow(elapsedSeconds, beacon);
+          const active = activePulseBeaconId === beacon.id;
+          core.rotation.y = elapsedSeconds * (2.4 + index * 0.16);
+          coreMaterial.emissiveIntensity = active
+            ? 1.45
+            : pulse.active
+              ? 1.05
+              : 0.54 + Math.sin(elapsedSeconds * 4.6 + index) * 0.08;
+          halo.rotation.z = elapsedSeconds * (2.8 + index * 0.12);
+          haloMaterial.opacity = active ? 0.62 : pulse.active ? 0.44 : 0.24;
+          const waveScale = pulse.active
+            ? 0.9 + pulse.windowProgress * 1.35
+            : 0.84 + Math.sin(elapsedSeconds * 2.2 + index) * 0.04;
+          wave.scale.setScalar(waveScale);
+          waveMaterial.opacity = pulse.active ? 0.36 * (1 - pulse.windowProgress) : 0.1;
+        },
+      );
+
+      teleporterVisuals.forEach(
+        ({ teleporter, ringMaterial, ring, columnMaterial, coreMaterial, core }, index) => {
+          const active = activeTeleporterId === teleporter.id;
+          ring.rotation.z = elapsedSeconds * (2.8 + index * 0.14);
+          ringMaterial.emissiveIntensity = active
+            ? 1.35
+            : 0.62 + Math.sin(elapsedSeconds * 4.4 + index) * 0.08;
+          columnMaterial.opacity = active ? 0.32 : 0.16 + Math.sin(elapsedSeconds * 2.8 + index) * 0.03;
+          core.position.y = Math.sin(elapsedSeconds * 4.2 + index) * 0.14;
+          core.scale.setScalar(active ? 1.18 : 0.94 + Math.sin(elapsedSeconds * 5.8 + index) * 0.06);
+          coreMaterial.opacity = active ? 0.8 : 0.5;
+        },
+      );
+
+      flowVolumeVisuals.forEach(
+        ({ flowVolume, shellMaterial, beamMaterial, capMaterial, rings, streamLength }, index) => {
+          const active = activeFlowVolumeId === flowVolume.id;
+          shellMaterial.opacity =
+            (active ? 0.32 : 0.12) + Math.sin(elapsedSeconds * 2.4 + index) * 0.03;
+          beamMaterial.opacity = active ? 0.34 : 0.16;
+          capMaterial.emissiveIntensity = active ? 1.05 : 0.5;
+
+          rings.forEach(({ ring, ringMaterial, offset }, ringIndex) => {
+            const travel = ((elapsedSeconds * (active ? 1.65 : 1.1) + offset) % 1) - 0.5;
+            ring.position.y = travel * streamLength;
+            ring.scale.setScalar(active ? 1.08 : 0.96 + Math.sin(elapsedSeconds * 3 + ringIndex) * 0.04);
+            ringMaterial.opacity = active ? 0.5 : 0.24;
+          });
+        },
+      );
+
+      magnetVisuals.forEach(
+        ({ magnet, group, coreMaterial, core, cageMaterial, cage, ringMaterial, ring, fieldMaterial, field, shard }, index) => {
+          const active = activeMagnetId === magnet.id;
+          const position =
+            magnet.axis && magnet.amplitude && magnet.speed
+              ? getOscillatingPosition(
+                  magnet.position,
+                  magnet.axis,
+                  magnet.amplitude,
+                  magnet.speed,
+                  magnet.phase,
+                  elapsedSeconds,
+                )
+              : magnet.position;
+
+          group.position.set(position[0], position[1], position[2]);
+          group.rotation.y = elapsedSeconds * (magnet.mode === "pull" ? 1.8 : -1.8) + index * 0.22;
+          core.scale.setScalar(active ? 1.18 : 0.94 + Math.sin(elapsedSeconds * 4.6 + index) * 0.05);
+          coreMaterial.emissiveIntensity = active
+            ? 1.32
+            : 0.82 + Math.sin(elapsedSeconds * 4.2 + index) * 0.12;
+          cageMaterial.opacity = active ? 0.3 : 0.14 + Math.sin(elapsedSeconds * 2.4 + index) * 0.03;
+          cage.scale.setScalar(active ? 1.04 : 1);
+          ring.rotation.z = elapsedSeconds * (active ? 5.4 : 2.6);
+          ring.scale.setScalar(active ? 1.12 : 0.96);
+          ringMaterial.opacity = active ? 0.66 : 0.3;
+          field.scale.setScalar(active ? 1.08 : 0.92 + Math.sin(elapsedSeconds * 3.4 + index) * 0.05);
+          fieldMaterial.opacity = active ? 0.24 : 0.1;
+          shard.position.x = Math.cos(elapsedSeconds * 2.8 + index) * magnet.radius * 0.38;
+          shard.position.z = Math.sin(elapsedSeconds * 2.8 + index) * magnet.radius * 0.38;
+        },
+      );
+
+      hazardVisuals.forEach((mesh, index) => {
+        const material = mesh.material as THREE.MeshBasicMaterial;
+        material.opacity = 0.18 + Math.sin(elapsedSeconds * 5 + index) * 0.08 + 0.1;
+      });
+
+      checkpointVisuals.forEach(
+        ({ checkpoint, group, ringMaterial, beamMaterial, marker }, index) => {
+          const activated = activatedCheckpointIds.has(checkpoint.id);
+          const isActive = activeCheckpointId === checkpoint.id;
+
+          group.rotation.y = elapsedSeconds * (0.65 + index * 0.08);
+          marker.rotation.y = elapsedSeconds * (2.2 + index * 0.18);
+          marker.position.y = 0.95 + Math.sin(elapsedSeconds * 3 + index) * 0.2;
+
+          const color = isActive
+            ? "#c3ff5f"
+            : activated
+              ? "#9ef8ff"
+              : "#79f2ff";
+          ringMaterial.color.set(color);
+          ringMaterial.opacity = isActive ? 0.76 : activated ? 0.5 : 0.28;
+          beamMaterial.color.set(color);
+          beamMaterial.opacity = isActive ? 0.28 : activated ? 0.18 : 0.12;
+          (
+            marker.material as THREE.MeshStandardMaterial
+          ).emissive.set(isActive ? "#baff62" : activated ? "#79f2ff" : "#3ad9ff");
+          (
+            marker.material as THREE.MeshStandardMaterial
+          ).emissiveIntensity = isActive ? 1.2 : activated ? 0.9 : 0.55;
+        },
+      );
+
+      movingHazardVisuals.forEach(
+        ({ hazard, group, coreMaterial, shellMaterial }, index) => {
+          const position = getOscillatingPosition(
+            hazard.basePosition,
+            hazard.axis,
+            hazard.amplitude,
+            hazard.speed,
+            hazard.phase,
+            elapsedSeconds,
+          );
+
+          group.position.set(position[0], position[1], position[2]);
+          group.rotation.y = elapsedSeconds * (1.1 + index * 0.18);
+          coreMaterial.emissiveIntensity = 0.82 + Math.sin(elapsedSeconds * 7 + index) * 0.16;
+          shellMaterial.opacity = 0.12 + Math.sin(elapsedSeconds * 6 + index) * 0.04;
+        },
+      );
+
+      goalGroup.rotation.y = elapsedSeconds * 0.85;
+      goalRingMaterial.color.set(goalUnlocked ? "#c8ff7b" : "#ffbb6f");
+      goalRingMaterial.emissive.set(goalUnlocked ? "#9cff4f" : "#ffb66a");
+      goalRingMaterial.emissiveIntensity = goalUnlocked ? 1.05 : 0.62;
+      goalBeamMaterial.color.set(goalUnlocked ? "#c8ff7b" : "#ffd39f");
+      goalBeamMaterial.opacity = goalUnlocked ? 0.36 : 0.2;
+
+      routeBackdrop.update(elapsedSeconds);
+    },
+  };
+}
