@@ -5,6 +5,9 @@ export interface ForgeHudHandle {
   setMessage(message: string | null): void;
   setCrosshairArmed(armed: boolean): void;
   setValidation(result: ForgeValidationResult): void;
+  setComplexity(count: number): void;
+  setUndoDepth(undo: number, redo: number): void;
+  setDirty(dirty: boolean): void;
   dispose(): void;
 }
 
@@ -16,6 +19,11 @@ export function createForgeHud(host: HTMLElement): ForgeHudHandle {
     <div class="forge-hud__mode" data-forge-mode>Build</div>
     <div class="forge-hud__message" data-forge-message hidden></div>
     <div class="forge-hud__warning" data-forge-warning hidden></div>
+    <div class="forge-hud__meters">
+      <div class="forge-hud__meter" data-forge-complexity>0 objects</div>
+      <div class="forge-hud__meter" data-forge-undo>Undo: 0</div>
+      <div class="forge-hud__meter" data-forge-dirty hidden>Unsaved</div>
+    </div>
   `;
   host.appendChild(root);
 
@@ -48,6 +56,17 @@ export function createForgeHud(host: HTMLElement): ForgeHudHandle {
       warningEl.hidden = false;
       warningEl.dataset.tone = result.schemaValid ? "warn" : "error";
       warningEl.textContent = result.messages[0];
+    },
+    setComplexity(count) {
+      const el = root.querySelector<HTMLElement>("[data-forge-complexity]")!;
+      el.textContent = `${count} objects`;
+      el.dataset.load = count > 600 ? "extreme" : count > 300 ? "heavy" : "ok";
+    },
+    setUndoDepth(undo, redo) {
+      root.querySelector<HTMLElement>("[data-forge-undo]")!.textContent = `Undo ${undo} · Redo ${redo}`;
+    },
+    setDirty(dirty) {
+      (root.querySelector<HTMLElement>("[data-forge-dirty]")!).hidden = !dirty;
     },
     dispose() {
       root.remove();

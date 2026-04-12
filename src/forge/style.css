@@ -413,3 +413,35 @@
   opacity: 0.4;
   cursor: not-allowed;
 }
+
+.forge-hud__meters {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.forge-hud__meter {
+  padding: 4px 10px;
+  background: rgba(0, 0, 0, 0.55);
+  border-radius: 6px;
+  font-size: 11px;
+  color: #e8ecf6;
+}
+
+.forge-hud__meter[data-load="heavy"] {
+  background: rgba(180, 140, 20, 0.85);
+  color: #fff7d2;
+}
+
+.forge-hud__meter[data-load="extreme"] {
+  background: rgba(200, 40, 50, 0.9);
+  color: #fff0f1;
+}
+
+[data-forge-dirty] {
+  background: rgba(180, 90, 20, 0.85) !important;
+  color: #ffe1c2 !important;
+}

@@ -64,6 +64,28 @@ interface FlyInputState extends FlycamInput {}
 
 const AUTOSAVE_DELAY_MS = 1400;
 
+function computeComplexity(level: SerializedLevelDefinition): number {
+  return (
+    level.platforms.length +
+    level.movingPlatforms.length +
+    level.pickups.length +
+    level.powerups.length +
+    level.timeBonuses.length +
+    level.bumpers.length +
+    level.trapdoors.length +
+    level.fans.length +
+    level.pulseBeacons.length +
+    level.teleporters.length +
+    level.boostPads.length +
+    level.flowVolumes.length +
+    level.hazards.length +
+    level.movingHazards.length +
+    level.checkpoints.length +
+    (level.eggs?.length ?? 0) +
+    (level.magnets?.length ?? 0)
+  );
+}
+
 export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
   const flycam = createFlycam(deps.camera);
   const hud = createForgeHud(deps.hudHost);
@@ -122,6 +144,9 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
       lastValidation = validateForgeLevel(nextSerialized);
       hud.setValidation(lastValidation);
       dirty = true;
+      hud.setComplexity(computeComplexity(nextSerialized));
+      hud.setUndoDepth(commandStack.undoDepth(), commandStack.redoDepth());
+      hud.setDirty(dirty);
     },
   );
 
@@ -294,6 +319,7 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     });
     clearForgeAutosave();
     dirty = false;
+    hud.setDirty(false);
     hud.setMessage("Saved.");
     setTimeout(() => hud.setMessage(null), 1600);
   }
@@ -319,6 +345,7 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     openEntryName = meta.name;
     clearForgeAutosave();
     dirty = false;
+    hud.setDirty(false);
     hud.setMessage(`Saved as "${trimmed}".`);
     setTimeout(() => hud.setMessage(null), 1600);
   }
@@ -332,6 +359,10 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     0,
     -0.4,
   );
+  // Initialize HUD meters with current level state
+  hud.setComplexity(computeComplexity(currentSerialized));
+  hud.setUndoDepth(commandStack.undoDepth(), commandStack.redoDepth());
+  hud.setDirty(dirty);
   // Enter build sub-state to initialize: marble frozen, flycam enabled, HUD set.
   enterBuild();
   hud.setValidation(lastValidation);
