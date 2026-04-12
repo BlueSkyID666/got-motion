@@ -1800,6 +1800,19 @@ export async function createGame(surface: HTMLElement): Promise<void> {
         createForgeLibrary().deleteEntry(id);
         forgeHub?.refresh();
       },
+      onDownloadEntry: (id) => {
+        const entry = createForgeLibrary().loadEntry(id);
+        if (!entry) return;
+        const blob = new Blob([JSON.stringify(entry.level, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `${entry.name.replace(/\s+/g, "-")}.level.json`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+      },
       onImportFile: async (file) => {
         const text = await file.text();
         try {

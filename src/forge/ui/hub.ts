@@ -7,6 +7,7 @@ export interface HubActions {
   onPlayEntry(entryId: string): void;
   onDeleteEntry(entryId: string): void;
   onImportFile(file: File): void;
+  onDownloadEntry(entryId: string): void;
   onCancel(): void;
   onRecoverAutosave(snapshot: ForgeAutosaveSnapshot): void;
 }
@@ -87,6 +88,7 @@ export function createForgeHub(actions: HubActions): HubHandle {
       const id = card.dataset.hubEntry!;
       card.querySelector("[data-hub-open]")?.addEventListener("click", () => actions.onOpenEntry(id));
       card.querySelector("[data-hub-play]")?.addEventListener("click", () => actions.onPlayEntry(id));
+      card.querySelector("[data-hub-download]")?.addEventListener("click", () => actions.onDownloadEntry(id));
       card.querySelector("[data-hub-delete]")?.addEventListener("click", () => {
         if (window.confirm(`Delete "${entries.find((e) => e.id === id)?.name}"?`)) {
           actions.onDeleteEntry(id);
@@ -115,6 +117,7 @@ export function createForgeHub(actions: HubActions): HubHandle {
           <div class="forge-hub__entry-actions">
             <button type="button" data-hub-open>Open</button>
             <button type="button" data-hub-play>Play</button>
+            <button type="button" data-hub-download>Download</button>
             <button type="button" data-hub-delete class="forge-hub__danger">Delete</button>
           </div>
         </div>

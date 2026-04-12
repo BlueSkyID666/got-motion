@@ -3,7 +3,7 @@ import { Raycaster, Vector2, Vector3 } from "three";
 import type { Object3D, PerspectiveCamera, Scene, WebGLRenderer } from "three";
 import type { LevelDefinition } from "../game/content/types";
 import type { SerializedLevelDefinition } from "../game/content/serialized/schema";
-import { deserializeSerializedLevel } from "../game/content/serialized/schema";
+import { deserializeSerializedLevel, cloneSerializedLevel, validateSerializedLevelDefinition } from "../game/content/serialized/schema";
 import type { WorldVisuals } from "../render/objects/createWorldVisuals";
 import { createFlycam, type FlycamInput } from "./flycam";
 import { createForgeHud } from "./ui/hud";
@@ -306,6 +306,48 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
   // Enter build sub-state to initialize: marble frozen, flycam enabled, HUD set.
   enterBuild();
 
+  function downloadCurrentLevel(): void {
+    const name = openEntryName ?? currentSerialized.id ?? "untitled-forge-level";
+    const blob = new Blob([JSON.stringify(currentSerialized, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${name}.level.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    hud.setMessage(`Exported: ${link.download}`);
+    setTimeout(() => hud.setMessage(null), 1800);
+  }
+
+  function openFileReplace(): void {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json,.level.json,application/json";
+    input.addEventListener("change", async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        const validated = validateSerializedLevelDefinition(parsed);
+        currentSerialized = cloneSerializedLevel(validated);
+        currentRuntime = deserializeSerializedLevel(currentSerialized);
+        deps.worldVisuals.syncLevel(currentRuntime);
+        commandStack.clear();
+        selection = null;
+        inspector.setSelection(null);
+        openEntryId = null;
+        openEntryName = file.name.replace(/\.(level\.)?json$/i, "");
+        hud.setMessage(`Loaded: ${file.name}`);
+        setTimeout(() => hud.setMessage(null), 1800);
+      } catch (error) {
+        window.alert(`Failed to open file: ${(error as Error).message}`);
+      }
+    });
+    input.click();
+  }
+
   function handleKeyDown(event: KeyboardEvent): boolean {
     // These keys are active in both sub-states.
     switch (event.code) {
@@ -339,6 +381,18 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
       case "ControlRight": input.down = true; return true;
       case "ShiftLeft":
       case "ShiftRight": input.sprint = true; return true;
+      case "KeyE":
+        if (event.ctrlKey || event.metaKey) {
+          downloadCurrentLevel();
+          return true;
+        }
+        return false;
+      case "KeyO":
+        if (event.ctrlKey || event.metaKey) {
+          openFileReplace();
+          return true;
+        }
+        return false;
       case "KeyZ":
         if (event.ctrlKey || event.metaKey) {
           if (event.shiftKey) redo();
