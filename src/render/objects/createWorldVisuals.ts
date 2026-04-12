@@ -58,6 +58,7 @@ export interface WorldVisuals {
   update(state: WorldVisualState): void;
   setPlayerSkin(palette: PlayerSkinPalette): void;
   setPlayerTrail(trail: TrailEffectVisual): void;
+  syncLevel(nextLevel: LevelDefinition): void;
 }
 
 function createOutlinedBox(size: [number, number, number], color: string): THREE.Group {
@@ -841,6 +842,8 @@ function createTeleporterVisual(teleporter: TeleporterConfig) {
   };
 }
 
+export type WorldVisualsHandle = ReturnType<typeof createWorldVisuals>;
+
 export function createWorldVisuals(
   scene: THREE.Scene,
   physics: PhysicsWorld,
@@ -1038,25 +1041,102 @@ export function createWorldVisuals(
   ghostRing.visible = false;
   scene.add(ghostRing);
 
-  level.platforms.forEach((platform) => {
+  let currentLevel = level;
+
+  // ── per-family diff helpers (create / remove / update) ───────────────────
+
+  // Generic diffCollection: compares two collections by id and calls
+  // create/update/remove as needed.
+  interface DiffHandlers<T> {
+    create: (item: T) => void;
+    update: (previous: T, next: T) => void;
+    remove: (previous: T) => void;
+  }
+
+  function diffCollection<T extends { id: string }>(
+    _label: string,
+    previous: readonly T[],
+    next: readonly T[],
+    handlers: DiffHandlers<T>,
+  ): void {
+    const previousById = new Map(previous.map((item) => [item.id, item]));
+    const nextById = new Map(next.map((item) => [item.id, item]));
+
+    for (const [id, prev] of previousById) {
+      if (!nextById.has(id)) {
+        handlers.remove(prev);
+      }
+    }
+
+    for (const [id, nextItem] of nextById) {
+      const prev = previousById.get(id);
+      if (!prev) {
+        handlers.create(nextItem);
+      } else if (prev !== nextItem) {
+        handlers.update(prev, nextItem);
+      }
+    }
+  }
+
+  // ── platforms ─────────────────────────────────────────────────────────────
+  const platformVisuals: Array<{ platform: typeof level.platforms[number]; group: THREE.Group }> = [];
+
+  function addPlatformVisual(platform: typeof level.platforms[number]) {
     const group = createOutlinedBox(platform.size, platform.color);
     group.position.set(platform.position[0], platform.position[1], platform.position[2]);
-
     if (platform.rotation) {
       group.rotation.set(platform.rotation[0], platform.rotation[1], platform.rotation[2]);
     }
-
     scene.add(group);
+    platformVisuals.push({ platform, group });
+  }
+
+  function removePlatformVisual(platform: typeof level.platforms[number]) {
+    const index = platformVisuals.findIndex((v) => v.platform.id === platform.id);
+    if (index !== -1) {
+      scene.remove(platformVisuals[index].group);
+      platformVisuals.splice(index, 1);
+    }
+  }
+
+  level.platforms.forEach((platform) => {
+    addPlatformVisual(platform);
   });
 
-  const movingPlatformVisuals = physics.movingPlatforms.map(({ config, body }) => {
+  // ── movingPlatforms ───────────────────────────────────────────────────────
+  // Physics bodies for moving platforms are owned by the PhysicsWorld (passed
+  // in as `physics`). The visuals factory only manages the Three.js groups
+  // and associates them with the pre-built bodies.
+  const movingPlatformVisuals: Array<{ config: typeof level.movingPlatforms[number]; body: import("@dimforge/rapier3d-compat").RigidBody; group: THREE.Group }> = [];
+
+  function addMovingPlatformVisual(config: typeof level.movingPlatforms[number]) {
+    // Find the corresponding physics body from PhysicsWorld.
+    const runtime = physics.movingPlatforms.find((mp) => mp.config.id === config.id);
+    if (!runtime) return; // no physics body yet — skip
     const group = createOutlinedBox(config.size, config.color);
     scene.add(group);
+    movingPlatformVisuals.push({ config, body: runtime.body, group });
+  }
 
-    return { body, group };
+  function removeMovingPlatformVisual(config: typeof level.movingPlatforms[number]) {
+    const index = movingPlatformVisuals.findIndex((v) => v.config.id === config.id);
+    if (index !== -1) {
+      scene.remove(movingPlatformVisuals[index].group);
+      movingPlatformVisuals.splice(index, 1);
+    }
+  }
+
+  physics.movingPlatforms.forEach(({ config, body }) => {
+    const group = createOutlinedBox(config.size, config.color);
+    scene.add(group);
+    movingPlatformVisuals.push({ config, body, group });
   });
 
-  const pickupVisuals = level.pickups.map((pickup) => {
+  // ── pickups ───────────────────────────────────────────────────────────────
+  type PickupVisual = { pickup: typeof level.pickups[number]; group: THREE.Group; ring: THREE.Mesh };
+  const pickupVisuals: PickupVisual[] = [];
+
+  function addPickupVisual(pickup: typeof level.pickups[number]) {
     const group = new THREE.Group();
     const shard = new THREE.Mesh(
       new THREE.OctahedronGeometry(1.1, 0),
@@ -1084,30 +1164,86 @@ export function createWorldVisuals(
 
     group.position.set(pickup.position[0], pickup.position[1], pickup.position[2]);
     scene.add(group);
-    return { pickup, group, ring };
-  });
+    pickupVisuals.push({ pickup, group, ring });
+  }
 
-  const powerupVisuals = level.powerups.map((powerup) => {
+  function removePickupVisual(pickup: typeof level.pickups[number]) {
+    const index = pickupVisuals.findIndex((v) => v.pickup.id === pickup.id);
+    if (index !== -1) {
+      scene.remove(pickupVisuals[index].group);
+      pickupVisuals.splice(index, 1);
+    }
+  }
+
+  level.pickups.forEach((pickup) => addPickupVisual(pickup));
+
+  // ── powerups ──────────────────────────────────────────────────────────────
+  type PowerupVisual = ReturnType<typeof createPowerupVisual> & { powerup: typeof level.powerups[number] };
+  const powerupVisuals: PowerupVisual[] = [];
+
+  function addPowerupVisual(powerup: typeof level.powerups[number]) {
     const { group, core, outerRing, accent } = createPowerupVisual(powerup);
     group.position.set(powerup.position[0], powerup.position[1], powerup.position[2]);
     scene.add(group);
-    return { powerup, group, core, outerRing, accent };
-  });
+    powerupVisuals.push({ powerup, group, core, outerRing, accent });
+  }
 
-  const timeBonusVisuals = level.timeBonuses.map((timeBonus) => {
+  function removePowerupVisual(powerup: typeof level.powerups[number]) {
+    const index = powerupVisuals.findIndex((v) => v.powerup.id === powerup.id);
+    if (index !== -1) {
+      scene.remove(powerupVisuals[index].group);
+      powerupVisuals.splice(index, 1);
+    }
+  }
+
+  level.powerups.forEach((powerup) => addPowerupVisual(powerup));
+
+  // ── timeBonuses ───────────────────────────────────────────────────────────
+  type TimeBonusVisual = ReturnType<typeof createTimeBonusVisual> & { timeBonus: typeof level.timeBonuses[number] };
+  const timeBonusVisuals: TimeBonusVisual[] = [];
+
+  function addTimeBonusVisual(timeBonus: typeof level.timeBonuses[number]) {
     const { group, halo, minuteHand, hourHand, jewel } = createTimeBonusVisual();
     group.position.set(timeBonus.position[0], timeBonus.position[1], timeBonus.position[2]);
     scene.add(group);
-    return { timeBonus, group, halo, minuteHand, hourHand, jewel };
-  });
+    timeBonusVisuals.push({ timeBonus, group, halo, minuteHand, hourHand, jewel });
+  }
 
-  const eggVisuals = level.eggs.map((egg) => {
+  function removeTimeBonusVisual(timeBonus: typeof level.timeBonuses[number]) {
+    const index = timeBonusVisuals.findIndex((v) => v.timeBonus.id === timeBonus.id);
+    if (index !== -1) {
+      scene.remove(timeBonusVisuals[index].group);
+      timeBonusVisuals.splice(index, 1);
+    }
+  }
+
+  level.timeBonuses.forEach((timeBonus) => addTimeBonusVisual(timeBonus));
+
+  // ── eggs ──────────────────────────────────────────────────────────────────
+  type EggVisual = ReturnType<typeof createEggVisual> & { egg: typeof level.eggs[number] };
+  const eggVisuals: EggVisual[] = [];
+
+  function addEggVisual(egg: typeof level.eggs[number]) {
     const { group, shell, halo, haloMaterial, tracer } = createEggVisual(egg);
     scene.add(group);
-    return { egg, group, shell, halo, haloMaterial, tracer };
-  });
+    eggVisuals.push({ egg, group, shell, halo, haloMaterial, tracer });
+  }
 
-  const boostVisuals = level.boostPads.map((pad) => {
+  function removeEggVisual(egg: typeof level.eggs[number]) {
+    const index = eggVisuals.findIndex((v) => v.egg.id === egg.id);
+    if (index !== -1) {
+      scene.remove(eggVisuals[index].group);
+      eggVisuals.splice(index, 1);
+    }
+  }
+
+  level.eggs.forEach((egg) => addEggVisual(egg));
+
+  // ── boostPads ─────────────────────────────────────────────────────────────
+  type BoostVisual = { pad: typeof level.boostPads[number]; group: THREE.Group; ring: THREE.Mesh };
+  const boostVisuals: BoostVisual[] = [];
+
+  function addBoostPadVisual(pad: typeof level.boostPads[number]) {
     const group = new THREE.Group();
     const plate = new THREE.Mesh(
       new THREE.BoxGeometry(pad.size[0], pad.size[1], pad.size[2]),
@@ -1136,91 +1272,144 @@ export function createWorldVisuals(
 
     group.position.set(pad.position[0], pad.position[1], pad.position[2]);
     scene.add(group);
-    return { group, ring };
-  });
+    boostVisuals.push({ pad, group, ring });
+  }
 
-  const bumperVisuals = level.bumpers.map((bumper) => {
+  function removeBoostPadVisual(pad: typeof level.boostPads[number]) {
+    const index = boostVisuals.findIndex((v) => v.pad.id === pad.id);
+    if (index !== -1) {
+      scene.remove(boostVisuals[index].group);
+      boostVisuals.splice(index, 1);
+    }
+  }
+
+  level.boostPads.forEach((pad) => addBoostPadVisual(pad));
+
+  // ── bumpers ───────────────────────────────────────────────────────────────
+  type BumperVisual = ReturnType<typeof createBumperVisual> & { bumper: typeof level.bumpers[number] };
+  const bumperVisuals: BumperVisual[] = [];
+
+  function addBumperVisual(bumper: typeof level.bumpers[number]) {
     const { group, shellMaterial, cageMaterial, ring, spikes } = createBumperVisual(bumper);
     group.position.set(bumper.position[0], bumper.position[1], bumper.position[2]);
     scene.add(group);
-    return { bumper, group, shellMaterial, cageMaterial, ring, spikes };
-  });
+    bumperVisuals.push({ bumper, group, shellMaterial, cageMaterial, ring, spikes });
+  }
 
-  const trapdoorVisuals = level.trapdoors.map((trapdoor) => {
+  function removeBumperVisual(bumper: typeof level.bumpers[number]) {
+    const index = bumperVisuals.findIndex((v) => v.bumper.id === bumper.id);
+    if (index !== -1) {
+      scene.remove(bumperVisuals[index].group);
+      bumperVisuals.splice(index, 1);
+    }
+  }
+
+  level.bumpers.forEach((bumper) => addBumperVisual(bumper));
+
+  // ── trapdoors ─────────────────────────────────────────────────────────────
+  type TrapdoorVisual = ReturnType<typeof createTrapdoorVisual> & { trapdoor: typeof level.trapdoors[number] };
+  const trapdoorVisuals: TrapdoorVisual[] = [];
+
+  function addTrapdoorVisual(trapdoor: typeof level.trapdoors[number]) {
     const { group, frameMaterial, panel, panelMaterial, stripeMaterial, stripes, ring } =
       createTrapdoorVisual(trapdoor);
     group.position.set(trapdoor.position[0], trapdoor.position[1], trapdoor.position[2]);
-
     if (trapdoor.rotation) {
       group.rotation.set(trapdoor.rotation[0], trapdoor.rotation[1], trapdoor.rotation[2]);
     }
-
     scene.add(group);
-    return {
-      trapdoor,
-      group,
-      frameMaterial,
-      panel,
-      panelMaterial,
-      stripeMaterial,
-      stripes,
-      ring,
-    };
-  });
+    trapdoorVisuals.push({ trapdoor, group, frameMaterial, panel, panelMaterial, stripeMaterial, stripes, ring });
+  }
 
-  const fanVisuals = level.fans.map((fan) => {
+  function removeTrapdoorVisual(trapdoor: typeof level.trapdoors[number]) {
+    const index = trapdoorVisuals.findIndex((v) => v.trapdoor.id === trapdoor.id);
+    if (index !== -1) {
+      scene.remove(trapdoorVisuals[index].group);
+      trapdoorVisuals.splice(index, 1);
+    }
+  }
+
+  level.trapdoors.forEach((trapdoor) => addTrapdoorVisual(trapdoor));
+
+  // ── fans ──────────────────────────────────────────────────────────────────
+  type FanVisual = ReturnType<typeof createFanVisual> & { fan: typeof level.fans[number] };
+  const fanVisuals: FanVisual[] = [];
+
+  function addFanVisual(fan: typeof level.fans[number]) {
     const { group, housingMaterial, bladeGroup, blades, ringMaterial, ring, plumeMaterial, plume } =
       createFanVisual(fan);
     group.position.set(fan.position[0], fan.position[1], fan.position[2]);
     scene.add(group);
-    return {
-      fan,
-      group,
-      housingMaterial,
-      bladeGroup,
-      blades,
-      ringMaterial,
-      ring,
-      plumeMaterial,
-      plume,
-    };
-  });
+    fanVisuals.push({ fan, group, housingMaterial, bladeGroup, blades, ringMaterial, ring, plumeMaterial, plume });
+  }
 
-  const pulseBeaconVisuals = level.pulseBeacons.map((beacon) => {
+  function removeFanVisual(fan: typeof level.fans[number]) {
+    const index = fanVisuals.findIndex((v) => v.fan.id === fan.id);
+    if (index !== -1) {
+      scene.remove(fanVisuals[index].group);
+      fanVisuals.splice(index, 1);
+    }
+  }
+
+  level.fans.forEach((fan) => addFanVisual(fan));
+
+  // ── pulseBeacons ──────────────────────────────────────────────────────────
+  type PulseBeaconVisual = ReturnType<typeof createPulseBeaconVisual> & { beacon: typeof level.pulseBeacons[number] };
+  const pulseBeaconVisuals: PulseBeaconVisual[] = [];
+
+  function addPulseBeaconVisual(beacon: typeof level.pulseBeacons[number]) {
     const { group, coreMaterial, core, haloMaterial, halo, waveMaterial, wave } =
       createPulseBeaconVisual(beacon);
     group.position.set(beacon.position[0], beacon.position[1], beacon.position[2]);
     scene.add(group);
-    return {
-      beacon,
-      group,
-      coreMaterial,
-      core,
-      haloMaterial,
-      halo,
-      waveMaterial,
-      wave,
-    };
-  });
+    pulseBeaconVisuals.push({ beacon, group, coreMaterial, core, haloMaterial, halo, waveMaterial, wave });
+  }
 
-  const teleporterVisuals = level.teleporters.map((teleporter) => {
+  function removePulseBeaconVisual(beacon: typeof level.pulseBeacons[number]) {
+    const index = pulseBeaconVisuals.findIndex((v) => v.beacon.id === beacon.id);
+    if (index !== -1) {
+      scene.remove(pulseBeaconVisuals[index].group);
+      pulseBeaconVisuals.splice(index, 1);
+    }
+  }
+
+  level.pulseBeacons.forEach((beacon) => addPulseBeaconVisual(beacon));
+
+  // ── teleporters ───────────────────────────────────────────────────────────
+  type TeleporterVisual = ReturnType<typeof createTeleporterVisual> & { teleporter: typeof level.teleporters[number] };
+  const teleporterVisuals: TeleporterVisual[] = [];
+
+  function addTeleporterVisual(teleporter: typeof level.teleporters[number]) {
     const { group, ringMaterial, ring, columnMaterial, column, coreMaterial, core } =
       createTeleporterVisual(teleporter);
     group.position.set(teleporter.position[0], teleporter.position[1], teleporter.position[2]);
     scene.add(group);
-    return {
-      teleporter,
-      group,
-      ringMaterial,
-      ring,
-      columnMaterial,
-      column,
-      coreMaterial,
-      core,
-    };
-  });
+    teleporterVisuals.push({ teleporter, group, ringMaterial, ring, columnMaterial, column, coreMaterial, core });
+  }
 
-  const flowVolumeVisuals = level.flowVolumes.map((flowVolume) => {
+  function removeTeleporterVisual(teleporter: typeof level.teleporters[number]) {
+    const index = teleporterVisuals.findIndex((v) => v.teleporter.id === teleporter.id);
+    if (index !== -1) {
+      scene.remove(teleporterVisuals[index].group);
+      teleporterVisuals.splice(index, 1);
+    }
+  }
+
+  level.teleporters.forEach((teleporter) => addTeleporterVisual(teleporter));
+
+  // ── flowVolumes ───────────────────────────────────────────────────────────
+  type FlowVolumeVisual = {
+    flowVolume: typeof level.flowVolumes[number];
+    shellMaterial: THREE.MeshBasicMaterial;
+    beamMaterial: THREE.MeshBasicMaterial;
+    capMaterial: THREE.MeshStandardMaterial;
+    rings: { ring: THREE.Mesh; ringMaterial: THREE.MeshBasicMaterial; offset: number }[];
+    streamLength: number;
+    group: THREE.Group;
+  };
+  const flowVolumeVisuals: FlowVolumeVisual[] = [];
+
+  function addFlowVolumeVisual(flowVolume: typeof level.flowVolumes[number]) {
     const group = new THREE.Group();
     group.position.set(flowVolume.position[0], flowVolume.position[1], flowVolume.position[2]);
 
@@ -1294,37 +1483,46 @@ export function createWorldVisuals(
 
     group.add(streamGroup);
     scene.add(group);
-    return {
-      flowVolume,
-      shellMaterial,
-      beamMaterial,
-      capMaterial,
-      rings,
-      streamLength,
-    };
-  });
+    flowVolumeVisuals.push({ flowVolume, shellMaterial, beamMaterial, capMaterial, rings, streamLength, group });
+  }
 
-  const magnetVisuals = level.magnets.map((magnet) => {
+  function removeFlowVolumeVisual(flowVolume: typeof level.flowVolumes[number]) {
+    const index = flowVolumeVisuals.findIndex((v) => v.flowVolume.id === flowVolume.id);
+    if (index !== -1) {
+      scene.remove(flowVolumeVisuals[index].group);
+      flowVolumeVisuals.splice(index, 1);
+    }
+  }
+
+  level.flowVolumes.forEach((flowVolume) => addFlowVolumeVisual(flowVolume));
+
+  // ── magnets ───────────────────────────────────────────────────────────────
+  type MagnetVisual = ReturnType<typeof createMagnetVisual> & { magnet: typeof level.magnets[number] };
+  const magnetVisuals: MagnetVisual[] = [];
+
+  function addMagnetVisual(magnet: typeof level.magnets[number]) {
     const { group, coreMaterial, core, cageMaterial, cage, ringMaterial, ring, fieldMaterial, field, shard } =
       createMagnetVisual(magnet);
     group.position.set(magnet.position[0], magnet.position[1], magnet.position[2]);
     scene.add(group);
-    return {
-      magnet,
-      group,
-      coreMaterial,
-      core,
-      cageMaterial,
-      cage,
-      ringMaterial,
-      ring,
-      fieldMaterial,
-      field,
-      shard,
-    };
-  });
+    magnetVisuals.push({ magnet, group, coreMaterial, core, cageMaterial, cage, ringMaterial, ring, fieldMaterial, field, shard });
+  }
 
-  const hazardVisuals = level.hazards.map((hazard) => {
+  function removeMagnetVisual(magnet: typeof level.magnets[number]) {
+    const index = magnetVisuals.findIndex((v) => v.magnet.id === magnet.id);
+    if (index !== -1) {
+      scene.remove(magnetVisuals[index].group);
+      magnetVisuals.splice(index, 1);
+    }
+  }
+
+  level.magnets.forEach((magnet) => addMagnetVisual(magnet));
+
+  // ── hazards ───────────────────────────────────────────────────────────────
+  type HazardVisual = { hazard: typeof level.hazards[number]; mesh: THREE.Mesh };
+  const hazardVisuals: HazardVisual[] = [];
+
+  function addHazardVisual(hazard: typeof level.hazards[number]) {
     const size = [
       hazard.max[0] - hazard.min[0],
       hazard.max[1] - hazard.min[1],
@@ -1345,10 +1543,30 @@ export function createWorldVisuals(
     );
     mesh.position.set(center[0], center[1], center[2]);
     scene.add(mesh);
-    return mesh;
-  });
+    hazardVisuals.push({ hazard, mesh });
+  }
 
-  const checkpointVisuals = level.checkpoints.map((checkpoint) => {
+  function removeHazardVisual(hazard: typeof level.hazards[number]) {
+    const index = hazardVisuals.findIndex((v) => v.hazard.id === hazard.id);
+    if (index !== -1) {
+      scene.remove(hazardVisuals[index].mesh);
+      hazardVisuals.splice(index, 1);
+    }
+  }
+
+  level.hazards.forEach((hazard) => addHazardVisual(hazard));
+
+  // ── checkpoints ───────────────────────────────────────────────────────────
+  type CheckpointVisual = {
+    checkpoint: typeof level.checkpoints[number];
+    group: THREE.Group;
+    ringMaterial: THREE.MeshBasicMaterial;
+    beamMaterial: THREE.MeshBasicMaterial;
+    marker: THREE.Mesh;
+  };
+  const checkpointVisuals: CheckpointVisual[] = [];
+
+  function addCheckpointVisual(checkpoint: typeof level.checkpoints[number]) {
     const group = new THREE.Group();
     group.position.set(
       checkpoint.position[0],
@@ -1405,10 +1623,29 @@ export function createWorldVisuals(
     group.add(marker);
 
     scene.add(group);
-    return { checkpoint, group, ringMaterial, beamMaterial, marker };
-  });
+    checkpointVisuals.push({ checkpoint, group, ringMaterial, beamMaterial, marker });
+  }
 
-  const movingHazardVisuals = level.movingHazards.map((hazard) => {
+  function removeCheckpointVisual(checkpoint: typeof level.checkpoints[number]) {
+    const index = checkpointVisuals.findIndex((v) => v.checkpoint.id === checkpoint.id);
+    if (index !== -1) {
+      scene.remove(checkpointVisuals[index].group);
+      checkpointVisuals.splice(index, 1);
+    }
+  }
+
+  level.checkpoints.forEach((checkpoint) => addCheckpointVisual(checkpoint));
+
+  // ── movingHazards ─────────────────────────────────────────────────────────
+  type MovingHazardVisual = {
+    hazard: typeof level.movingHazards[number];
+    group: THREE.Group;
+    coreMaterial: THREE.MeshStandardMaterial;
+    shellMaterial: THREE.MeshBasicMaterial;
+  };
+  const movingHazardVisuals: MovingHazardVisual[] = [];
+
+  function addMovingHazardVisual(hazard: typeof level.movingHazards[number]) {
     const group = new THREE.Group();
     const coreMaterial = new THREE.MeshStandardMaterial({
       color: hazard.color,
@@ -1443,8 +1680,18 @@ export function createWorldVisuals(
     group.add(shell);
 
     scene.add(group);
-    return { hazard, group, coreMaterial, shellMaterial };
-  });
+    movingHazardVisuals.push({ hazard, group, coreMaterial, shellMaterial });
+  }
+
+  function removeMovingHazardVisual(hazard: typeof level.movingHazards[number]) {
+    const index = movingHazardVisuals.findIndex((v) => v.hazard.id === hazard.id);
+    if (index !== -1) {
+      scene.remove(movingHazardVisuals[index].group);
+      movingHazardVisuals.splice(index, 1);
+    }
+  }
+
+  level.movingHazards.forEach((hazard) => addMovingHazardVisual(hazard));
 
   const goalGroup = new THREE.Group();
   const goalRingMaterial = new THREE.MeshStandardMaterial({
@@ -1765,10 +2012,10 @@ export function createWorldVisuals(
         }
       });
 
-      boostVisuals.forEach(({ group, ring }, index) => {
+      boostVisuals.forEach(({ pad, group, ring }, index) => {
         ring.rotation.z = elapsedSeconds * (2.6 + index * 0.18);
         group.position.y =
-          level.boostPads[index].position[1] + Math.sin(elapsedSeconds * 4.2 + index) * 0.05;
+          pad.position[1] + Math.sin(elapsedSeconds * 4.2 + index) * 0.05;
       });
 
       bumperVisuals.forEach(
@@ -1927,7 +2174,7 @@ export function createWorldVisuals(
         },
       );
 
-      hazardVisuals.forEach((mesh, index) => {
+      hazardVisuals.forEach(({ mesh }, index) => {
         const material = mesh.material as THREE.MeshBasicMaterial;
         material.opacity = 0.18 + Math.sin(elapsedSeconds * 5 + index) * 0.08 + 0.1;
       });
@@ -1985,6 +2232,112 @@ export function createWorldVisuals(
       goalBeamMaterial.opacity = goalUnlocked ? 0.36 : 0.2;
 
       routeBackdrop.update(elapsedSeconds);
+    },
+
+    syncLevel(nextLevel: LevelDefinition): void {
+      diffCollection("platforms", currentLevel.platforms, nextLevel.platforms, {
+        create: (item) => addPlatformVisual(item),
+        update: (prev, next) => { removePlatformVisual(prev); addPlatformVisual(next); },
+        remove: (item) => removePlatformVisual(item),
+      });
+
+      diffCollection("movingPlatforms", currentLevel.movingPlatforms, nextLevel.movingPlatforms, {
+        create: (item) => addMovingPlatformVisual(item),
+        update: (prev, next) => { removeMovingPlatformVisual(prev); addMovingPlatformVisual(next); },
+        remove: (item) => removeMovingPlatformVisual(item),
+      });
+
+      diffCollection("pickups", currentLevel.pickups, nextLevel.pickups, {
+        create: (item) => addPickupVisual(item),
+        update: (prev, next) => { removePickupVisual(prev); addPickupVisual(next); },
+        remove: (item) => removePickupVisual(item),
+      });
+
+      diffCollection("powerups", currentLevel.powerups, nextLevel.powerups, {
+        create: (item) => addPowerupVisual(item),
+        update: (prev, next) => { removePowerupVisual(prev); addPowerupVisual(next); },
+        remove: (item) => removePowerupVisual(item),
+      });
+
+      diffCollection("timeBonuses", currentLevel.timeBonuses, nextLevel.timeBonuses, {
+        create: (item) => addTimeBonusVisual(item),
+        update: (prev, next) => { removeTimeBonusVisual(prev); addTimeBonusVisual(next); },
+        remove: (item) => removeTimeBonusVisual(item),
+      });
+
+      diffCollection("eggs", currentLevel.eggs, nextLevel.eggs, {
+        create: (item) => addEggVisual(item),
+        update: (prev, next) => { removeEggVisual(prev); addEggVisual(next); },
+        remove: (item) => removeEggVisual(item),
+      });
+
+      diffCollection("boostPads", currentLevel.boostPads, nextLevel.boostPads, {
+        create: (item) => addBoostPadVisual(item),
+        update: (prev, next) => { removeBoostPadVisual(prev); addBoostPadVisual(next); },
+        remove: (item) => removeBoostPadVisual(item),
+      });
+
+      diffCollection("bumpers", currentLevel.bumpers, nextLevel.bumpers, {
+        create: (item) => addBumperVisual(item),
+        update: (prev, next) => { removeBumperVisual(prev); addBumperVisual(next); },
+        remove: (item) => removeBumperVisual(item),
+      });
+
+      diffCollection("trapdoors", currentLevel.trapdoors, nextLevel.trapdoors, {
+        create: (item) => addTrapdoorVisual(item),
+        update: (prev, next) => { removeTrapdoorVisual(prev); addTrapdoorVisual(next); },
+        remove: (item) => removeTrapdoorVisual(item),
+      });
+
+      diffCollection("fans", currentLevel.fans, nextLevel.fans, {
+        create: (item) => addFanVisual(item),
+        update: (prev, next) => { removeFanVisual(prev); addFanVisual(next); },
+        remove: (item) => removeFanVisual(item),
+      });
+
+      diffCollection("pulseBeacons", currentLevel.pulseBeacons, nextLevel.pulseBeacons, {
+        create: (item) => addPulseBeaconVisual(item),
+        update: (prev, next) => { removePulseBeaconVisual(prev); addPulseBeaconVisual(next); },
+        remove: (item) => removePulseBeaconVisual(item),
+      });
+
+      diffCollection("teleporters", currentLevel.teleporters, nextLevel.teleporters, {
+        create: (item) => addTeleporterVisual(item),
+        update: (prev, next) => { removeTeleporterVisual(prev); addTeleporterVisual(next); },
+        remove: (item) => removeTeleporterVisual(item),
+      });
+
+      diffCollection("flowVolumes", currentLevel.flowVolumes, nextLevel.flowVolumes, {
+        create: (item) => addFlowVolumeVisual(item),
+        update: (prev, next) => { removeFlowVolumeVisual(prev); addFlowVolumeVisual(next); },
+        remove: (item) => removeFlowVolumeVisual(item),
+      });
+
+      diffCollection("magnets", currentLevel.magnets, nextLevel.magnets, {
+        create: (item) => addMagnetVisual(item),
+        update: (prev, next) => { removeMagnetVisual(prev); addMagnetVisual(next); },
+        remove: (item) => removeMagnetVisual(item),
+      });
+
+      diffCollection("hazards", currentLevel.hazards, nextLevel.hazards, {
+        create: (item) => addHazardVisual(item),
+        update: (prev, next) => { removeHazardVisual(prev); addHazardVisual(next); },
+        remove: (item) => removeHazardVisual(item),
+      });
+
+      diffCollection("checkpoints", currentLevel.checkpoints, nextLevel.checkpoints, {
+        create: (item) => addCheckpointVisual(item),
+        update: (prev, next) => { removeCheckpointVisual(prev); addCheckpointVisual(next); },
+        remove: (item) => removeCheckpointVisual(item),
+      });
+
+      diffCollection("movingHazards", currentLevel.movingHazards, nextLevel.movingHazards, {
+        create: (item) => addMovingHazardVisual(item),
+        update: (prev, next) => { removeMovingHazardVisual(prev); addMovingHazardVisual(next); },
+        remove: (item) => removeMovingHazardVisual(item),
+      });
+
+      currentLevel = nextLevel;
     },
   };
 }
