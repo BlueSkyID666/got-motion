@@ -1126,11 +1126,7 @@ export function createWorldVisuals(
     }
   }
 
-  physics.movingPlatforms.forEach(({ config, body }) => {
-    const group = createOutlinedBox(config.size, config.color);
-    scene.add(group);
-    movingPlatformVisuals.push({ config, body, group });
-  });
+  level.movingPlatforms.forEach((config) => addMovingPlatformVisual(config));
 
   // ── pickups ───────────────────────────────────────────────────────────────
   type PickupVisual = { pickup: typeof level.pickups[number]; group: THREE.Group; ring: THREE.Mesh };
