@@ -20,6 +20,7 @@ export interface RuntimeForgeHooks {
   thawMarble(): void;
   teleportMarbleToSpawn(): void;
   resetRunState(): void;
+  snapCameraBehindMarble(): void;
 }
 
 export interface ForgeSessionDeps {
@@ -201,8 +202,9 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
   }
 
   function enterPlay(): void {
-    deps.runtimeHooks.thawMarble();
     subState = "play";
+    deps.runtimeHooks.thawMarble();
+    deps.runtimeHooks.snapCameraBehindMarble();
     hud.setSubState("play");
     hud.setMessage("Playing. Press Tab to return to build. Press R to reset marble.");
     // Close editing UI so it doesn't leak into play mode

@@ -1700,6 +1700,7 @@ export async function createGame(surface: HTMLElement): Promise<void> {
       resetRunState() {
         if (!currentRuntime) return;
         const runtime = currentRuntime;
+        resetTrapdoors(runtime);
         runtime.collectedPickupIds.clear();
         runtime.collectedPowerupIds.clear();
         runtime.collectedTimeBonusIds.clear();
@@ -1739,6 +1740,9 @@ export async function createGame(surface: HTMLElement): Promise<void> {
         runtime.newlyFoundEggIds.clear();
         runtime.newlyUnlockedAchievementIds.clear();
         syncPlayerHandling(runtime);
+      },
+      snapCameraBehindMarble() {
+        cameraRig.reset();
       },
     };
 
