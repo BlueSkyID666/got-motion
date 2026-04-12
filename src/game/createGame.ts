@@ -88,7 +88,7 @@ import { createCampaignOverlay } from "../ui/createCampaignOverlay";
 import { createHud } from "../ui/createHud";
 import { createArcadeAudio } from "../audio/createArcadeAudio";
 import { createEmptySerializedLevel, deserializeSerializedLevel } from "./content/level";
-import { createForgeSession, type ForgeSessionHandle } from "../forge/createForgeSession";
+import { createForgeSession, type ForgeSessionHandle, type RuntimeForgeHooks } from "../forge/createForgeSession";
 
 const FIXED_STEP = 1 / 60;
 const GHOST_SAMPLE_INTERVAL_MS = 55;
@@ -281,6 +281,9 @@ export async function createGame(surface: HTMLElement): Promise<void> {
   let lastTime = performance.now();
   let loadingLevel = false;
   let disposed = false;
+  // When true, stepSimulation skips applying input forces to the marble.
+  // Set by freezeMarble (forge build sub-state) and cleared by thawMarble (forge play sub-state).
+  let forgeSuspendMarble = false;
 
   function setRuntimeMessage(runtime: LevelRuntime, next: string, duration = 2.25) {
     runtime.message = next;
@@ -1387,7 +1390,7 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     });
 
     playerPositionVector.set(playerPosition.x, playerPosition.y, playerPosition.z);
-    if (mode !== "forge") {
+    if (!(mode === "forge" && forgeSession?.getSubState() === "build")) {
       cameraRig.update(playerPositionVector, velocityVector, deltaSeconds);
     }
     updateHud();
@@ -1680,6 +1683,65 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     // play sub-state runs against Forge-placed geometry.
     currentRuntime.physics.resetPlayer(emptyLevel.start);
 
+    const runtimeHooks: RuntimeForgeHooks = {
+      freezeMarble() {
+        if (!currentRuntime) return;
+        currentRuntime.physics.playerBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        currentRuntime.physics.playerBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+        forgeSuspendMarble = true;
+      },
+      thawMarble() {
+        forgeSuspendMarble = false;
+      },
+      teleportMarbleToSpawn() {
+        if (!currentRuntime) return;
+        currentRuntime.physics.resetPlayer(currentRuntime.level.start);
+      },
+      resetRunState() {
+        if (!currentRuntime) return;
+        const runtime = currentRuntime;
+        runtime.collectedPickupIds.clear();
+        runtime.collectedPowerupIds.clear();
+        runtime.collectedTimeBonusIds.clear();
+        runtime.collectedEggIds.clear();
+        runtime.boostCooldowns.clear();
+        runtime.bumperCooldowns.clear();
+        runtime.teleporterCooldowns.clear();
+        runtime.activatedCheckpointIds.clear();
+        runtime.activeCheckpointId = null;
+        runtime.activeCheckpointPosition = runtime.level.checkpoint;
+        runtime.activeBumperId = null;
+        runtime.activeBumperTimer = 0;
+        runtime.activeTeleporterId = null;
+        runtime.activeTeleporterTimer = 0;
+        runtime.heldPowerupType = null;
+        runtime.activePowerupType = null;
+        runtime.activePowerupTimer = 0;
+        runtime.elapsedSeconds = 0;
+        runtime.timerMs = 0;
+        runtime.penaltyMs = 0;
+        runtime.timeBonusesSavedMs = 0;
+        runtime.startCountdownTimer = 0;
+        runtime.launchGateTimer = 0;
+        runtime.introTimer = 0;
+        runtime.countdownCueLabel = "";
+        runtime.jumpBufferTimer = 0;
+        runtime.groundedGraceTimer = 0;
+        runtime.energy = 48;
+        runtime.surging = false;
+        runtime.surgeTimer = 0;
+        runtime.activeFanId = null;
+        runtime.activeFlowVolumeId = null;
+        runtime.activeMagnetId = null;
+        runtime.activePulseBeaconId = null;
+        runtime.activePulseBeaconTimer = 0;
+        runtime.pulseBeaconCycles.clear();
+        runtime.newlyFoundEggIds.clear();
+        runtime.newlyUnlockedAchievementIds.clear();
+        syncPlayerHandling(runtime);
+      },
+    };
+
     forgeSession = createForgeSession({
       camera: cameraRig.camera,
       scene: currentRuntime.scene,
@@ -1688,6 +1750,7 @@ export async function createGame(surface: HTMLElement): Promise<void> {
       worldVisuals: currentRuntime.visuals,
       level: emptyLevel,
       serializedLevel: emptySerialized,
+      runtimeHooks,
     });
 
     rendererBundle.renderer.domElement.addEventListener("click", requestForgePointerLock);
@@ -2737,6 +2800,15 @@ export async function createGame(surface: HTMLElement): Promise<void> {
       runtime.jumpBufferTimer = Math.max(0, runtime.jumpBufferTimer - FIXED_STEP);
     }
 
+    if (forgeSuspendMarble) {
+      // Marble is suspended in forge build sub-state: keep it stationary and step physics
+      // without applying any input forces.
+      runtime.physics.playerBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      runtime.physics.playerBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      runtime.physics.step(runtime.elapsedSeconds);
+      return;
+    }
+
     const moveAxes = input.getMoveAxes();
     const grounded = runtime.physics.isPlayerGrounded();
     runtime.groundedGraceTimer = grounded
@@ -3676,7 +3748,11 @@ export async function createGame(surface: HTMLElement): Promise<void> {
 
     processFrameInputs(currentRuntime);
 
-    if (mode === "playing") {
+    const runSimulation =
+      mode === "playing" ||
+      (mode === "forge" && forgeSession?.getSubState() === "play");
+
+    if (runSimulation) {
       accumulator += deltaSeconds;
       const simStart = performance.now();
       let stepped = false;

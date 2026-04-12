@@ -15,6 +15,13 @@ import type { CollectionKey } from "../shared/objectSchema";
 
 export type ForgeSubState = "build" | "play";
 
+export interface RuntimeForgeHooks {
+  freezeMarble(): void;
+  thawMarble(): void;
+  teleportMarbleToSpawn(): void;
+  resetRunState(): void;
+}
+
 export interface ForgeSessionDeps {
   camera: PerspectiveCamera;
   scene: Scene;
@@ -23,6 +30,7 @@ export interface ForgeSessionDeps {
   worldVisuals: WorldVisuals;
   level: LevelDefinition;
   serializedLevel: SerializedLevelDefinition;
+  runtimeHooks: RuntimeForgeHooks;
 }
 
 export interface ForgeSessionHandle {
@@ -184,6 +192,42 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     sprint: false,
   };
 
+  function enterBuild(): void {
+    deps.runtimeHooks.freezeMarble();
+    subState = "build";
+    hud.setSubState("build");
+    hud.setMessage("Press Tab to test. Press M to return to main menu.");
+    flycam.enable();
+  }
+
+  function enterPlay(): void {
+    deps.runtimeHooks.thawMarble();
+    subState = "play";
+    hud.setSubState("play");
+    hud.setMessage("Playing. Press Tab to return to build. Press R to reset marble.");
+    // Close editing UI so it doesn't leak into play mode
+    if (palette.isOpen()) palette.close();
+    if (inspector.isOpen()) inspector.close();
+    if (placement.getIntent()) {
+      placement.cancelPlacement();
+      hud.setCrosshairArmed(false);
+    }
+  }
+
+  function toggleSubState(): void {
+    if (subState === "build") {
+      enterPlay();
+    } else {
+      enterBuild();
+    }
+  }
+
+  function resetRun(): void {
+    deps.runtimeHooks.teleportMarbleToSpawn();
+    deps.runtimeHooks.resetRunState();
+    hud.setMessage("Marble reset to spawn.");
+  }
+
   // level.start is [x, y, z]
   const spawnX = deps.level.start[0];
   const spawnY = deps.level.start[1];
@@ -193,12 +237,25 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     0,
     -0.4,
   );
-  flycam.enable();
-  hud.setSubState("build");
-  hud.setMessage("Press M to return to main menu");
+  // Enter build sub-state to initialize: marble frozen, flycam enabled, HUD set.
+  enterBuild();
 
   function handleKeyDown(event: KeyboardEvent): boolean {
+    // These keys are active in both sub-states.
+    switch (event.code) {
+      case "Tab":
+        toggleSubState();
+        return true;
+      case "KeyR":
+        resetRun();
+        return true;
+      default:
+        break;
+    }
+
+    // Remaining keys only apply in build sub-state.
     if (subState !== "build") return false;
+
     switch (event.code) {
       case "KeyW": input.forward = true; return true;
       case "KeyS": input.back = true; return true;
