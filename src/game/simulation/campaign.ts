@@ -1,4 +1,5 @@
-import type { CampaignTier, LevelDefinition, MedalTargets } from "../content/level";
+import type { CampaignTier, MedalTargets } from "../content/level";
+import type { CampaignLevelSummary } from "../content/campaignCatalog";
 import {
   evaluateAchievementUnlocks,
   type AchievementId,
@@ -40,7 +41,7 @@ function getCompletedLevelIds(progress: CampaignProgress): Set<string> {
 }
 
 function getUnlockedChapterSet(
-  levels: LevelDefinition[],
+  levels: CampaignLevelSummary[],
   progress: CampaignProgress,
 ): Set<CampaignTier> {
   const completedLevelIds = getCompletedLevelIds(progress);
@@ -128,13 +129,13 @@ export function getFoundEggCount(progress: CampaignProgress): number {
 
 export function getFoundEggCountForLevel(
   progress: CampaignProgress,
-  level: LevelDefinition,
+  level: CampaignLevelSummary,
 ): number {
-  return level.eggs.filter((egg) => hasFoundEgg(progress, egg.id)).length;
+  return level.eggIds.filter((eggId) => hasFoundEgg(progress, eggId)).length;
 }
 
 export function isChapterUnlocked(
-  levels: LevelDefinition[],
+  levels: CampaignLevelSummary[],
   progress: CampaignProgress,
   chapter: CampaignTier,
 ): boolean {
@@ -142,7 +143,7 @@ export function isChapterUnlocked(
 }
 
 export function getLevelLockReason(
-  levels: LevelDefinition[],
+  levels: CampaignLevelSummary[],
   progress: CampaignProgress,
   levelIndex: number,
 ): string | null {
@@ -161,7 +162,7 @@ export function getLevelLockReason(
 }
 
 export function isLevelUnlocked(
-  levels: LevelDefinition[],
+  levels: CampaignLevelSummary[],
   progress: CampaignProgress,
   levelIndex: number,
 ): boolean {
@@ -211,7 +212,7 @@ export function getMedalLabel(medal: MedalTier): string {
 }
 
 export function getNextMedalTarget(
-  level: LevelDefinition,
+  level: Pick<CampaignLevelSummary, "medalTimes">,
   bestTimeMs: number | null,
 ): { medal: MedalTier; timeMs: number } | null {
   const order: Array<{ medal: MedalTier; timeMs: number }> = [
@@ -230,7 +231,7 @@ export function getNextMedalTarget(
 
 export function recordLevelResult(
   progress: CampaignProgress,
-  levels: LevelDefinition[],
+  levels: CampaignLevelSummary[],
   levelIndex: number,
   timeMs: number,
   context?: {
@@ -280,7 +281,7 @@ export function recordLevelResult(
 
 export function recordEggDiscovery(
   progress: CampaignProgress,
-  levels: LevelDefinition[],
+  levels: CampaignLevelSummary[],
   eggId: string,
 ): { isNew: boolean; newlyUnlockedAchievementIds: AchievementId[] } {
   if (hasFoundEgg(progress, eggId)) {

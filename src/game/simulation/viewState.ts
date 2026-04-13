@@ -1,4 +1,5 @@
-import type { LevelDefinition, PowerupType } from "../content/level";
+import type { PowerupType } from "../content/level";
+import type { CampaignLevelSummary } from "../content/campaignCatalog";
 import { formatTime } from "../utils/math";
 import { listAchievementDefinitions } from "./achievements";
 import { getRivalState } from "./leaderboards";
@@ -25,6 +26,7 @@ import type {
   MainMenuState,
   OverlayNoticeState,
   OverlayState,
+  RunSplitState,
   RunResultState,
   RunType,
   SkinCardState,
@@ -44,8 +46,19 @@ function getHudScaleLabel(value: GameplaySettingsState["hudScale"]) {
   }
 }
 
+function getGraphicsQualityLabel(value: GameplaySettingsState["graphicsQuality"]) {
+  switch (value) {
+    case "performance":
+      return "Performance";
+    case "quality":
+      return "Quality";
+    default:
+      return "Balanced";
+  }
+}
+
 function formatRivalLabel(
-  level: LevelDefinition,
+  level: CampaignLevelSummary,
   bestTimeMs: number | null,
 ): { label: string; tone: "neutral" | "accent" | "success" | "danger" } {
   const rival = getRivalState(level, bestTimeMs);
@@ -81,6 +94,7 @@ export interface OverlayRuntimeState {
   runType: RunType;
   activeCheckpointId: string | null;
   activeCheckpointLabel: string;
+  checkpointSplits: RunSplitState[];
   activeFlowVolumeLabel: string | null;
   ghostTimeMs: number | null;
   timerMs: number;
@@ -95,7 +109,7 @@ interface BuildOverlayStateInput {
   mode: OverlayState["mode"];
   overlayView: OverlayState["view"];
   selectedLevelIndex: number;
-  levels: LevelDefinition[];
+  levels: CampaignLevelSummary[];
   progress: CampaignProgress;
   currentRuntime: OverlayRuntimeState | null;
   lastResult: RunResultState | undefined;
@@ -108,7 +122,7 @@ interface BuildOverlayStateInput {
 }
 
 function getActiveChapter(
-  levels: LevelDefinition[],
+  levels: CampaignLevelSummary[],
   selectedLevelIndex: number,
 ): CampaignChapter {
   const selectedChapter = levels[selectedLevelIndex]?.chapter;
@@ -136,7 +150,7 @@ function getChapterAction(chapter: CampaignChapter) {
 }
 
 function buildLevelCards(
-  levels: LevelDefinition[],
+  levels: CampaignLevelSummary[],
   progress: CampaignProgress,
   selectedLevelIndex: number,
   activeChapter: CampaignChapter,
@@ -162,9 +176,9 @@ function buildLevelCards(
       bestTimeMs,
       medal: getMedalForTime(level.medalTimes, bestTimeMs),
       eggLabel:
-        level.eggs.length === 0
+        level.eggIds.length === 0
           ? "No hidden egg"
-          : `${getFoundEggCountForLevel(progress, level)} / ${level.eggs.length} egg`,
+          : `${getFoundEggCountForLevel(progress, level)} / ${level.eggIds.length} egg`,
       rivalLabel: rival.label,
       rivalTone: rival.tone,
       nextTargetLabel: nextTarget
@@ -175,7 +189,7 @@ function buildLevelCards(
   });
 }
 
-function getCampaignMedalSnapshot(levels: LevelDefinition[], progress: CampaignProgress) {
+function getCampaignMedalSnapshot(levels: CampaignLevelSummary[], progress: CampaignProgress) {
   let earnedCount = 0;
   let ultraCount = 0;
 
@@ -281,11 +295,11 @@ function buildMainMenuState(input: {
   gameplaySettings: GameplaySettingsState;
   progress: CampaignProgress;
   currentRuntime: OverlayRuntimeState | null;
-  levels: LevelDefinition[];
+  levels: CampaignLevelSummary[];
 }): MainMenuState {
   const activeSection = getMainMenuSection(input.overlayView);
   const totalAchievements = listAchievementDefinitions().length;
-  const totalEggs = input.levels.reduce((sum, level) => sum + level.eggs.length, 0);
+  const totalEggs = input.levels.reduce((sum, level) => sum + level.eggIds.length, 0);
 
   return {
     title: "Got Motion",
@@ -351,7 +365,7 @@ function buildMainMenuState(input: {
 }
 
 function buildCampaignBrowserState(
-  levels: LevelDefinition[],
+  levels: CampaignLevelSummary[],
   progress: CampaignProgress,
   selectedLevelIndex: number,
 ): { campaignLevels: LevelCardState[]; campaignBrowser: CampaignBrowserState } {
@@ -395,7 +409,7 @@ function buildCampaignBrowserState(
 }
 
 function getCompetitionCards(
-  level: LevelDefinition,
+  level: CampaignLevelSummary,
   bestTimeMs: number | null,
   ghostTimeMs: number | null,
 ): CompetitionCardState[] {
@@ -464,7 +478,7 @@ function getCompetitionCards(
 }
 
 function getPauseSnapshot(
-  level: LevelDefinition,
+  level: CampaignLevelSummary,
   bestTimeMs: number | null,
   runtime: OverlayRuntimeState | null,
 ): OverlayState["pauseSnapshot"] {
@@ -555,13 +569,14 @@ function getPauseSnapshot(
         tone: rivalTone,
       },
     ],
+    splits: runtime.checkpointSplits,
   };
 }
 
 function getOverlayHeroState(input: {
   mode: OverlayState["mode"];
-  level: LevelDefinition;
-  levels: LevelDefinition[];
+  level: CampaignLevelSummary;
+  levels: CampaignLevelSummary[];
   bestTimeMs: number | null;
   runType: RunType;
   selectedLevelIndex: number;
@@ -577,7 +592,7 @@ function getOverlayHeroState(input: {
     input.progress,
   );
   const foundEggs = getFoundEggCount(input.progress);
-  const totalEggs = input.levels.reduce((sum, level) => sum + level.eggs.length, 0);
+  const totalEggs = input.levels.reduce((sum, level) => sum + level.eggIds.length, 0);
   const unlockedAchievements = input.progress.achievements.length;
   const totalAchievements = listAchievementDefinitions().length;
   const rival = getRivalState(input.level, input.bestTimeMs);
@@ -751,6 +766,7 @@ function getSettingsGroups(
       items: [
         "The perf overlay is intentionally tiny and sits under the top-right stats stack when enabled.",
         "Latency is shown as a local frame-time estimate, alongside FPS plus sim and draw costs.",
+        `Graphics mode is currently ${getGraphicsQualityLabel(gameplaySettings.graphicsQuality)}.`,
       ],
     },
     {
@@ -803,6 +819,12 @@ function getSettingsActions(
       action: "togglePerformance",
     },
     {
+      label: "Graphics Mode",
+      description: "Cycle render scale, particle density, and shadow quality between performance, balanced, and quality.",
+      valueLabel: getGraphicsQualityLabel(gameplaySettings.graphicsQuality),
+      action: "cycleGraphicsQuality",
+    },
+    {
       label: "HUD Scale",
       description: "Cycle the gameplay HUD between compact, standard, and large layouts.",
       valueLabel: getHudScaleLabel(gameplaySettings.hudScale),
@@ -825,6 +847,12 @@ function getSettingsActions(
 
 export function buildOverlayState(input: BuildOverlayStateInput): OverlayState {
   const selectedLevel = input.levels[input.selectedLevelIndex];
+  const selectedLevelUnlocked = isLevelUnlocked(input.levels, input.progress, input.selectedLevelIndex);
+  const selectedLevelLockReason = getLevelLockReason(
+    input.levels,
+    input.progress,
+    input.selectedLevelIndex,
+  );
   const bestTimeMs = getBestTime(input.progress, selectedLevel.id);
   const nextTarget = getNextMedalTarget(selectedLevel, bestTimeMs);
   const activeChapter = getActiveChapter(input.levels, input.selectedLevelIndex);
@@ -866,7 +894,7 @@ export function buildOverlayState(input: BuildOverlayStateInput): OverlayState {
     input.selectedLevelIndex,
   );
   const achievements = getAccoladeCards(input.progress);
-  const totalEggs = input.levels.reduce((sum, level) => sum + level.eggs.length, 0);
+  const totalEggs = input.levels.reduce((sum, level) => sum + level.eggIds.length, 0);
   const accoladeSummary = {
     foundEggs: getFoundEggCount(input.progress),
     totalEggs,
@@ -1117,7 +1145,9 @@ export function buildOverlayState(input: BuildOverlayStateInput): OverlayState {
           ? "Accolade Board"
           : "Campaign Deck",
     subtitle: showingMain
-      ? "Choose a cabinet channel, then quick-launch the highlighted route or drill into the campaign browser."
+      ? selectedLevelUnlocked
+        ? "Choose a cabinet channel, then quick-launch the highlighted route or drill into the campaign browser."
+        : `${selectedLevel.name} is staged for inspection only. ${selectedLevelLockReason ?? "Route locked."}`
       : showingSettings
       ? "Controls, camera inputs, HUD notes, and debug toggles live here instead of covering the route."
       : showingCompetition
@@ -1128,7 +1158,9 @@ export function buildOverlayState(input: BuildOverlayStateInput): OverlayState {
         ? `Sphere shells unlocked: ${unlockedSkinCount} / ${input.skinCards.length}. Trails unlocked: ${unlockedTrailCount} / ${input.trailCards.length}. Unlock more cosmetics by clearing routes, finding eggs, and pushing medals.`
         : showingAccolades
           ? `Hidden eggs found: ${accoladeSummary.foundEggs} / ${accoladeSummary.totalEggs}. Accolades unlocked: ${accoladeSummary.unlockedAchievements} / ${accoladeSummary.totalAchievements}.`
-        : `${campaignBrowser.summary} ${bestTimeMs === null ? "No best line logged on the highlighted route yet." : nextTarget ? `Next medal is ${getMedalLabel(nextTarget.medal)} at ${formatTime(nextTarget.timeMs)}.` : "The highlighted route already holds ultra."}`,
+        : selectedLevelUnlocked
+          ? `${campaignBrowser.summary} ${bestTimeMs === null ? "No best line logged on the highlighted route yet." : nextTarget ? `Next medal is ${getMedalLabel(nextTarget.medal)} at ${formatTime(nextTarget.timeMs)}.` : "The highlighted route already holds ultra."}`
+          : `${campaignBrowser.summary} ${selectedLevelLockReason ?? "Route locked."} You can inspect the route now, but campaign launch stays offline until the gate opens.`,
     tabs,
     levels,
     campaignLevels,
@@ -1147,10 +1179,14 @@ export function buildOverlayState(input: BuildOverlayStateInput): OverlayState {
     primaryAction: {
       action: showingMain ? "start" : showingInfoView ? "back" : "start",
       label: showingMain
-        ? "Launch Highlighted Route"
+        ? selectedLevelUnlocked
+          ? "Launch Highlighted Route"
+          : "Highlighted Route Locked"
         : showingInfoView
           ? "Back to Main Menu"
-          : "Launch Campaign",
+          : selectedLevelUnlocked
+            ? "Launch Campaign"
+            : "Route Locked",
     },
     secondaryActions: [
       ...(showingMain
@@ -1159,10 +1195,14 @@ export function buildOverlayState(input: BuildOverlayStateInput): OverlayState {
               action: "routes" as const,
               label: "Campaign Browser",
             },
-            {
-              action: "practice" as const,
-              label: "Practice Highlighted Route",
-            },
+            ...(selectedLevelUnlocked
+              ? [
+                  {
+                    action: "practice" as const,
+                    label: "Practice Highlighted Route",
+                  },
+                ]
+              : []),
           ]
         : showingInfoView
         ? []
@@ -1171,10 +1211,14 @@ export function buildOverlayState(input: BuildOverlayStateInput): OverlayState {
               action: "back" as const,
               label: "Main Menu",
             },
-            {
-              action: "practice" as const,
-              label: "Practice Route",
-            },
+            ...(selectedLevelUnlocked
+              ? [
+                  {
+                    action: "practice" as const,
+                    label: "Practice Route",
+                  },
+                ]
+              : []),
             {
               action: "competition" as const,
               label: "Competition",

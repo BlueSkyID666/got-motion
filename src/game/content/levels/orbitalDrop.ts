@@ -5,10 +5,10 @@ export const orbitalDropLevel: LevelDefinition = {
   name: "Orbital Drop",
   chapter: "Advanced",
   tagline:
-    "A faster final route with orbital structures, longer vertical rhythm, and a true apogee finish.",
+    "A faster final route with orbital drops, steeper vertical rhythm, and a compressed surge finish.",
   objective:
-    "Collect four cores, clear the opening trapdoor bridge, ride the orbital fan, relay gate, and draft transfers, then survive the apogee pulse and magnet section into the final orbital crown.",
-  mechanicTags: ["vertical transfer", "orbital drift", "late hazard read", "float recovery", "apogee close"],
+    "Collect four cores, stay composed through the opening descent, then convert the orbital surge into a clean finish before the route breaks away.",
+  mechanicTags: ["vertical descent", "orbital drops", "surge finish", "transfer read", "speed carry"],
   introducedPowerups: ["megaMarble", "gravityModifier", "shockAbsorber"],
   estimatedClearTimeMs: 52000,
   start: [0, 6.6, -6],
@@ -39,8 +39,8 @@ export const orbitalDropLevel: LevelDefinition = {
   },
   poster: {
     banner: "Orbit Fall",
-    hook: "Drop through the ring.",
-    motif: "vertical orbital platforms and an apogee ring finish",
+    hook: "Hold the descent.",
+    motif: "vertical orbital platforms and a compressed surge finish",
     primaryColor: "#b8e5ff",
     secondaryColor: "#6ecfff",
   },

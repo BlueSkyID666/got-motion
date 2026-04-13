@@ -5,10 +5,10 @@ export const skylineSwitchbacksLevel: LevelDefinition = {
   name: "Skyline Switchbacks",
   chapter: "Advanced",
   tagline:
-    "Lateral cuts through a dusk skyline, now with a longer glass-crown finish and more bridge framing.",
+    "Lateral cuts through a dusk skyline with a faster bridge opener and a tighter return finish.",
   objective:
-    "Chain the three side-route cores, clear the opening trapdoor bridge, then trust the switch fan, relay gate, switch magnet, and crown draft through the extended skyline finish.",
-  mechanicTags: ["switchbacks", "fan handoff", "telegraph hazards", "glass crown runway", "gravity carry"],
+    "Chain the three side-route cores, settle the opening switchback cut, then convert the surge pad and return lane into a clean finish.",
+  mechanicTags: ["switchbacks", "bridge opener", "surge finish", "return-lane read", "speed carry"],
   introducedPowerups: ["gyrocopter", "superSpeed", "shockAbsorber"],
   estimatedClearTimeMs: 47000,
   start: [-14, 2.3, -6],
@@ -38,9 +38,9 @@ export const skylineSwitchbacksLevel: LevelDefinition = {
     particleSize: 1.65,
   },
   poster: {
-    banner: "Glass Crown",
-    hook: "Cut the skyline.",
-    motif: "switchback bridges and dusk glass crown framing",
+    banner: "Dusk Cut",
+    hook: "Snap the return.",
+    motif: "switchback bridges and a dusk return-lane finish",
     primaryColor: "#ffb876",
     secondaryColor: "#8af5ff",
   },

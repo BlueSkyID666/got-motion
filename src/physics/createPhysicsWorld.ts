@@ -1,4 +1,3 @@
-import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import type {
   LevelDefinition,
@@ -9,23 +8,34 @@ import type {
 } from "../game/content/level";
 import { getOscillatingPosition, tupleToObject } from "../game/utils/vector";
 
+type RapierApi = (typeof import("@dimforge/rapier3d-compat"))["default"];
+type RapierWorld = InstanceType<RapierApi["World"]>;
+type RapierRigidBody = InstanceType<RapierApi["RigidBody"]>;
+type RapierCollider = InstanceType<RapierApi["Collider"]>;
+
+let rapierPromise: Promise<RapierApi> | null = null;
+
 export interface MovingPlatformRuntime {
   config: MovingPlatformConfig;
-  body: RAPIER.RigidBody;
+  body: RapierRigidBody;
 }
 
 export interface TrapdoorRuntime {
   config: TrapdoorConfig;
-  body: RAPIER.RigidBody;
-  collider: RAPIER.Collider;
+  body: RapierRigidBody;
+  collider: RapierCollider;
 }
 
 export interface PhysicsWorld {
-  world: RAPIER.World;
-  playerBody: RAPIER.RigidBody;
-  playerCollider: RAPIER.Collider;
+  world: RapierWorld;
+  playerBody: RapierRigidBody;
+  playerCollider: RapierCollider;
   movingPlatforms: MovingPlatformRuntime[];
   trapdoors: TrapdoorRuntime[];
+  loadMetrics: {
+    rapierMs: number;
+    setupMs: number;
+  };
   step(elapsedSeconds: number): void;
   resetPlayer(position: Vec3): void;
   setTrapdoorOpen(id: string, open: boolean): void;
@@ -34,6 +44,21 @@ export interface PhysicsWorld {
 }
 
 const FIXED_TIMESTEP = 1 / 60;
+
+async function loadRapier(): Promise<RapierApi> {
+  if (!rapierPromise) {
+    rapierPromise = import("@dimforge/rapier3d-compat").then(async ({ default: RAPIER }) => {
+      await RAPIER.init();
+      return RAPIER;
+    });
+  }
+
+  return rapierPromise;
+}
+
+export async function prewarmPhysicsWorldRuntime(): Promise<void> {
+  await loadRapier();
+}
 
 function rotationFromEuler(euler?: Vec3): { x: number; y: number; z: number; w: number } {
   const quaternion = new THREE.Quaternion();
@@ -51,9 +76,10 @@ function rotationFromEuler(euler?: Vec3): { x: number; y: number; z: number; w: 
 }
 
 function createStaticPlatform(
-  world: RAPIER.World,
+  RAPIER: RapierApi,
+  world: RapierWorld,
   platform: PlatformConfig,
-): RAPIER.RigidBody {
+): RapierRigidBody {
   const bodyDesc = RAPIER.RigidBodyDesc.fixed()
     .setTranslation(
       platform.position[0],
@@ -75,7 +101,8 @@ function createStaticPlatform(
 }
 
 function createMovingPlatform(
-  world: RAPIER.World,
+  RAPIER: RapierApi,
+  world: RapierWorld,
   config: MovingPlatformConfig,
 ): MovingPlatformRuntime {
   const bodyDesc = RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(
@@ -101,7 +128,8 @@ function createMovingPlatform(
 }
 
 function createTrapdoor(
-  world: RAPIER.World,
+  RAPIER: RapierApi,
+  world: RapierWorld,
   config: TrapdoorConfig,
 ): TrapdoorRuntime {
   const bodyDesc = RAPIER.RigidBodyDesc.fixed()
@@ -125,19 +153,22 @@ function createTrapdoor(
 }
 
 export async function createPhysicsWorld(level: LevelDefinition): Promise<PhysicsWorld> {
-  await RAPIER.init();
+  const rapierStartedAt = performance.now();
+  const RAPIER = await loadRapier();
+  const rapierMs = performance.now() - rapierStartedAt;
+  const setupStartedAt = performance.now();
 
   const world = new RAPIER.World({ x: 0, y: -24, z: 0 });
   world.integrationParameters.dt = FIXED_TIMESTEP;
 
   level.platforms.forEach((platform) => {
-    createStaticPlatform(world, platform);
+    createStaticPlatform(RAPIER, world, platform);
   });
 
   const movingPlatforms = level.movingPlatforms.map((config) =>
-    createMovingPlatform(world, config),
+    createMovingPlatform(RAPIER, world, config),
   );
-  const trapdoors = level.trapdoors.map((config) => createTrapdoor(world, config));
+  const trapdoors = level.trapdoors.map((config) => createTrapdoor(RAPIER, world, config));
   const trapdoorLookup = new Map(
     trapdoors.map((runtime) => [runtime.config.id, runtime]),
   );
@@ -162,6 +193,10 @@ export async function createPhysicsWorld(level: LevelDefinition): Promise<Physic
     playerCollider,
     movingPlatforms,
     trapdoors,
+    loadMetrics: {
+      rapierMs,
+      setupMs: performance.now() - setupStartedAt,
+    },
     step(elapsedSeconds) {
       movingPlatforms.forEach(({ body, config }) => {
         const [x, y, z] = getOscillatingPosition(

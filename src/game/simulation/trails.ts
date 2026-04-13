@@ -1,4 +1,4 @@
-import type { LevelDefinition } from "../content/level";
+import type { CampaignLevelSummary } from "../content/campaignCatalog";
 import {
   getMedalForTime,
   type CampaignProgress,
@@ -181,7 +181,7 @@ function getMedalRank(medal: MedalTier): number {
 
 function getHighestMedalRank(
   progress: CampaignProgress,
-  levels: readonly LevelDefinition[],
+  levels: readonly CampaignLevelSummary[],
 ): number {
   let highest = 0;
 
@@ -240,7 +240,7 @@ export function getTrailEffectById(id: string): TrailEffectDefinition | null {
 
 export function getUnlockedTrailIds(
   progress: CampaignProgress,
-  levels: readonly LevelDefinition[],
+  levels: readonly CampaignLevelSummary[],
 ): Set<TrailEffectId> {
   const clearedCount = Object.keys(progress.bestTimes).length;
   const highestMedalRank = getHighestMedalRank(progress, levels);
@@ -290,7 +290,7 @@ export function getUnlockedTrailIds(
 export function getTrailEffectProgressLabel(
   trailId: TrailEffectId,
   progress: CampaignProgress,
-  levels: readonly LevelDefinition[],
+  levels: readonly CampaignLevelSummary[],
 ): string {
   const clearedCount = Object.keys(progress.bestTimes).length;
   const highestMedalRank = getHighestMedalRank(progress, levels);
@@ -319,7 +319,7 @@ export function getTrailEffectProgressLabel(
 
 export function loadEquippedTrailId(
   progress: CampaignProgress,
-  levels: readonly LevelDefinition[],
+  levels: readonly CampaignLevelSummary[],
 ): TrailEffectId {
   const unlocked = getUnlockedTrailIds(progress, levels);
   const fallback = resolveEquippedTrailId(DEFAULT_TRAIL_ID, unlocked);

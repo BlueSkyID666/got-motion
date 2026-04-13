@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { LevelDefinition, PlatformConfig } from "../../game/content/level";
+import type { GraphicsQualityMode } from "../../game/simulation/gameplaySettings";
 
 interface RouteBounds {
   minX: number;
@@ -26,6 +27,24 @@ interface AnimatedBackdropNode {
 
 export interface RouteBackdrop {
   update(elapsedSeconds: number): void;
+}
+
+function getSceneGraphicsQuality(scene: THREE.Scene): GraphicsQualityMode {
+  const graphicsQuality = scene.userData.routeGraphicsQuality;
+  return graphicsQuality === "performance" || graphicsQuality === "quality"
+    ? graphicsQuality
+    : "balanced";
+}
+
+function getBackdropUpdateInterval(graphicsQuality: GraphicsQualityMode) {
+  switch (graphicsQuality) {
+    case "performance":
+      return 1 / 15;
+    case "balanced":
+      return 1 / 24;
+    default:
+      return 0;
+  }
 }
 
 function createSeededRandom(seedSource: string) {
@@ -508,6 +527,8 @@ export function createRouteBackdrop(scene: THREE.Scene, level: LevelDefinition):
   const bounds = getRouteBounds(level);
   const random = createSeededRandom(`${level.id}-backdrop`);
   const animatedNodes: AnimatedBackdropNode[] = [];
+  let lastBackdropUpdateSeconds = Number.NEGATIVE_INFINITY;
+  let lastBackdropQuality: GraphicsQualityMode | null = null;
 
   if (level.atmosphere.theme === "neon") {
     createNeonBackdrop(backdrop, level, bounds, random, animatedNodes);
@@ -519,6 +540,16 @@ export function createRouteBackdrop(scene: THREE.Scene, level: LevelDefinition):
 
   return {
     update(elapsedSeconds) {
+      const graphicsQuality = getSceneGraphicsQuality(scene);
+      const updateInterval = getBackdropUpdateInterval(graphicsQuality);
+      const qualityChanged = graphicsQuality !== lastBackdropQuality;
+
+      if (!qualityChanged && updateInterval > 0 && elapsedSeconds - lastBackdropUpdateSeconds < updateInterval) {
+        return;
+      }
+
+      lastBackdropQuality = graphicsQuality;
+      lastBackdropUpdateSeconds = elapsedSeconds;
       animatedNodes.forEach((node) => {
         node.object.position.y =
           node.baseY + Math.sin(elapsedSeconds * node.bobSpeed + node.phase) * node.bobAmplitude;

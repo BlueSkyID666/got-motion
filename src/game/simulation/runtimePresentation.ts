@@ -68,7 +68,27 @@ export function getCountdownDetail(
     return "";
   }
 
+  const countdownLabel = getCountdownLabel(mode, startCountdownTimer);
+
+  if (countdownLabel === "3") {
+    return runType === "practice"
+      ? "Read the first landing and frame the entry."
+      : "Read the opening drop before the clock arms.";
+  }
+
+  if (countdownLabel === "2") {
+    return runType === "practice"
+      ? "Center the marble and hold the lane."
+      : "Center the lane and keep the launch clean.";
+  }
+
+  if (countdownLabel === "1") {
+    return runType === "practice"
+      ? "Commit the roll on green."
+      : "Commit the launch on green.";
+  }
+
   return runType === "practice"
-    ? "Practice line live on green."
-    : "Timer arms on green.";
+    ? "Practice line live. Build the route."
+    : "Clock live. Convert the drop into speed.";
 }

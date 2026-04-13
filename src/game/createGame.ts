@@ -1,12 +1,16 @@
 import * as THREE from "three";
 import {
-  campaignLevels,
   type LevelDefinition,
   type PowerupType,
   type PulseBeaconConfig,
   type TeleporterConfig,
   type TrapdoorConfig,
 } from "./content/level";
+import {
+  campaignLevelCatalog as campaignLevels,
+  loadCampaignLevelRuntime,
+  type CampaignLevelSummary,
+} from "./content/campaignCatalog";
 import { hasRequestedDraftPreview } from "./content/serialized/draft";
 import { createInput } from "./input/createInput";
 import {
@@ -28,6 +32,7 @@ import type {
   OverlayActionId,
   OverlayState,
   RunResultState,
+  RunSplitState,
   RunType,
 } from "./simulation/types";
 import {
@@ -63,7 +68,7 @@ import {
   type GhostRunRecord,
   type GhostSample,
 } from "./simulation/ghosts";
-import { getRivalState } from "./simulation/leaderboards";
+import { getRivalState, type RivalState } from "./simulation/leaderboards";
 import {
   getCountdownDetail,
   getCountdownLabel,
@@ -78,12 +83,10 @@ import {
   tupleToVector3,
   vectorLikeToObject,
 } from "./utils/vector";
-import { createPhysicsWorld, type PhysicsWorld } from "../physics/createPhysicsWorld";
 import { createCameraRig } from "../render/app/createCameraRig";
 import { createRenderer } from "../render/app/createRenderer";
-import { createScene } from "../render/app/createScene";
-import { disposeScene } from "../render/app/disposeScene";
-import { createWorldVisuals, type WorldVisuals } from "../render/objects/createWorldVisuals";
+import type { PhysicsWorld } from "../physics/createPhysicsWorld";
+import type { WorldVisuals } from "../render/objects/createWorldVisuals";
 import { createCampaignOverlay } from "../ui/createCampaignOverlay";
 import { createHud } from "../ui/createHud";
 import { createArcadeAudio } from "../audio/createArcadeAudio";
@@ -99,6 +102,12 @@ const BLAST_AIR_VERTICAL = 3.1;
 const BLAST_CARRY_DURATION = 0.34;
 const ROUTE_LAUNCH_GATE_DURATION = 1.15;
 const ROUTE_INTRO_DURATION = 4.7;
+const ROUTE_PREWARM_DELAY_MS = 120;
+const PHYSICS_RUNTIME_WARMUP_DELAY_MS = 24;
+const PHYSICS_RUNTIME_WARMUP_TIMEOUT_MS = 160;
+const JUMP_BUFFER_DURATION = 0.16;
+const GROUNDED_GRACE_DURATION = 0.15;
+const HUD_REFRESH_INTERVAL = 1 / 30;
 const BLAST_CARRY_DRIVE_MULTIPLIER = 1.2;
 const BLAST_AIR_CONTROL_MULTIPLIER = 1.34;
 const SHOCK_ABSORBER_DURATION = 5.4;
@@ -147,6 +156,7 @@ interface TrapdoorRuntimeState {
 interface LevelRuntime {
   levelIndex: number;
   level: LevelDefinition;
+  hudContext: RuntimeHudContext;
   scene: THREE.Scene;
   physics: PhysicsWorld;
   visuals: WorldVisuals;
@@ -156,6 +166,8 @@ interface LevelRuntime {
   collectedTimeBonusIds: Set<string>;
   collectedEggIds: Set<string>;
   activatedCheckpointIds: Set<string>;
+  checkpointSplits: RunSplitState[];
+  ghostCheckpointTimes: Map<string, number>;
   activeCheckpointId: string | null;
   activeCheckpointPosition: [number, number, number];
   activeBumperId: string | null;
@@ -179,6 +191,7 @@ interface LevelRuntime {
   launchGateTimer: number;
   introTimer: number;
   countdownCueLabel: string;
+  goalWarningTimer: number;
   jumpBufferTimer: number;
   groundedGraceTimer: number;
   energy: number;
@@ -207,6 +220,45 @@ interface PerformanceStats {
   latencyEstimateMs: number;
 }
 
+interface RuntimeLoadBreakdown {
+  levelId: string;
+  background: boolean;
+  totalMs: number;
+  levelMs: number;
+  modulesMs: number;
+  sceneMs: number;
+  physicsMs: number;
+  physicsInitMs: number;
+  physicsSetupMs: number;
+  visualsMs: number;
+}
+
+interface LaunchBreakdown {
+  levelId: string;
+  runType: RunType;
+  runtimeReadyMs: number;
+  playingMs: number;
+}
+
+type NextMedalTarget = ReturnType<typeof getNextMedalTarget>;
+
+interface RuntimeHudContext {
+  chapterRouteIndex: number;
+  bestTimeMs: number | null;
+  medalLabel: string;
+  nextTarget: NextMedalTarget;
+  rival: RivalState;
+}
+
+interface RuntimeModuleBundle {
+  createPhysicsWorld: typeof import("../physics/createPhysicsWorld").createPhysicsWorld;
+  prewarmPhysicsWorldRuntime: typeof import("../physics/createPhysicsWorld").prewarmPhysicsWorldRuntime;
+  createScene: typeof import("../render/app/createScene").createScene;
+  applySceneGraphicsQuality: typeof import("../render/app/createScene").applySceneGraphicsQuality;
+  disposeScene: typeof import("../render/app/disposeScene").disposeScene;
+  createWorldVisuals: typeof import("../render/objects/createWorldVisuals").createWorldVisuals;
+}
+
 export async function createGame(surface: HTMLElement): Promise<void> {
   const viewport = surface.querySelector<HTMLElement>("[data-viewport]");
   const hudRoot = surface.querySelector<HTMLElement>("[data-hud]");
@@ -221,7 +273,12 @@ export async function createGame(surface: HTMLElement): Promise<void> {
   input.setMenuMode(true);
   const hud = createHud(hudRoot);
   const cameraRig = createCameraRig(surface);
-  const rendererBundle = createRenderer(viewport, cameraRig.camera);
+  const gameplaySettings = loadGameplaySettings();
+  const rendererBundle = createRenderer(
+    viewport,
+    cameraRig.camera,
+    gameplaySettings.graphicsQuality,
+  );
   const overlay = createCampaignOverlay(overlayRoot, {
     onAction(action) {
       void handleOverlayAction(action);
@@ -238,12 +295,18 @@ export async function createGame(surface: HTMLElement): Promise<void> {
   });
 
   const progress = loadCampaignProgress(campaignLevels.length);
+  const chapterRouteIndexByLevelId = new Map<string, number>();
+  const chapterRouteCounts = new Map<CampaignChapter, number>();
+  campaignLevels.forEach((level) => {
+    const chapterRouteIndex = chapterRouteCounts.get(level.chapter) ?? 0;
+    chapterRouteIndexByLevelId.set(level.id, chapterRouteIndex);
+    chapterRouteCounts.set(level.chapter, chapterRouteIndex + 1);
+  });
   let equippedSkinId = loadEquippedSkinId(progress, campaignLevels);
   let selectedSkinId = equippedSkinId;
   let equippedTrailId = loadEquippedTrailId(progress, campaignLevels);
   let selectedTrailId = equippedTrailId;
   const ghostStore = loadGhostStore();
-  const gameplaySettings = loadGameplaySettings();
   const audio = createArcadeAudio(
     gameplaySettings.audioEnabled,
     gameplaySettings.musicEnabled,
@@ -276,7 +339,20 @@ export async function createGame(surface: HTMLElement): Promise<void> {
   let overlayNotice: OverlayState["notice"];
   let accumulator = 0;
   let lastTime = performance.now();
+  let lastHudUpdateSeconds = Number.NEGATIVE_INFINITY;
   let loadingLevel = false;
+  let runtimeLoadIndex: number | null = null;
+  let runtimeLoadPromise: Promise<LevelRuntime | null> | null = null;
+  let runtimePrewarmTimer: number | null = null;
+  let physicsWarmupTimer: number | null = null;
+  let physicsWarmupIdleHandle: number | null = null;
+  let physicsWarmupRequested = false;
+  let pendingLaunchRunType: RunType | null = null;
+  let pendingLaunchSource: "start" | "practice" | "next" | null = null;
+  let runtimeModules: RuntimeModuleBundle | null = null;
+  let runtimeModulesPromise: Promise<RuntimeModuleBundle> | null = null;
+  let lastRuntimeLoadBreakdown: RuntimeLoadBreakdown | null = null;
+  let lastLaunchBreakdown: LaunchBreakdown | null = null;
   let disposed = false;
 
   function setRuntimeMessage(runtime: LevelRuntime, next: string, duration = 2.25) {
@@ -288,6 +364,168 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     return current + (next - current) * alpha;
   }
 
+  function recordLaunchBreakdown(
+    runtime: LevelRuntime,
+    runType: RunType,
+    launchStartedAt: number,
+  ) {
+    const elapsedMs = performance.now() - launchStartedAt;
+    lastLaunchBreakdown = {
+      levelId: runtime.level.id,
+      runType,
+      runtimeReadyMs: elapsedMs,
+      playingMs: elapsedMs,
+    };
+  }
+
+  function setPendingLaunch(
+    runType: RunType,
+    source: "start" | "practice" | "next",
+  ) {
+    pendingLaunchRunType = runType;
+    pendingLaunchSource = source;
+  }
+
+  function clearPendingLaunch() {
+    pendingLaunchRunType = null;
+    pendingLaunchSource = null;
+  }
+
+  function getGraphicsQualityLabel() {
+    switch (gameplaySettings.graphicsQuality) {
+      case "performance":
+        return "Performance";
+      case "quality":
+        return "Quality";
+      default:
+        return "Balanced";
+    }
+  }
+
+  function buildRuntimeHudContext(
+    level: Pick<CampaignLevelSummary, "id" | "medalTimes">,
+  ): RuntimeHudContext {
+    const bestTimeMs = getBestTime(progress, level.id);
+
+    return {
+      chapterRouteIndex: chapterRouteIndexByLevelId.get(level.id) ?? 0,
+      bestTimeMs,
+      medalLabel: getMedalLabel(getMedalForTime(level.medalTimes, bestTimeMs)),
+      nextTarget: getNextMedalTarget(level, bestTimeMs),
+      rival: getRivalState(level, bestTimeMs),
+    };
+  }
+
+  function refreshRuntimeHudContext(runtime: LevelRuntime) {
+    runtime.hudContext = buildRuntimeHudContext(runtime.level);
+  }
+
+  function getSelectedLevel() {
+    return campaignLevels[selectedLevelIndex] ?? campaignLevels[0];
+  }
+
+  async function loadRuntimeModules(): Promise<RuntimeModuleBundle> {
+    if (runtimeModules) {
+      return runtimeModules;
+    }
+
+    if (!runtimeModulesPromise) {
+      runtimeModulesPromise = Promise.all([
+        import("../physics/createPhysicsWorld"),
+        import("../render/app/createScene"),
+        import("../render/app/disposeScene"),
+        import("../render/objects/createWorldVisuals"),
+      ]).then(([physicsModule, sceneModule, disposeSceneModule, worldVisualsModule]) => {
+        runtimeModules = {
+          createPhysicsWorld: physicsModule.createPhysicsWorld,
+          prewarmPhysicsWorldRuntime: physicsModule.prewarmPhysicsWorldRuntime,
+          createScene: sceneModule.createScene,
+          applySceneGraphicsQuality: sceneModule.applySceneGraphicsQuality,
+          disposeScene: disposeSceneModule.disposeScene,
+          createWorldVisuals: worldVisualsModule.createWorldVisuals,
+        };
+        return runtimeModules;
+      });
+    }
+
+    return runtimeModulesPromise;
+  }
+
+  function cancelRuntimePrewarm() {
+    if (runtimePrewarmTimer !== null) {
+      window.clearTimeout(runtimePrewarmTimer);
+      runtimePrewarmTimer = null;
+    }
+  }
+
+  function cancelPhysicsRuntimeWarmup() {
+    if (physicsWarmupTimer !== null) {
+      window.clearTimeout(physicsWarmupTimer);
+      physicsWarmupTimer = null;
+    }
+
+    if (physicsWarmupIdleHandle !== null && "cancelIdleCallback" in window) {
+      window.cancelIdleCallback(physicsWarmupIdleHandle);
+      physicsWarmupIdleHandle = null;
+    }
+  }
+
+  function schedulePhysicsRuntimeWarmup() {
+    if (physicsWarmupRequested || disposed || mode === "playing" || currentRuntime) {
+      return;
+    }
+
+    cancelPhysicsRuntimeWarmup();
+    physicsWarmupTimer = window.setTimeout(() => {
+      physicsWarmupTimer = null;
+
+      const runWarmup = () => {
+        physicsWarmupIdleHandle = null;
+
+        if (disposed || mode === "playing" || currentRuntime) {
+          return;
+        }
+
+        physicsWarmupRequested = true;
+        void loadRuntimeModules()
+          .then((bundle) => bundle.prewarmPhysicsWorldRuntime())
+          .catch(() => {
+            physicsWarmupRequested = false;
+          });
+      };
+
+      if ("requestIdleCallback" in window) {
+        physicsWarmupIdleHandle = window.requestIdleCallback(runWarmup, {
+          timeout: PHYSICS_RUNTIME_WARMUP_TIMEOUT_MS,
+        });
+        return;
+      }
+
+      runWarmup();
+    }, PHYSICS_RUNTIME_WARMUP_DELAY_MS);
+  }
+
+  function scheduleSelectedLevelPrewarm() {
+    cancelRuntimePrewarm();
+    schedulePhysicsRuntimeWarmup();
+
+    if (disposed || mode === "playing" || currentRuntime?.levelIndex === selectedLevelIndex) {
+      return;
+    }
+
+    void loadRuntimeModules();
+
+    runtimePrewarmTimer = window.setTimeout(() => {
+      runtimePrewarmTimer = null;
+
+      if (disposed || mode === "playing" || currentRuntime?.levelIndex === selectedLevelIndex) {
+        return;
+      }
+
+      void loadLevel(selectedLevelIndex, { background: true });
+    }, ROUTE_PREWARM_DELAY_MS);
+  }
+
   function cycleHudScale() {
     gameplaySettings.hudScale =
       gameplaySettings.hudScale === "compact"
@@ -295,6 +533,26 @@ export async function createGame(surface: HTMLElement): Promise<void> {
         : gameplaySettings.hudScale === "standard"
           ? "large"
           : "compact";
+  }
+
+  function cycleGraphicsQuality() {
+    gameplaySettings.graphicsQuality =
+      gameplaySettings.graphicsQuality === "performance"
+        ? "balanced"
+        : gameplaySettings.graphicsQuality === "balanced"
+          ? "quality"
+          : "performance";
+  }
+
+  function applyGraphicsSettings() {
+    rendererBundle.applyGraphicsQuality(gameplaySettings.graphicsQuality);
+
+    if (currentRuntime && runtimeModules) {
+      runtimeModules.applySceneGraphicsQuality(
+        currentRuntime.scene,
+        gameplaySettings.graphicsQuality,
+      );
+    }
   }
 
   function applyPresentationSettings() {
@@ -319,6 +577,25 @@ export async function createGame(surface: HTMLElement): Promise<void> {
 
   function clearOverlayNotice() {
     overlayNotice = undefined;
+  }
+
+  function getRouteLockMessage(levelIndex: number) {
+    return getLevelLockReason(campaignLevels, progress, levelIndex) ?? "Route locked.";
+  }
+
+  function showRouteLockNotice(levelIndex: number, mode: "inspect" | "launch" = "launch") {
+    const level = campaignLevels[levelIndex];
+    const reason = getRouteLockMessage(levelIndex);
+    const message =
+      mode === "inspect"
+        ? `${level.name} locked. ${reason} Inspect the route, but launch stays offline until the gate opens.`
+        : `${level.name} locked. ${reason}`;
+
+    setOverlayNotice("accent", message);
+
+    if (currentRuntime) {
+      setRuntimeMessage(currentRuntime, reason, 1.8);
+    }
   }
 
   function triggerMenuMoveSound() {
@@ -505,6 +782,7 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     runtime.teleporterCooldowns.clear();
     runtime.physics.resetPlayer(runtime.level.start);
     runtime.activatedCheckpointIds.clear();
+    runtime.checkpointSplits.length = 0;
     runtime.activeCheckpointId = null;
     runtime.activeCheckpointPosition = runtime.level.checkpoint;
     runtime.activeBumperId = null;
@@ -523,6 +801,7 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     runtime.launchGateTimer = ROUTE_LAUNCH_GATE_DURATION;
     runtime.introTimer = ROUTE_INTRO_DURATION;
     runtime.countdownCueLabel = "";
+    runtime.goalWarningTimer = 0;
     runtime.jumpBufferTimer = 0;
     runtime.groundedGraceTimer = 0;
     runtime.energy = 48;
@@ -535,6 +814,7 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     runtime.activePulseBeaconTimer = 0;
     runtime.pulseBeaconCycles.clear();
     runtime.ghostReplay = getGhostRun(ghostStore, runtime.level.id);
+    runtime.ghostCheckpointTimes = deriveGhostCheckpointTimes(runtime.level, runtime.ghostReplay);
     runtime.ghostRecording = [];
     runtime.newlyFoundEggIds.clear();
     runtime.newlyUnlockedAchievementIds.clear();
@@ -554,23 +834,63 @@ export async function createGame(surface: HTMLElement): Promise<void> {
 
   function disposeRuntime(runtime: LevelRuntime) {
     runtime.physics.dispose();
-    disposeScene(runtime.scene);
+    runtimeModules?.disposeScene(runtime.scene);
   }
 
-  async function buildRuntime(levelIndex: number): Promise<LevelRuntime> {
-    const level = campaignLevels[levelIndex];
-    const scene = createScene(level);
-    const physics = await createPhysicsWorld(level);
-    const visuals = createWorldVisuals(
+  async function buildRuntime(levelIndex: number, background = false): Promise<LevelRuntime> {
+    const levelSummary = campaignLevels[levelIndex];
+    const loadStartedAt = performance.now();
+    let levelMs = 0;
+    let modulesMs = 0;
+    const [level, runtimeModuleBundle] = await Promise.all([
+      (async () => {
+        const levelLoadStartedAt = performance.now();
+        const nextLevel = await loadCampaignLevelRuntime(levelSummary.id);
+        levelMs = performance.now() - levelLoadStartedAt;
+        return nextLevel;
+      })(),
+      (async () => {
+        const runtimeModulesStartedAt = performance.now();
+        const nextRuntimeModuleBundle = await loadRuntimeModules();
+        modulesMs = performance.now() - runtimeModulesStartedAt;
+        return nextRuntimeModuleBundle;
+      })(),
+    ]);
+
+    if (!level) {
+      throw new Error(`Unable to load runtime for route "${levelSummary.id}".`);
+    }
+    const sceneStartedAt = performance.now();
+    const scene = runtimeModuleBundle.createScene(level, gameplaySettings.graphicsQuality);
+    const sceneMs = performance.now() - sceneStartedAt;
+    const physicsStartedAt = performance.now();
+    const physics = await runtimeModuleBundle.createPhysicsWorld(level);
+    const physicsMs = performance.now() - physicsStartedAt;
+    const visualsStartedAt = performance.now();
+    const visuals = runtimeModuleBundle.createWorldVisuals(
       scene,
       physics,
       level,
       getEquippedSkinDefinition().palette,
       getEquippedTrailDefinition().visual,
     );
+    const visualsMs = performance.now() - visualsStartedAt;
+    lastRuntimeLoadBreakdown = {
+      levelId: level.id,
+      background,
+      totalMs: performance.now() - loadStartedAt,
+      levelMs,
+      modulesMs,
+      sceneMs,
+      physicsMs,
+      physicsInitMs: physics.loadMetrics.rapierMs,
+      physicsSetupMs: physics.loadMetrics.setupMs,
+      visualsMs,
+    };
     const runtime: LevelRuntime = {
       levelIndex,
       level,
+      hudContext: buildRuntimeHudContext(level),
       scene,
       physics,
       visuals,
@@ -580,6 +900,8 @@ export async function createGame(surface: HTMLElement): Promise<void> {
       collectedTimeBonusIds: new Set<string>(),
       collectedEggIds: new Set<string>(),
       activatedCheckpointIds: new Set<string>(),
+      checkpointSplits: [],
+      ghostCheckpointTimes: new Map<string, number>(),
       activeCheckpointId: null,
       activeCheckpointPosition: level.checkpoint,
       activeBumperId: null,
@@ -603,6 +925,7 @@ export async function createGame(surface: HTMLElement): Promise<void> {
       launchGateTimer: 0,
       introTimer: 0,
       countdownCueLabel: "",
+      goalWarningTimer: 0,
       jumpBufferTimer: 0,
       groundedGraceTimer: 0,
       energy: 48,
@@ -868,6 +1191,138 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     });
   }
 
+  function formatSignedTimeDelta(deltaMs: number) {
+    return `${deltaMs <= 0 ? "-" : "+"}${formatTime(Math.abs(deltaMs))}`;
+  }
+
+  function deriveGhostCheckpointTimes(
+    level: Pick<LevelDefinition, "checkpoints" | "playerRadius">,
+    record: GhostRunRecord | null,
+  ) {
+    const checkpointTimes = new Map<string, number>();
+
+    if (!record || level.checkpoints.length === 0) {
+      return checkpointTimes;
+    }
+
+    let checkpointIndex = 0;
+
+    for (const sample of record.samples) {
+      const checkpoint = level.checkpoints[checkpointIndex];
+
+      if (!checkpoint) {
+        break;
+      }
+
+      const dx = sample.position[0] - checkpoint.position[0];
+      const dy = sample.position[1] - checkpoint.position[1];
+      const dz = sample.position[2] - checkpoint.position[2];
+      const reach = checkpoint.radius + level.playerRadius * 0.45;
+
+      if (dx * dx + dy * dy + dz * dz > reach * reach) {
+        continue;
+      }
+
+      checkpointTimes.set(checkpoint.id, sample.timeMs);
+      checkpointIndex += 1;
+    }
+
+    return checkpointTimes;
+  }
+
+  function getPreviousTargetCheckpointTime(runtime: LevelRuntime, checkpointId: string) {
+    let previousTargetTimeMs: number | null = null;
+
+    for (const checkpoint of runtime.level.checkpoints) {
+      if (checkpoint.id === checkpointId) {
+        break;
+      }
+
+      const targetTimeMs = runtime.ghostCheckpointTimes.get(checkpoint.id);
+
+      if (targetTimeMs !== undefined) {
+        previousTargetTimeMs = targetTimeMs;
+      }
+    }
+
+    return previousTargetTimeMs;
+  }
+
+  function buildCheckpointSplit(
+    runtime: LevelRuntime,
+    checkpoint: Pick<LevelDefinition["checkpoints"][number], "id" | "label">,
+    cumulativeTimeMs: number,
+  ): RunSplitState {
+    const previousSplit = runtime.checkpointSplits[runtime.checkpointSplits.length - 1];
+    const targetCumulativeTimeMs = runtime.ghostCheckpointTimes.get(checkpoint.id) ?? null;
+    const previousTargetTimeMs = getPreviousTargetCheckpointTime(runtime, checkpoint.id);
+    const deltaToTargetMs =
+      targetCumulativeTimeMs === null ? null : cumulativeTimeMs - targetCumulativeTimeMs;
+
+    return {
+      checkpointId: checkpoint.id,
+      label: checkpoint.label,
+      cumulativeTimeMs,
+      segmentTimeMs: Math.max(0, cumulativeTimeMs - (previousSplit?.cumulativeTimeMs ?? 0)),
+      targetCumulativeTimeMs,
+      targetSegmentTimeMs:
+        targetCumulativeTimeMs === null
+          ? null
+          : Math.max(0, targetCumulativeTimeMs - (previousTargetTimeMs ?? 0)),
+      deltaToTargetMs,
+      status:
+        deltaToTargetMs === null
+          ? "unlogged"
+          : deltaToTargetMs < 0
+            ? "ahead"
+            : deltaToTargetMs > 0
+              ? "behind"
+              : "tied",
+    };
+  }
+
+  function buildFinishSplit(runtime: LevelRuntime, finalTimeMs: number): RunSplitState | null {
+    if (runtime.level.checkpoints.length === 0) {
+      return null;
+    }
+
+    const previousSplit = runtime.checkpointSplits[runtime.checkpointSplits.length - 1];
+    let previousTargetTimeMs: number | null = null;
+
+    for (const checkpoint of runtime.level.checkpoints) {
+      const targetTimeMs = runtime.ghostCheckpointTimes.get(checkpoint.id);
+
+      if (targetTimeMs !== undefined) {
+        previousTargetTimeMs = targetTimeMs;
+      }
+    }
+
+    const targetCumulativeTimeMs = runtime.ghostReplay?.timeMs ?? null;
+    const deltaToTargetMs =
+      targetCumulativeTimeMs === null ? null : finalTimeMs - targetCumulativeTimeMs;
+
+    return {
+      checkpointId: "finish",
+      label: "Finish Gate",
+      cumulativeTimeMs: finalTimeMs,
+      segmentTimeMs: Math.max(0, finalTimeMs - (previousSplit?.cumulativeTimeMs ?? 0)),
+      targetCumulativeTimeMs,
+      targetSegmentTimeMs:
+        targetCumulativeTimeMs === null
+          ? null
+          : Math.max(0, targetCumulativeTimeMs - (previousTargetTimeMs ?? 0)),
+      deltaToTargetMs,
+      status:
+        deltaToTargetMs === null
+          ? "unlogged"
+          : deltaToTargetMs < 0
+            ? "ahead"
+            : deltaToTargetMs > 0
+              ? "behind"
+              : "tied",
+    };
+  }
+
   function getGhostPlayback(runtime: LevelRuntime) {
     if (!gameplaySettings.ghostEnabled || !runtime.ghostReplay || mode !== "playing") {
       return null;
@@ -1056,10 +1511,73 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     audio.trigger("teleport");
   }
 
-  function buildOverlayState(): OverlayState {
-    const runtime = currentRuntime;
+  function buildLaunchStagingState(): OverlayState["staging"] {
+    if (!loadingLevel) {
+      return undefined;
+    }
 
-    return buildMenuOverlayState({
+    const selectedLevel = getSelectedLevel();
+    const chapterRouteIndex = chapterRouteIndexByLevelId.get(selectedLevel.id) ?? 0;
+    const runType = pendingLaunchRunType ?? "campaign";
+    const recentLoad =
+      lastRuntimeLoadBreakdown?.levelId === selectedLevel.id ? lastRuntimeLoadBreakdown : null;
+    const routeLoadLabel =
+      recentLoad === null
+        ? "Cold start"
+        : `${recentLoad.totalMs.toFixed(1)} ms${recentLoad.background ? " warm" : ""}`;
+    const runtimeStatus =
+      recentLoad === null
+        ? "Arming route core"
+        : recentLoad.background
+          ? "Warm runtime online"
+          : "Cold runtime online";
+    const detail =
+      pendingLaunchSource === "next"
+        ? "Promoting the next route and carrying the cabinet shell forward while the launch gate arms."
+        : recentLoad?.background
+          ? `${
+              selectedLevel.name
+            } is already prewarmed. Finalizing the ${runType === "practice" ? "practice lane" : "campaign clock"} and camera handoff.`
+          : `Loading ${selectedLevel.name} with the ${getGraphicsQualityLabel()} graphics profile, physics core, and route deck.`;
+
+    return {
+      visible: true,
+      eyebrow: `${selectedLevel.chapter} Tier · Route ${String(chapterRouteIndex + 1).padStart(2, "0")}`,
+      title:
+        runType === "practice"
+          ? `Staging Practice Route`
+          : pendingLaunchSource === "next"
+            ? "Staging Next Route"
+            : "Staging Route Deck",
+      detail,
+      chips: [
+        {
+          label: "Route",
+          value: selectedLevel.name,
+        },
+        {
+          label: "Run",
+          value: getRunLabel(runType),
+        },
+        {
+          label: "Runtime",
+          value: runtimeStatus,
+        },
+        {
+          label: "Route Load",
+          value: routeLoadLabel,
+        },
+        {
+          label: "Graphics",
+          value: getGraphicsQualityLabel(),
+        },
+      ],
+    };
+  }
+
+  function buildOverlayState(): OverlayState {
+    const runtime = currentRuntime?.levelIndex === selectedLevelIndex ? currentRuntime : null;
+    const overlayState = buildMenuOverlayState({
       mode: mode === "playing" ? "title" : mode,
       overlayView,
       selectedLevelIndex,
@@ -1073,6 +1591,7 @@ export async function createGame(surface: HTMLElement): Promise<void> {
               runtime.level.checkpoints.find(
                 (checkpoint) => checkpoint.id === runtime.activeCheckpointId,
               )?.label ?? "Start Grid",
+            checkpointSplits: runtime.checkpointSplits.map((split) => ({ ...split })),
             activeFlowVolumeLabel:
               runtime.level.flowVolumes.find(
                 (flow) => flow.id === runtime.activeFlowVolumeId,
@@ -1092,8 +1611,13 @@ export async function createGame(surface: HTMLElement): Promise<void> {
       equippedSkin: getEquippedSkinDefinition(),
       trailCards: getTrailCards(),
       equippedTrail: getEquippedTrailDefinition(),
-      notice: overlayNotice,
+      notice: loadingLevel ? undefined : overlayNotice,
     });
+
+    return {
+      ...overlayState,
+      staging: buildLaunchStagingState(),
+    };
   }
 
   function updateOverlay() {
@@ -1134,17 +1658,24 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     return `${remainingMs >= 0 ? "+" : "-"}${formatTime(Math.abs(remainingMs))}`;
   }
 
-  function updateHud() {
+  function updateHud(force = true) {
     if (!currentRuntime) {
       return;
     }
 
-    const bestTimeMs = getBestTime(progress, currentRuntime.level.id);
-    const rival = getRivalState(currentRuntime.level, bestTimeMs);
-    const medalLabel = getMedalLabel(
-      getMedalForTime(currentRuntime.level.medalTimes, bestTimeMs),
-    );
-    const nextTarget = getNextMedalTarget(currentRuntime.level, bestTimeMs);
+    const runtime = currentRuntime;
+    if (!force && runtime.elapsedSeconds - lastHudUpdateSeconds < HUD_REFRESH_INTERVAL) {
+      return;
+    }
+
+    lastHudUpdateSeconds = runtime.elapsedSeconds;
+    const {
+      bestTimeMs,
+      rival,
+      medalLabel,
+      nextTarget,
+      chapterRouteIndex,
+    } = runtime.hudContext;
     const currentTimeMs = currentRuntime.timerMs + currentRuntime.penaltyMs;
     const bestBudgetMs = bestTimeMs === null ? null : bestTimeMs - currentTimeMs;
     const targetBudgetMs = nextTarget === null ? null : nextTarget.timeMs - currentTimeMs;
@@ -1156,6 +1687,23 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     const launchGateVisible = mode === "playing" && currentRuntime.launchGateTimer > 0;
     const routeIntroVisible =
       mode === "playing" && currentRuntime.introTimer > 0 && currentRuntime.launchGateTimer <= 0;
+    const launchGateFocusLabel =
+      gameplaySettings.ghostEnabled && currentRuntime.ghostReplay
+        ? "Ghost Line"
+        : nextTarget
+          ? "Next Medal"
+          : "Cabinet Medal";
+    const launchGateFocusValue =
+      gameplaySettings.ghostEnabled && currentRuntime.ghostReplay
+        ? formatTime(currentRuntime.ghostReplay.timeMs)
+        : nextTarget
+          ? `${getMedalLabel(nextTarget.medal)} ${formatTime(nextTarget.timeMs)}`
+          : "Ultra secured";
+    const launchGateSupportLabel = bestTimeMs === null ? "Cabinet Rival" : "Best Line";
+    const launchGateSupportValue =
+      bestTimeMs === null
+        ? `${rival.name} ${formatTime(rival.timeMs)}`
+        : `${formatTime(bestTimeMs)} ${rival.deltaMs === null ? "logged" : rival.status === "ahead" ? "ahead" : rival.status === "behind" ? "under pressure" : "even"}`;
     const routeIntroTarget =
       gameplaySettings.ghostEnabled && currentRuntime.ghostReplay
         ? `Ghost ${formatTime(currentRuntime.ghostReplay.timeMs)} loaded`
@@ -1177,7 +1725,6 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     const tipsVisible = gameplaySettings.tipsEnabled || mode !== "playing";
 
     if (mode === "title") {
-      const nextTarget = getNextMedalTarget(currentRuntime.level, bestTimeMs);
       if (currentRuntime.runType === "practice") {
         message = "Practice route staged. Checkpoints reload cleanly and runs do not touch campaign progress.";
         prompt =
@@ -1250,17 +1797,20 @@ export async function createGame(surface: HTMLElement): Promise<void> {
       objective: currentRuntime.level.objective,
       launchGate: {
         visible: launchGateVisible,
-        eyebrow: `${currentRuntime.level.chapter} Tier · ${getRunLabel(currentRuntime.runType)}`,
-        title: "Route Ready",
+        eyebrow: `${currentRuntime.level.chapter} Tier · Route ${String(chapterRouteIndex + 1).padStart(2, "0")} · ${getRunLabel(currentRuntime.runType)}`,
+        title: currentRuntime.level.name,
+        subtitle: currentRuntime.level.tagline,
+        focusLabel: launchGateFocusLabel,
+        focusValue: launchGateFocusValue,
+        supportLabel: launchGateSupportLabel,
+        supportValue: launchGateSupportValue,
         detail:
-          gameplaySettings.ghostEnabled && currentRuntime.ghostReplay
-            ? `${currentRuntime.level.name} · Ghost ${formatTime(currentRuntime.ghostReplay.timeMs)} loaded`
-            : nextTarget
-              ? `${currentRuntime.level.name} · ${getMedalLabel(nextTarget.medal)} target ${formatTime(nextTarget.timeMs)}`
-              : `${currentRuntime.level.name} · Top medal already secured`,
+          currentRuntime.runType === "practice"
+            ? `${currentRuntime.level.objective} Practice line arms on green and checkpoints stay reload-friendly once the lane opens.`
+            : `${currentRuntime.level.objective} Clock arms on green, so read the first landing before the route goes hot.`,
       },
       introVisible: routeIntroVisible,
-      introEyebrow: `${currentRuntime.level.chapter} Tier · ${getRunLabel(currentRuntime.runType)}`,
+      introEyebrow: `${currentRuntime.level.chapter} Tier · Opening Read`,
       introTitle: currentRuntime.level.name,
       introSubtitle: currentRuntime.level.tagline,
       introDetail: `${routeIntroTarget} · ${routeIntroDetail}`,
@@ -1385,7 +1935,7 @@ export async function createGame(surface: HTMLElement): Promise<void> {
 
     playerPositionVector.set(playerPosition.x, playerPosition.y, playerPosition.z);
     cameraRig.update(playerPositionVector, velocityVector, deltaSeconds);
-    updateHud();
+    updateHud(false);
     rendererBundle.renderer.render(currentRuntime.scene, cameraRig.camera);
     performanceStats.renderMs = smoothMetric(
       performanceStats.renderMs,
@@ -1399,7 +1949,75 @@ export async function createGame(surface: HTMLElement): Promise<void> {
 
   function renderGameToText(): string {
     if (!currentRuntime) {
-      return JSON.stringify({ mode, ready: false });
+      const selectedLevel = getSelectedLevel();
+      const overlayState = mode === "playing" ? null : buildOverlayState();
+      const overlayFocus = mode === "playing" ? null : overlay.getFocusState();
+      const loadState =
+        lastRuntimeLoadBreakdown === null
+          ? null
+          : {
+              levelId: lastRuntimeLoadBreakdown.levelId,
+              background: lastRuntimeLoadBreakdown.background,
+              totalMs: Number(lastRuntimeLoadBreakdown.totalMs.toFixed(2)),
+              levelMs: Number(lastRuntimeLoadBreakdown.levelMs.toFixed(2)),
+              modulesMs: Number(lastRuntimeLoadBreakdown.modulesMs.toFixed(2)),
+              sceneMs: Number(lastRuntimeLoadBreakdown.sceneMs.toFixed(2)),
+              physicsMs: Number(lastRuntimeLoadBreakdown.physicsMs.toFixed(2)),
+              physicsInitMs: Number(lastRuntimeLoadBreakdown.physicsInitMs.toFixed(2)),
+              physicsSetupMs: Number(lastRuntimeLoadBreakdown.physicsSetupMs.toFixed(2)),
+              visualsMs: Number(lastRuntimeLoadBreakdown.visualsMs.toFixed(2)),
+            };
+      const launchState =
+        lastLaunchBreakdown === null
+          ? null
+          : {
+              levelId: lastLaunchBreakdown.levelId,
+              runType: lastLaunchBreakdown.runType,
+              runtimeReadyMs: Number(lastLaunchBreakdown.runtimeReadyMs.toFixed(2)),
+              playingMs: Number(lastLaunchBreakdown.playingMs.toFixed(2)),
+            };
+
+      return JSON.stringify({
+        mode,
+        ready: false,
+        loadingLevel,
+        load: loadState,
+        launch: launchState,
+        level: {
+          index: selectedLevelIndex,
+          id: selectedLevel.id,
+          name: selectedLevel.name,
+          runType: "campaign",
+          mechanicTags: selectedLevel.mechanicTags,
+          introducedPowerups: selectedLevel.introducedPowerups,
+          eggsTotal: selectedLevel.eggIds.length,
+        },
+        settings: {
+          hudScale: gameplaySettings.hudScale,
+          graphicsQuality: gameplaySettings.graphicsQuality,
+          highContrast: gameplaySettings.highContrast,
+          reducedMotion: gameplaySettings.reducedMotion,
+          musicEnabled: gameplaySettings.musicEnabled,
+        },
+        performance: {
+          enabled: gameplaySettings.performanceEnabled,
+          fps: Number(performanceStats.fps.toFixed(1)),
+          frameMs: Number(performanceStats.frameMs.toFixed(2)),
+          simMs: Number(performanceStats.simMs.toFixed(2)),
+          renderMs: Number(performanceStats.renderMs.toFixed(2)),
+          latencyEstimateMs: Number(performanceStats.latencyEstimateMs.toFixed(2)),
+        },
+        overlay:
+          overlayState === null
+            ? null
+            : {
+                mode: overlayState.mode,
+                view: overlayState.view,
+                headline: overlayState.headline,
+                focusKey: overlayFocus?.key ?? null,
+                focusLabel: overlayFocus?.label ?? null,
+              },
+      });
     }
 
     const runtime = currentRuntime;
@@ -1412,11 +2030,38 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     const rival = getRivalState(runtime.level, bestTimeMs);
     const overlayState = mode === "playing" ? null : buildOverlayState();
     const overlayFocus = mode === "playing" ? null : overlay.getFocusState();
+    const loadState =
+      lastRuntimeLoadBreakdown === null
+        ? null
+        : {
+            levelId: lastRuntimeLoadBreakdown.levelId,
+            background: lastRuntimeLoadBreakdown.background,
+            totalMs: Number(lastRuntimeLoadBreakdown.totalMs.toFixed(2)),
+            levelMs: Number(lastRuntimeLoadBreakdown.levelMs.toFixed(2)),
+            modulesMs: Number(lastRuntimeLoadBreakdown.modulesMs.toFixed(2)),
+            sceneMs: Number(lastRuntimeLoadBreakdown.sceneMs.toFixed(2)),
+            physicsMs: Number(lastRuntimeLoadBreakdown.physicsMs.toFixed(2)),
+            physicsInitMs: Number(lastRuntimeLoadBreakdown.physicsInitMs.toFixed(2)),
+            physicsSetupMs: Number(lastRuntimeLoadBreakdown.physicsSetupMs.toFixed(2)),
+            visualsMs: Number(lastRuntimeLoadBreakdown.visualsMs.toFixed(2)),
+          };
+    const launchState =
+      lastLaunchBreakdown === null
+        ? null
+        : {
+            levelId: lastLaunchBreakdown.levelId,
+            runType: lastLaunchBreakdown.runType,
+            runtimeReadyMs: Number(lastLaunchBreakdown.runtimeReadyMs.toFixed(2)),
+            playingMs: Number(lastLaunchBreakdown.playingMs.toFixed(2)),
+          };
 
     return JSON.stringify({
       coordinateSystem: "x:right y:up z:forward",
       mode,
+      ready: true,
       loadingLevel,
+      load: loadState,
+      launch: launchState,
       level: {
         index: runtime.levelIndex,
         id: runtime.level.id,
@@ -1518,6 +2163,7 @@ export async function createGame(surface: HTMLElement): Promise<void> {
       audio: audio.getState(),
       settings: {
         hudScale: gameplaySettings.hudScale,
+        graphicsQuality: gameplaySettings.graphicsQuality,
         highContrast: gameplaySettings.highContrast,
         reducedMotion: gameplaySettings.reducedMotion,
         musicEnabled: gameplaySettings.musicEnabled,
@@ -1570,39 +2216,104 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     });
   }
 
-  async function loadLevel(levelIndex: number) {
-    if (loadingLevel || disposed) {
-      return;
-    }
-
-    loadingLevel = true;
-    selectedLevelIndex = levelIndex;
-    const nextRuntime = await buildRuntime(levelIndex);
+  async function loadLevel(
+    levelIndex: number,
+    options: { background?: boolean } = {},
+  ): Promise<LevelRuntime | null> {
+    const background = options.background === true;
 
     if (disposed) {
-      disposeRuntime(nextRuntime);
-      return;
+      return null;
     }
 
-    if (currentRuntime) {
-      disposeRuntime(currentRuntime);
+    cancelRuntimePrewarm();
+
+    if (currentRuntime?.levelIndex === levelIndex) {
+      selectedLevelIndex = levelIndex;
+      return currentRuntime;
     }
 
-    currentRuntime = nextRuntime;
-    if (mode === "playing") {
-      mode = "title";
+    if (runtimeLoadPromise) {
+      if (runtimeLoadIndex === levelIndex) {
+        return runtimeLoadPromise;
+      }
+
+      await runtimeLoadPromise;
+
+      if (disposed) {
+        return null;
+      }
+
+      if (currentRuntime?.levelIndex === levelIndex) {
+        selectedLevelIndex = levelIndex;
+        return currentRuntime;
+      }
     }
-    clearOverlayNotice();
-    lastResult = undefined;
-    accumulator = 0;
-    cameraRig.reset();
-    cameraRig.setEnabled(false);
-    horizontalVelocity.setScalar(0);
-    velocityVector.setScalar(0);
-    audio.setScene("menu", nextRuntime.level.chapter);
-    updateHud();
+
+    selectedLevelIndex = levelIndex;
+    runtimeLoadIndex = levelIndex;
+
+    runtimeLoadPromise = (async () => {
+      const nextRuntime = await buildRuntime(levelIndex, background);
+
+      if (disposed) {
+        disposeRuntime(nextRuntime);
+        return null;
+      }
+
+      if (background && mode !== "playing" && selectedLevelIndex !== levelIndex) {
+        disposeRuntime(nextRuntime);
+        return currentRuntime?.levelIndex === levelIndex ? currentRuntime : null;
+      }
+
+      if (currentRuntime) {
+        disposeRuntime(currentRuntime);
+      }
+
+      currentRuntime = nextRuntime;
+      if (mode === "playing") {
+        mode = "title";
+      }
+      clearOverlayNotice();
+      lastResult = undefined;
+      accumulator = 0;
+      cameraRig.reset();
+      cameraRig.setEnabled(false);
+      horizontalVelocity.setScalar(0);
+      velocityVector.setScalar(0);
+      audio.setScene("menu", nextRuntime.level.chapter);
+      updateHud();
+      updateOverlay();
+      return nextRuntime;
+    })();
+
+    try {
+      return await runtimeLoadPromise;
+    } finally {
+      if (runtimeLoadPromise) {
+        runtimeLoadPromise = null;
+        runtimeLoadIndex = null;
+      }
+    }
+  }
+
+  async function ensureSelectedLevelRuntime(loadingMessage: string) {
+    if (currentRuntime?.levelIndex === selectedLevelIndex) {
+      return currentRuntime;
+    }
+
+    setOverlayNotice("accent", loadingMessage);
     updateOverlay();
-    loadingLevel = false;
+    loadingLevel = true;
+
+    try {
+      return await loadLevel(selectedLevelIndex);
+    } catch (error) {
+      clearPendingLaunch();
+      throw error;
+    } finally {
+      loadingLevel = false;
+    }
   }
 
   function resumeRun() {
@@ -1610,23 +2321,33 @@ export async function createGame(surface: HTMLElement): Promise<void> {
       return;
     }
 
+    cancelRuntimePrewarm();
+    cancelPhysicsRuntimeWarmup();
+    clearPendingLaunch();
     audio.prime();
     audio.setScene("run", currentRuntime.level.chapter);
+    if (currentRuntime.startCountdownTimer > 0) {
+      audio.trigger("launchStage");
+    }
     mode = "playing";
     overlayView = "routes";
     lastResult = undefined;
     clearOverlayNotice();
     cameraRig.setEnabled(true);
+    updateHud();
     updateOverlay();
   }
 
   function openTitleMenu() {
     audio.prime();
+    clearPendingLaunch();
     mode = "title";
     overlayView = "main";
     cameraRig.setEnabled(false);
-    audio.setScene("menu", currentRuntime?.level.chapter);
+    audio.setScene("menu", currentRuntime?.level.chapter ?? getSelectedLevel().chapter);
+    updateHud();
     updateOverlay();
+    scheduleSelectedLevelPrewarm();
   }
 
   function openPauseMenu() {
@@ -1635,6 +2356,7 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     overlayView = "routes";
     cameraRig.setEnabled(false);
     audio.setScene("menu", currentRuntime?.level.chapter);
+    updateHud();
     updateOverlay();
   }
 
@@ -1832,6 +2554,13 @@ export async function createGame(surface: HTMLElement): Promise<void> {
   function completeRun(runtime: LevelRuntime) {
     clearOverlayNotice();
     const finalTime = runtime.timerMs + runtime.penaltyMs;
+    const finishSplit = buildFinishSplit(runtime, finalTime);
+    const resultSplits = runtime.checkpointSplits.map((split) => ({ ...split }));
+
+    if (finishSplit) {
+      resultSplits.push(finishSplit);
+    }
+
     const medal = getMedalForTime(runtime.level.medalTimes, finalTime);
     const previousBestTimeMs = getBestTime(progress, runtime.level.id);
     const unlockedSkinsBeforeRun = getUnlockedSkins();
@@ -1878,6 +2607,7 @@ export async function createGame(surface: HTMLElement): Promise<void> {
             : finalTime > rival.timeMs
               ? "behind"
               : "tied",
+        splits: resultSplits,
       };
     } else {
       const record = recordLevelResult(progress, campaignLevels, runtime.levelIndex, finalTime, {
@@ -1939,12 +2669,15 @@ export async function createGame(surface: HTMLElement): Promise<void> {
         rivalTimeMs: rival.timeMs,
         rivalDeltaMs: rival.deltaMs,
         rivalStatus: rival.status,
+        splits: resultSplits,
       };
     }
 
     mode = "results";
     overlayView = "routes";
+    refreshRuntimeHudContext(runtime);
     cameraRig.setEnabled(false);
+    audio.trigger("goalEntry");
     audio.setScene("results", runtime.level.chapter);
     audio.trigger(getFinishAudioEvent(medal));
     updateOverlay();
@@ -2057,7 +2790,7 @@ export async function createGame(surface: HTMLElement): Promise<void> {
   async function handleOverlayAction(
     action: OverlayActionId,
   ) {
-    if (!currentRuntime || loadingLevel) {
+    if (loadingLevel) {
       return;
     }
 
@@ -2084,11 +2817,13 @@ export async function createGame(surface: HTMLElement): Promise<void> {
         }
 
         clearOverlayNotice();
-        await loadLevel(nextIndex);
-      } else {
-        updateOverlay();
-        updateHud();
+        selectedLevelIndex = nextIndex;
+        audio.setScene("menu", campaignLevels[nextIndex].chapter);
       }
+
+      updateOverlay();
+      updateHud();
+      scheduleSelectedLevelPrewarm();
     }
 
     if (action === "main") {
@@ -2201,6 +2936,15 @@ export async function createGame(surface: HTMLElement): Promise<void> {
       return;
     }
 
+    if (action === "cycleGraphicsQuality") {
+      cycleGraphicsQuality();
+      saveGameplaySettings(gameplaySettings);
+      applyGraphicsSettings();
+      updateOverlay();
+      updateHud();
+      return;
+    }
+
     if (action === "cycleHudScale") {
       cycleHudScale();
       saveGameplaySettings(gameplaySettings);
@@ -2247,33 +2991,39 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     }
 
     if (action === "shareGhost") {
-      if (!currentRuntime.ghostReplay) {
+      const runtime = await ensureSelectedLevelRuntime("Loading ghost bay.");
+
+      if (!runtime) {
+        return;
+      }
+
+      if (!runtime.ghostReplay) {
         setOverlayNotice("danger", "No ghost is loaded for this route yet.");
         updateOverlay();
         return;
       }
 
-      const code = exportGhostRunCode(currentRuntime.ghostReplay);
+      const code = exportGhostRunCode(runtime.ghostReplay);
 
       try {
         if (window.isSecureContext && navigator.clipboard?.writeText) {
           await navigator.clipboard.writeText(code);
           setOverlayNotice(
             "success",
-            `${currentRuntime.level.name} ghost copied to the clipboard.`,
+            `${runtime.level.name} ghost copied to the clipboard.`,
           );
         } else {
           window.prompt("Copy this ghost code", code);
           setOverlayNotice(
             "accent",
-            `${currentRuntime.level.name} ghost code opened for manual copy.`,
+            `${runtime.level.name} ghost code opened for manual copy.`,
           );
         }
       } catch {
         window.prompt("Copy this ghost code", code);
         setOverlayNotice(
           "accent",
-          `${currentRuntime.level.name} ghost code opened for manual copy.`,
+          `${runtime.level.name} ghost code opened for manual copy.`,
         );
       }
 
@@ -2282,35 +3032,41 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     }
 
     if (action === "importGhost") {
+      const runtime = await ensureSelectedLevelRuntime("Loading ghost bay.");
+
+      if (!runtime) {
+        return;
+      }
+
       const code = window.prompt(
-        `Paste a ghost code for ${currentRuntime.level.name}`,
+        `Paste a ghost code for ${runtime.level.name}`,
       );
 
       if (!code) {
         return;
       }
 
-      const importedGhost = importGhostRunCode(code, currentRuntime.level.id);
+      const importedGhost = importGhostRunCode(code, runtime.level.id);
 
       if (!importedGhost) {
         setOverlayNotice(
           "danger",
-          `That ghost code is invalid or belongs to a different route than ${currentRuntime.level.name}.`,
+          `That ghost code is invalid or belongs to a different route than ${runtime.level.name}.`,
         );
         updateOverlay();
         return;
       }
 
       setGhostRun(ghostStore, importedGhost);
-      currentRuntime.ghostReplay = importedGhost;
+      runtime.ghostReplay = importedGhost;
       setRuntimeMessage(
-        currentRuntime,
+        runtime,
         `Imported ghost loaded at ${formatTime(importedGhost.timeMs)}.`,
         2,
       );
       setOverlayNotice(
         "success",
-        `${currentRuntime.level.name} ghost imported. Race it on the next launch.`,
+        `${runtime.level.name} ghost imported. Race it on the next launch.`,
       );
       updateOverlay();
       updateHud();
@@ -2323,17 +3079,26 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     }
 
     if (action === "resume") {
+      if (!currentRuntime) {
+        return;
+      }
       resumeRun();
       return;
     }
 
     if (action === "restart") {
+      if (!currentRuntime) {
+        return;
+      }
       resetRun(currentRuntime);
       resumeRun();
       return;
     }
 
     if (action === "checkpoint") {
+      if (!currentRuntime) {
+        return;
+      }
       reloadCheckpoint(
         currentRuntime,
         currentRuntime.activeCheckpointId ? "Checkpoint reloaded." : "Start reloaded.",
@@ -2344,35 +3109,73 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     }
 
     if (action === "next") {
+      const launchStartedAt = performance.now();
+      setPendingLaunch(currentRuntime?.runType ?? "campaign", "next");
       const nextIndex = Math.min(campaignLevels.length - 1, selectedLevelIndex + 1);
       if (nextIndex !== selectedLevelIndex && isLevelUnlocked(campaignLevels, progress, nextIndex)) {
-        await loadLevel(nextIndex);
+        loadingLevel = true;
+
+        try {
+          await loadLevel(nextIndex);
+        } finally {
+          loadingLevel = false;
+        }
       }
       if (currentRuntime) {
         resetRun(currentRuntime);
       }
       resumeRun();
+      if (currentRuntime) {
+        recordLaunchBreakdown(currentRuntime, currentRuntime.runType, launchStartedAt);
+      } else {
+        clearPendingLaunch();
+      }
       return;
     }
 
     if (action === "practice") {
-      resetRun(currentRuntime, "practice");
+      if (!isLevelUnlocked(campaignLevels, progress, selectedLevelIndex)) {
+        showRouteLockNotice(selectedLevelIndex);
+        updateOverlay();
+        updateHud();
+        return;
+      }
+
+      const launchStartedAt = performance.now();
+      setPendingLaunch("practice", "practice");
+      const runtime = await ensureSelectedLevelRuntime("Loading practice route.");
+
+      if (!runtime) {
+        clearPendingLaunch();
+        return;
+      }
+
+      resetRun(runtime, "practice");
       resumeRun();
+      recordLaunchBreakdown(runtime, "practice", launchStartedAt);
       return;
     }
 
     if (action === "start") {
       if (!isLevelUnlocked(campaignLevels, progress, selectedLevelIndex)) {
-        setRuntimeMessage(
-          currentRuntime,
-          getLevelLockReason(campaignLevels, progress, selectedLevelIndex) ?? "Route locked.",
-          2,
-        );
+        showRouteLockNotice(selectedLevelIndex);
         updateOverlay();
+        updateHud();
         return;
       }
-      resetRun(currentRuntime, "campaign");
+
+      const launchStartedAt = performance.now();
+      setPendingLaunch("campaign", "start");
+      const runtime = await ensureSelectedLevelRuntime("Loading route deck.");
+
+      if (!runtime) {
+        clearPendingLaunch();
+        return;
+      }
+
+      resetRun(runtime, "campaign");
       resumeRun();
+      recordLaunchBreakdown(runtime, "campaign", launchStartedAt);
     }
   }
 
@@ -2381,19 +3184,17 @@ export async function createGame(surface: HTMLElement): Promise<void> {
       return;
     }
 
-    if (!isLevelUnlocked(campaignLevels, progress, index)) {
-      if (currentRuntime) {
-        setRuntimeMessage(
-          currentRuntime,
-          getLevelLockReason(campaignLevels, progress, index) ?? "Route locked.",
-          1.8,
-        );
-      }
-      updateOverlay();
-      return;
-    }
+    const levelUnlocked = isLevelUnlocked(campaignLevels, progress, index);
 
     if (index === selectedLevelIndex) {
+      if (!levelUnlocked) {
+        triggerMenuConfirmSound();
+        showRouteLockNotice(index, "inspect");
+        updateOverlay();
+        updateHud();
+        return;
+      }
+
       if (mode === "results") {
         triggerMenuConfirmSound();
         mode = "title";
@@ -2413,7 +3214,17 @@ export async function createGame(surface: HTMLElement): Promise<void> {
       lastResult = undefined;
     }
 
-    await loadLevel(index);
+    selectedLevelIndex = index;
+    audio.setScene("menu", campaignLevels[index].chapter);
+    updateOverlay();
+    updateHud();
+    scheduleSelectedLevelPrewarm();
+
+    if (!levelUnlocked) {
+      showRouteLockNotice(index, "inspect");
+      updateOverlay();
+      updateHud();
+    }
   }
 
   function softReset(runtime: LevelRuntime, reason: string, penalty = 3000) {
@@ -2522,11 +3333,24 @@ export async function createGame(surface: HTMLElement): Promise<void> {
       return;
     }
 
+    const split = buildCheckpointSplit(
+      runtime,
+      checkpoint,
+      Math.round(runtime.timerMs + runtime.penaltyMs),
+    );
+
     runtime.activatedCheckpointIds.add(checkpoint.id);
+    runtime.checkpointSplits.push(split);
     runtime.activeCheckpointId = checkpoint.id;
     runtime.activeCheckpointPosition = checkpoint.respawnPosition ?? checkpoint.position;
     runtime.energy = clamp(runtime.energy + 12, 0, 100);
-    setRuntimeMessage(runtime, `${checkpoint.label} locked. Respawn pushed forward.`, 2.1);
+    setRuntimeMessage(
+      runtime,
+      split.deltaToTargetMs === null
+        ? `${checkpoint.label} locked. Split ${formatTime(split.cumulativeTimeMs)}. Sector ${formatTime(split.segmentTimeMs)}.`
+        : `${checkpoint.label} locked. Split ${formatTime(split.cumulativeTimeMs)}. Ghost ${formatSignedTimeDelta(split.deltaToTargetMs)}.`,
+      2.1,
+    );
     audio.trigger("checkpoint");
   }
 
@@ -2631,6 +3455,7 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     const countdownActive = runtime.startCountdownTimer > 0;
     runtime.launchGateTimer = Math.max(0, runtime.launchGateTimer - FIXED_STEP);
     runtime.introTimer = Math.max(0, runtime.introTimer - FIXED_STEP);
+    runtime.goalWarningTimer = Math.max(0, runtime.goalWarningTimer - FIXED_STEP);
 
     if (countdownActive) {
       runtime.startCountdownTimer = Math.max(0, runtime.startCountdownTimer - FIXED_STEP);
@@ -2638,7 +3463,15 @@ export async function createGame(surface: HTMLElement): Promise<void> {
 
       if (countdownLabel && countdownLabel !== runtime.countdownCueLabel) {
         runtime.countdownCueLabel = countdownLabel;
-        audio.trigger(countdownLabel === "GO" ? "countdownGo" : "countdownTick");
+        audio.trigger(
+          countdownLabel === "GO"
+            ? "countdownGo"
+            : countdownLabel === "1"
+              ? "countdownFinal"
+              : countdownLabel === "2"
+                ? "countdownPulse"
+                : "countdownTick",
+        );
       }
 
       input.consumeJump();
@@ -2664,7 +3497,7 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     const moveAxes = input.getMoveAxes();
     const grounded = runtime.physics.isPlayerGrounded();
     runtime.groundedGraceTimer = grounded
-      ? 0.12
+      ? GROUNDED_GRACE_DURATION
       : Math.max(0, runtime.groundedGraceTimer - FIXED_STEP);
     const rawVelocity = runtime.physics.playerBody.linvel();
     velocityVector.set(rawVelocity.x, rawVelocity.y, rawVelocity.z);
@@ -2891,7 +3724,7 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     }
 
     if (input.consumeJump()) {
-      runtime.jumpBufferTimer = 0.14;
+      runtime.jumpBufferTimer = JUMP_BUFFER_DURATION;
     }
 
     if (!countdownActive && runtime.jumpBufferTimer > 0 && runtime.groundedGraceTimer > 0) {
@@ -2944,7 +3777,8 @@ export async function createGame(surface: HTMLElement): Promise<void> {
         const remaining = runtime.level.pickups.length - runtime.collectedPickupIds.size;
 
         if (remaining === 0) {
-          setRuntimeMessage(runtime, "Gate armed. Ride the bridge and close the run.", 2.8);
+          setRuntimeMessage(runtime, "Goal unlocked. Ride the bridge and close the run.", 2.8);
+          audio.trigger("goalUnlock");
         } else {
           setRuntimeMessage(
             runtime,
@@ -3476,14 +4310,15 @@ export async function createGame(surface: HTMLElement): Promise<void> {
       if (runtime.collectedPickupIds.size === runtime.level.pickups.length) {
         recordGhostSample(runtime, true);
         completeRun(runtime);
-      } else {
-        setRuntimeMessage(runtime, "Gate locked. Pull every flow core first.", 1.6);
+      } else if (runtime.goalWarningTimer <= 0) {
+        runtime.goalWarningTimer = 0.72;
+        setRuntimeMessage(runtime, "Goal locked. Pull every flow core first.", 1.6);
+        audio.trigger("goalLocked");
       }
     }
   }
 
   applyPresentationSettings();
-  await loadLevel(selectedLevelIndex);
   openTitleMenu();
 
   if (hasRequestedDraftPreview()) {
@@ -3633,6 +4468,8 @@ export async function createGame(surface: HTMLElement): Promise<void> {
 
   const onBeforeUnload = () => {
     disposed = true;
+    cancelRuntimePrewarm();
+    cancelPhysicsRuntimeWarmup();
     input.dispose();
     cameraRig.dispose();
     rendererBundle.dispose();

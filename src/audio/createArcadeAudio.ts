@@ -2,13 +2,19 @@ type ArcadeAudioEvent =
   | "menuMove"
   | "menuConfirm"
   | "menuBack"
+  | "launchStage"
   | "countdownTick"
+  | "countdownPulse"
+  | "countdownFinal"
   | "countdownGo"
   | "jump"
   | "surge"
   | "pickupCore"
   | "pickupTimeBonus"
   | "pickupPowerup"
+  | "goalUnlock"
+  | "goalLocked"
+  | "goalEntry"
   | "usePowerup"
   | "shockwave"
   | "checkpoint"
@@ -53,6 +59,19 @@ type ToneSpec = {
   slideTo?: number;
 };
 
+type ChapterAudioProfile = {
+  root: number;
+  accent: number;
+  air: number;
+  sparkle: number;
+  bass: number;
+  menuWave: OscillatorType;
+  runWave: OscillatorType;
+  resultWave: OscillatorType;
+  noiseColor: number;
+  intervalScale: number;
+};
+
 declare global {
   interface Window {
     webkitAudioContext?: typeof AudioContext;
@@ -93,7 +112,14 @@ function scheduleTone(context: AudioContext, master: GainNode, spec: ToneSpec) {
   oscillator.stop(end + 0.02);
 }
 
-function scheduleNoise(context: AudioContext, master: GainNode, delay: number, duration: number, gainValue: number) {
+function scheduleNoise(
+  context: AudioContext,
+  master: GainNode,
+  delay: number,
+  duration: number,
+  gainValue: number,
+  filterFrequency = 840,
+) {
   const start = context.currentTime + delay;
   const end = start + duration;
   const source = context.createBufferSource();
@@ -102,7 +128,7 @@ function scheduleNoise(context: AudioContext, master: GainNode, delay: number, d
 
   source.buffer = createNoiseBuffer(context, duration);
   filter.type = "bandpass";
-  filter.frequency.setValueAtTime(840, start);
+  filter.frequency.setValueAtTime(filterFrequency, start);
   filter.Q.value = 0.7;
   gain.gain.setValueAtTime(0.0001, start);
   gain.gain.linearRampToValueAtTime(gainValue, start + 0.01);
@@ -113,6 +139,51 @@ function scheduleNoise(context: AudioContext, master: GainNode, delay: number, d
   gain.connect(master);
   source.start(start);
   source.stop(end + 0.02);
+}
+
+function getChapterAudioProfile(chapter: string): ChapterAudioProfile {
+  if (chapter === "Advanced") {
+    return {
+      root: 210,
+      accent: 320,
+      air: 470,
+      sparkle: 720,
+      bass: 150,
+      menuWave: "triangle",
+      runWave: "sawtooth",
+      resultWave: "triangle",
+      noiseColor: 720,
+      intervalScale: 0.94,
+    };
+  }
+
+  if (chapter === "Intermediate") {
+    return {
+      root: 240,
+      accent: 360,
+      air: 540,
+      sparkle: 820,
+      bass: 180,
+      menuWave: "triangle",
+      runWave: "square",
+      resultWave: "triangle",
+      noiseColor: 920,
+      intervalScale: 0.98,
+    };
+  }
+
+  return {
+    root: 270,
+    accent: 400,
+    air: 600,
+    sparkle: 900,
+    bass: 210,
+    menuWave: "sine",
+    runWave: "triangle",
+    resultWave: "triangle",
+    noiseColor: 1180,
+    intervalScale: 1,
+  };
 }
 
 export function createArcadeAudio(initialEnabled: boolean, initialMusicEnabled = true): ArcadeAudioController {
@@ -158,37 +229,36 @@ export function createArcadeAudio(initialEnabled: boolean, initialMusicEnabled =
   }
 
   function getScenePattern() {
-    const chapterIndex =
-      chapter === "Advanced" ? 2 : chapter === "Intermediate" ? 1 : 0;
+    const profile = getChapterAudioProfile(chapter);
 
     if (scene === "results") {
       return {
-        intervalMs: 1650,
+        intervalMs: Math.round(1650 * profile.intervalScale),
         tones: [
-          { frequency: 520 + chapterIndex * 35, duration: 0.18, gain: 0.015, type: "triangle" as const },
-          { frequency: 680 + chapterIndex * 45, duration: 0.24, delay: 0.09, gain: 0.012, type: "triangle" as const },
-          { frequency: 860 + chapterIndex * 55, duration: 0.28, delay: 0.2, gain: 0.01, type: "sine" as const },
+          { frequency: profile.accent, duration: 0.18, gain: 0.015, type: profile.resultWave },
+          { frequency: profile.air, duration: 0.24, delay: 0.09, gain: 0.012, type: "triangle" as const },
+          { frequency: profile.sparkle, duration: 0.28, delay: 0.2, gain: 0.01, type: "sine" as const },
         ],
       };
     }
 
     if (scene === "run") {
       return {
-        intervalMs: 1180,
+        intervalMs: Math.round(1180 * profile.intervalScale),
         tones: [
-          { frequency: 220 + chapterIndex * 22, duration: 0.28, gain: 0.012, type: "sawtooth" as const },
-          { frequency: 330 + chapterIndex * 28, duration: 0.16, delay: 0.08, gain: 0.009, type: "triangle" as const },
-          { frequency: 440 + chapterIndex * 34, duration: 0.14, delay: 0.18, gain: 0.007, type: "sine" as const },
+          { frequency: profile.root, duration: 0.28, gain: 0.012, type: profile.runWave },
+          { frequency: profile.accent, duration: 0.16, delay: 0.08, gain: 0.009, type: "triangle" as const },
+          { frequency: profile.air, duration: 0.14, delay: 0.18, gain: 0.007, type: "sine" as const },
         ],
       };
     }
 
     return {
-      intervalMs: 1500,
+      intervalMs: Math.round(1500 * profile.intervalScale),
       tones: [
-        { frequency: 260 + chapterIndex * 20, duration: 0.24, gain: 0.011, type: "sine" as const },
-        { frequency: 390 + chapterIndex * 26, duration: 0.18, delay: 0.1, gain: 0.008, type: "triangle" as const },
-        { frequency: 520 + chapterIndex * 30, duration: 0.24, delay: 0.22, gain: 0.007, type: "triangle" as const },
+        { frequency: profile.root, duration: 0.24, gain: 0.011, type: profile.menuWave },
+        { frequency: profile.accent, duration: 0.18, delay: 0.1, gain: 0.008, type: "triangle" as const },
+        { frequency: profile.air, duration: 0.24, delay: 0.22, gain: 0.007, type: "triangle" as const },
       ],
     };
   }
@@ -217,6 +287,7 @@ export function createArcadeAudio(initialEnabled: boolean, initialMusicEnabled =
 
   function playSceneEntrySting(nextScene: "menu" | "run" | "results") {
     const nextContext = ensureContext();
+    const profile = getChapterAudioProfile(chapter);
 
     if (!nextContext || !masterGain) {
       return;
@@ -224,13 +295,13 @@ export function createArcadeAudio(initialEnabled: boolean, initialMusicEnabled =
 
     if (nextScene === "menu") {
       scheduleTone(nextContext, masterGain, {
-        frequency: 440,
+        frequency: profile.accent,
         duration: 0.13,
         gain: 0.022,
-        type: "triangle",
+        type: profile.menuWave,
       });
       scheduleTone(nextContext, masterGain, {
-        frequency: 620,
+        frequency: profile.air,
         duration: 0.18,
         delay: 0.07,
         gain: 0.018,
@@ -241,20 +312,20 @@ export function createArcadeAudio(initialEnabled: boolean, initialMusicEnabled =
 
     if (nextScene === "run") {
       scheduleTone(nextContext, masterGain, {
-        frequency: 320,
+        frequency: profile.root * 1.18,
         duration: 0.1,
         gain: 0.022,
-        type: "triangle",
+        type: profile.runWave,
       });
       scheduleTone(nextContext, masterGain, {
-        frequency: 460,
+        frequency: profile.accent * 1.14,
         duration: 0.14,
         delay: 0.05,
         gain: 0.02,
         type: "triangle",
       });
       scheduleTone(nextContext, masterGain, {
-        frequency: 680,
+        frequency: profile.sparkle,
         duration: 0.18,
         delay: 0.11,
         gain: 0.018,
@@ -265,20 +336,20 @@ export function createArcadeAudio(initialEnabled: boolean, initialMusicEnabled =
 
     if (nextScene === "results") {
       scheduleTone(nextContext, masterGain, {
-        frequency: 520,
+        frequency: profile.accent * 1.08,
         duration: 0.12,
         gain: 0.024,
-        type: "triangle",
+        type: profile.resultWave,
       });
       scheduleTone(nextContext, masterGain, {
-        frequency: 760,
+        frequency: profile.air * 1.18,
         duration: 0.16,
         delay: 0.06,
         gain: 0.022,
         type: "triangle",
       });
       scheduleTone(nextContext, masterGain, {
-        frequency: 1020,
+        frequency: profile.sparkle * 1.18,
         duration: 0.24,
         delay: 0.14,
         gain: 0.018,
@@ -290,6 +361,12 @@ export function createArcadeAudio(initialEnabled: boolean, initialMusicEnabled =
   function trigger(event: ArcadeAudioEvent) {
     lastEvent = event;
     const nextContext = ensureContext();
+    const profile = getChapterAudioProfile(chapter);
+    const root = profile.root;
+    const accent = profile.accent;
+    const air = profile.air;
+    const sparkle = profile.sparkle;
+    const bass = profile.bass;
 
     if (!nextContext || !masterGain) {
       return;
@@ -297,23 +374,39 @@ export function createArcadeAudio(initialEnabled: boolean, initialMusicEnabled =
 
     switch (event) {
       case "menuMove":
-        scheduleTone(nextContext, masterGain, { frequency: 540, duration: 0.08, gain: 0.022, type: "triangle" });
-        scheduleTone(nextContext, masterGain, { frequency: 760, duration: 0.08, delay: 0.03, gain: 0.014, type: "sine" });
+        scheduleTone(nextContext, masterGain, { frequency: accent * 1.06, duration: 0.08, gain: 0.022, type: profile.menuWave });
+        scheduleTone(nextContext, masterGain, { frequency: sparkle * 0.98, duration: 0.08, delay: 0.03, gain: 0.014, type: "sine" });
         break;
       case "menuConfirm":
-        scheduleTone(nextContext, masterGain, { frequency: 420, slideTo: 700, duration: 0.12, gain: 0.03, type: "triangle" });
-        scheduleTone(nextContext, masterGain, { frequency: 940, duration: 0.11, delay: 0.04, gain: 0.02, type: "sine" });
+        scheduleTone(nextContext, masterGain, { frequency: root * 1.55, slideTo: sparkle * 0.82, duration: 0.12, gain: 0.03, type: "triangle" });
+        scheduleTone(nextContext, masterGain, { frequency: sparkle * 1.04, duration: 0.11, delay: 0.04, gain: 0.02, type: "sine" });
         break;
       case "menuBack":
-        scheduleTone(nextContext, masterGain, { frequency: 640, slideTo: 380, duration: 0.11, gain: 0.028, type: "triangle" });
-        scheduleTone(nextContext, masterGain, { frequency: 420, duration: 0.1, delay: 0.03, gain: 0.016, type: "sine" });
+        scheduleTone(nextContext, masterGain, { frequency: air * 1.04, slideTo: root * 1.42, duration: 0.11, gain: 0.028, type: "triangle" });
+        scheduleTone(nextContext, masterGain, { frequency: accent, duration: 0.1, delay: 0.03, gain: 0.016, type: "sine" });
+        break;
+      case "launchStage":
+        scheduleTone(nextContext, masterGain, { frequency: bass * 1.2, slideTo: accent, duration: 0.14, gain: 0.024, type: profile.runWave });
+        scheduleTone(nextContext, masterGain, { frequency: air, duration: 0.11, delay: 0.045, gain: 0.016, type: "sine" });
         break;
       case "countdownTick":
-        scheduleTone(nextContext, masterGain, { frequency: 660, slideTo: 540, duration: 0.12, gain: 0.038, type: "square" });
+        scheduleTone(nextContext, masterGain, { frequency: air * 1.03, slideTo: accent * 1.12, duration: 0.11, gain: 0.034, type: "square" });
+        scheduleTone(nextContext, masterGain, { frequency: sparkle * 1.02, duration: 0.08, delay: 0.025, gain: 0.014, type: "sine" });
+        break;
+      case "countdownPulse":
+        scheduleTone(nextContext, masterGain, { frequency: sparkle * 0.9, slideTo: air * 1.02, duration: 0.12, gain: 0.042, type: "square" });
+        scheduleTone(nextContext, masterGain, { frequency: bass * 1.55, slideTo: root * 1.32, duration: 0.14, delay: 0.015, gain: 0.02, type: "triangle" });
+        scheduleNoise(nextContext, masterGain, 0.025, 0.05, 0.006, profile.noiseColor);
+        break;
+      case "countdownFinal":
+        scheduleTone(nextContext, masterGain, { frequency: sparkle * 1.08, slideTo: air * 1.18, duration: 0.13, gain: 0.046, type: "square" });
+        scheduleTone(nextContext, masterGain, { frequency: sparkle * 1.34, duration: 0.09, delay: 0.03, gain: 0.018, type: "triangle" });
         break;
       case "countdownGo":
-        scheduleTone(nextContext, masterGain, { frequency: 740, slideTo: 980, duration: 0.18, gain: 0.048, type: "triangle" });
-        scheduleTone(nextContext, masterGain, { frequency: 1120, duration: 0.12, delay: 0.05, gain: 0.03, type: "sine" });
+        scheduleTone(nextContext, masterGain, { frequency: air * 1.1, slideTo: sparkle * 1.12, duration: 0.18, gain: 0.048, type: "triangle" });
+        scheduleTone(nextContext, masterGain, { frequency: sparkle * 1.26, duration: 0.12, delay: 0.05, gain: 0.03, type: "sine" });
+        scheduleTone(nextContext, masterGain, { frequency: bass * 1.1, slideTo: accent * 0.92, duration: 0.16, delay: 0.01, gain: 0.026, type: "sawtooth" });
+        scheduleNoise(nextContext, masterGain, 0.018, 0.08, 0.01, profile.noiseColor);
         break;
       case "jump":
         scheduleTone(nextContext, masterGain, { frequency: 380, slideTo: 540, duration: 0.13, gain: 0.03, type: "triangle" });
@@ -333,6 +426,20 @@ export function createArcadeAudio(initialEnabled: boolean, initialMusicEnabled =
       case "pickupPowerup":
         scheduleTone(nextContext, masterGain, { frequency: 520, duration: 0.1, gain: 0.03, type: "square" });
         scheduleTone(nextContext, masterGain, { frequency: 760, duration: 0.15, delay: 0.05, gain: 0.028, type: "triangle" });
+        break;
+      case "goalUnlock":
+        scheduleTone(nextContext, masterGain, { frequency: accent * 1.08, duration: 0.12, gain: 0.03, type: "triangle" });
+        scheduleTone(nextContext, masterGain, { frequency: air * 1.08, duration: 0.15, delay: 0.05, gain: 0.026, type: "triangle" });
+        scheduleTone(nextContext, masterGain, { frequency: sparkle * 1.08, duration: 0.2, delay: 0.11, gain: 0.02, type: "sine" });
+        break;
+      case "goalLocked":
+        scheduleTone(nextContext, masterGain, { frequency: accent * 0.84, slideTo: bass, duration: 0.16, gain: 0.032, type: "square" });
+        scheduleTone(nextContext, masterGain, { frequency: air * 0.96, slideTo: root * 1.12, duration: 0.18, delay: 0.03, gain: 0.018, type: "triangle" });
+        break;
+      case "goalEntry":
+        scheduleTone(nextContext, masterGain, { frequency: accent * 1.02, slideTo: air * 1.18, duration: 0.12, gain: 0.03, type: "triangle" });
+        scheduleTone(nextContext, masterGain, { frequency: sparkle * 1.12, duration: 0.15, delay: 0.04, gain: 0.022, type: "sine" });
+        scheduleNoise(nextContext, masterGain, 0.02, 0.06, 0.006, profile.noiseColor);
         break;
       case "usePowerup":
         scheduleTone(nextContext, masterGain, { frequency: 440, slideTo: 900, duration: 0.18, gain: 0.045, type: "sawtooth" });
@@ -386,33 +493,33 @@ export function createArcadeAudio(initialEnabled: boolean, initialMusicEnabled =
         scheduleNoise(nextContext, masterGain, 0.01, 0.18, 0.024);
         break;
       case "finishBronze":
-        scheduleTone(nextContext, masterGain, { frequency: 620, duration: 0.16, gain: 0.035, type: "triangle" });
-        scheduleTone(nextContext, masterGain, { frequency: 820, duration: 0.2, delay: 0.08, gain: 0.03, type: "triangle" });
-        scheduleTone(nextContext, masterGain, { frequency: 1040, duration: 0.28, delay: 0.16, gain: 0.026, type: "triangle" });
+        scheduleTone(nextContext, masterGain, { frequency: accent * 1.06, duration: 0.16, gain: 0.035, type: "triangle" });
+        scheduleTone(nextContext, masterGain, { frequency: air * 1.02, duration: 0.2, delay: 0.08, gain: 0.03, type: "triangle" });
+        scheduleTone(nextContext, masterGain, { frequency: sparkle * 0.98, duration: 0.28, delay: 0.16, gain: 0.026, type: "triangle" });
         break;
       case "finishSilver":
-        scheduleTone(nextContext, masterGain, { frequency: 680, duration: 0.14, gain: 0.04, type: "triangle" });
-        scheduleTone(nextContext, masterGain, { frequency: 920, duration: 0.19, delay: 0.06, gain: 0.034, type: "triangle" });
-        scheduleTone(nextContext, masterGain, { frequency: 1160, duration: 0.24, delay: 0.13, gain: 0.028, type: "sine" });
-        scheduleTone(nextContext, masterGain, { frequency: 1320, duration: 0.14, delay: 0.22, gain: 0.018, type: "sine" });
+        scheduleTone(nextContext, masterGain, { frequency: air * 1.02, duration: 0.14, gain: 0.04, type: "triangle" });
+        scheduleTone(nextContext, masterGain, { frequency: sparkle * 1.02, duration: 0.19, delay: 0.06, gain: 0.034, type: "triangle" });
+        scheduleTone(nextContext, masterGain, { frequency: sparkle * 1.26, duration: 0.24, delay: 0.13, gain: 0.028, type: "sine" });
+        scheduleTone(nextContext, masterGain, { frequency: sparkle * 1.42, duration: 0.14, delay: 0.22, gain: 0.018, type: "sine" });
         break;
       case "finishGold":
-        scheduleTone(nextContext, masterGain, { frequency: 740, duration: 0.12, gain: 0.042, type: "triangle" });
-        scheduleTone(nextContext, masterGain, { frequency: 980, duration: 0.16, delay: 0.05, gain: 0.036, type: "triangle" });
-        scheduleTone(nextContext, masterGain, { frequency: 1240, duration: 0.2, delay: 0.11, gain: 0.03, type: "triangle" });
-        scheduleTone(nextContext, masterGain, { frequency: 1480, duration: 0.18, delay: 0.18, gain: 0.024, type: "sine" });
+        scheduleTone(nextContext, masterGain, { frequency: air * 1.08, duration: 0.12, gain: 0.042, type: "triangle" });
+        scheduleTone(nextContext, masterGain, { frequency: sparkle * 1.08, duration: 0.16, delay: 0.05, gain: 0.036, type: "triangle" });
+        scheduleTone(nextContext, masterGain, { frequency: sparkle * 1.36, duration: 0.2, delay: 0.11, gain: 0.03, type: "triangle" });
+        scheduleTone(nextContext, masterGain, { frequency: sparkle * 1.62, duration: 0.18, delay: 0.18, gain: 0.024, type: "sine" });
         break;
       case "finishUltra":
-        scheduleTone(nextContext, masterGain, { frequency: 820, duration: 0.11, gain: 0.045, type: "triangle" });
-        scheduleTone(nextContext, masterGain, { frequency: 1120, duration: 0.14, delay: 0.05, gain: 0.038, type: "triangle" });
-        scheduleTone(nextContext, masterGain, { frequency: 1480, duration: 0.18, delay: 0.11, gain: 0.03, type: "triangle" });
-        scheduleTone(nextContext, masterGain, { frequency: 1760, duration: 0.22, delay: 0.2, gain: 0.025, type: "sine" });
-        scheduleNoise(nextContext, masterGain, 0.03, 0.1, 0.012);
+        scheduleTone(nextContext, masterGain, { frequency: sparkle * 1.02, duration: 0.11, gain: 0.045, type: "triangle" });
+        scheduleTone(nextContext, masterGain, { frequency: sparkle * 1.34, duration: 0.14, delay: 0.05, gain: 0.038, type: "triangle" });
+        scheduleTone(nextContext, masterGain, { frequency: sparkle * 1.78, duration: 0.18, delay: 0.11, gain: 0.03, type: "triangle" });
+        scheduleTone(nextContext, masterGain, { frequency: sparkle * 2.08, duration: 0.22, delay: 0.2, gain: 0.025, type: "sine" });
+        scheduleNoise(nextContext, masterGain, 0.03, 0.1, 0.012, profile.noiseColor);
         break;
       case "finish":
-        scheduleTone(nextContext, masterGain, { frequency: 620, duration: 0.16, gain: 0.035, type: "triangle" });
-        scheduleTone(nextContext, masterGain, { frequency: 820, duration: 0.2, delay: 0.08, gain: 0.03, type: "triangle" });
-        scheduleTone(nextContext, masterGain, { frequency: 1040, duration: 0.28, delay: 0.16, gain: 0.026, type: "triangle" });
+        scheduleTone(nextContext, masterGain, { frequency: accent * 1.06, duration: 0.16, gain: 0.035, type: "triangle" });
+        scheduleTone(nextContext, masterGain, { frequency: air * 1.02, duration: 0.2, delay: 0.08, gain: 0.03, type: "triangle" });
+        scheduleTone(nextContext, masterGain, { frequency: sparkle * 0.98, duration: 0.28, delay: 0.16, gain: 0.026, type: "triangle" });
         break;
     }
   }

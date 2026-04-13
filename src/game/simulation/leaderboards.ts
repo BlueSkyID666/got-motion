@@ -1,4 +1,4 @@
-import type { LevelDefinition } from "../content/level";
+import type { CampaignLevelSummary } from "../content/campaignCatalog";
 
 export interface RivalState {
   name: string;
@@ -23,13 +23,16 @@ function hashLevelId(levelId: string): number {
   return [...levelId].reduce((sum, char, index) => sum + char.charCodeAt(0) * (index + 3), 0);
 }
 
-function getRivalTime(level: LevelDefinition): number {
+function getRivalTime(level: Pick<CampaignLevelSummary, "id" | "medalTimes">): number {
   const hash = hashLevelId(level.id);
   const variance = 0.92 + ((hash % 9) * 0.015);
   return Math.round(level.medalTimes.gold * variance);
 }
 
-export function getRivalState(level: LevelDefinition, bestTimeMs: number | null): RivalState {
+export function getRivalState(
+  level: Pick<CampaignLevelSummary, "id" | "medalTimes">,
+  bestTimeMs: number | null,
+): RivalState {
   const timeMs = getRivalTime(level);
   const deltaMs = bestTimeMs === null ? null : bestTimeMs - timeMs;
   return {

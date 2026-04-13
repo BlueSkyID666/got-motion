@@ -44,8 +44,21 @@ export function createHud(root: HTMLElement): HudController {
   root.innerHTML = `
     <div class="hud">
       <div class="hud-launch-gate is-hidden" data-launch-gate>
-        <span class="hud-launch-gate__eyebrow" data-launch-eyebrow>Beginner Tier</span>
+        <div class="hud-launch-gate__head">
+          <span class="hud-launch-gate__eyebrow" data-launch-eyebrow>Beginner Tier</span>
+        </div>
         <strong class="hud-launch-gate__title" data-launch-title>Route Ready</strong>
+        <p class="hud-launch-gate__subtitle" data-launch-subtitle>Route tagline</p>
+        <div class="hud-launch-gate__grid">
+          <article class="hud-launch-gate__card">
+            <span data-launch-focus-label>Next Medal</span>
+            <strong data-launch-focus-value>Silver 0:24.00</strong>
+          </article>
+          <article class="hud-launch-gate__card">
+            <span data-launch-support-label>Best Line</span>
+            <strong data-launch-support-value>Unlogged</strong>
+          </article>
+        </div>
         <small class="hud-launch-gate__detail" data-launch-detail>Route pressure</small>
       </div>
 
@@ -168,6 +181,11 @@ export function createHud(root: HTMLElement): HudController {
   const launchGate = root.querySelector<HTMLElement>("[data-launch-gate]");
   const launchEyebrow = root.querySelector<HTMLElement>("[data-launch-eyebrow]");
   const launchTitle = root.querySelector<HTMLElement>("[data-launch-title]");
+  const launchSubtitle = root.querySelector<HTMLElement>("[data-launch-subtitle]");
+  const launchFocusLabel = root.querySelector<HTMLElement>("[data-launch-focus-label]");
+  const launchFocusValue = root.querySelector<HTMLElement>("[data-launch-focus-value]");
+  const launchSupportLabel = root.querySelector<HTMLElement>("[data-launch-support-label]");
+  const launchSupportValue = root.querySelector<HTMLElement>("[data-launch-support-value]");
   const launchDetail = root.querySelector<HTMLElement>("[data-launch-detail]");
   const intro = root.querySelector<HTMLElement>("[data-intro]");
   const introEyebrow = root.querySelector<HTMLElement>("[data-intro-eyebrow]");
@@ -219,6 +237,11 @@ export function createHud(root: HTMLElement): HudController {
     !launchGate ||
     !launchEyebrow ||
     !launchTitle ||
+    !launchSubtitle ||
+    !launchFocusLabel ||
+    !launchFocusValue ||
+    !launchSupportLabel ||
+    !launchSupportValue ||
     !launchDetail ||
     !intro ||
     !introEyebrow ||
@@ -268,69 +291,111 @@ export function createHud(root: HTMLElement): HudController {
     throw new Error("HUD mount failed.");
   }
 
+  function setText(node: HTMLElement, value: string) {
+    if (node.textContent !== value) {
+      node.textContent = value;
+    }
+  }
+
+  function setClassName(node: HTMLElement, value: string) {
+    if (node.className !== value) {
+      node.className = value;
+    }
+  }
+
+  function setToggleClass(node: HTMLElement, className: string, enabled: boolean) {
+    if (node.classList.contains(className) !== enabled) {
+      node.classList.toggle(className, enabled);
+    }
+  }
+
+  function setStyleProperty(node: HTMLElement, name: string, value: string) {
+    if (node.style.getPropertyValue(name) !== value) {
+      node.style.setProperty(name, value);
+    }
+  }
+
   return {
     update(state) {
-      hud.classList.toggle("is-hidden", !state.visible);
-      launchGate.classList.toggle("is-hidden", !state.launchGate.visible);
-      launchEyebrow.textContent = state.launchGate.eyebrow;
-      launchTitle.textContent = state.launchGate.title;
-      launchDetail.textContent = state.launchGate.detail;
-      intro.classList.toggle("is-hidden", !state.introVisible);
-      introEyebrow.textContent = state.introEyebrow;
-      introTitle.textContent = state.introTitle;
-      introSubtitle.textContent = state.introSubtitle;
-      introDetail.textContent = state.introDetail;
-      missionCard.classList.toggle("is-temporarily-hidden", state.introVisible);
-      runLabel.textContent = state.runLabel;
-      levelName.textContent = state.levelName;
-      objective.textContent = state.objective;
-      countdownLabel.textContent = state.countdownLabel;
-      countdownDetail.textContent = state.countdownDetail;
-      countdown.classList.toggle("is-hidden", !state.countdownVisible);
-      time.textContent = formatTime(state.timeMs);
-      best.textContent = state.bestTimeMs === null ? "--" : formatTime(state.bestTimeMs);
-      cores.textContent = `${state.pickupsCollected} / ${state.totalPickups}`;
-      speed.textContent = `${state.speed.toFixed(1)} u/s`;
-      medal.textContent = state.medalLabel;
-      powerupDock.className = "hud-powerup-dock";
-      powerupDock.classList.add(`hud-powerup-dock--${state.powerupType ?? "empty"}`);
-      powerupDock.classList.toggle("is-active", state.powerupStatus === "active");
-      powerupDock.classList.toggle("is-held", state.powerupStatus === "held");
-      powerupDock.classList.toggle("is-empty", state.powerupStatus === "empty");
-      powerupIcon.textContent = getPowerupDockCode(state.powerupType);
-      powerup.textContent = state.powerupLabel;
-      powerupState.textContent = getPowerupDockState(state.powerupStatus);
-      powerupKey.textContent =
-        state.powerupStatus === "held" ? "E" : state.powerupStatus === "active" ? "LIVE" : "--";
-      powerupDetail.textContent = state.powerupDetail;
-      perf.classList.toggle("is-hidden", !state.performanceVisible);
-      perfFps.textContent = state.performance.fps.toFixed(0);
-      perfFrame.textContent = `${state.performance.frameMs.toFixed(1)}ms`;
-      perfSim.textContent = `${state.performance.simMs.toFixed(1)}ms`;
-      perfRender.textContent = `${state.performance.renderMs.toFixed(1)}ms`;
-      perfLatency.textContent = `${state.performance.latencyEstimateMs.toFixed(1)}ms`;
-      paceBest.className = "hud-pace__chip";
-      paceTarget.className = "hud-pace__chip";
-      paceBest.classList.add(`is-${state.pace.bestTone}`);
-      paceTarget.classList.add(`is-${state.pace.targetTone}`);
-      paceBestLabel.textContent = state.pace.bestLabel;
-      paceBestValue.textContent = state.pace.bestValue;
-      paceTargetLabel.textContent = state.pace.targetLabel;
-      paceTargetValue.textContent = state.pace.targetValue;
-      competition.className = "hud-competition";
-      competition.classList.toggle("is-hidden", !state.competition.visible);
-      competition.classList.add(`is-${state.competition.tone}`);
-      competitionLabel.textContent = state.competition.label;
-      competitionValue.textContent = state.competition.value;
-      status.textContent = state.message;
-      status.classList.toggle("is-hidden", !state.tipsVisible);
-      status.classList.toggle("is-alert", state.variant === "alert");
-      status.classList.toggle("is-won", state.variant === "won");
-      energyBar.style.setProperty("--fill", `${state.energy.toFixed(1)}%`);
-      energyValue.textContent = `${Math.round(state.energy)}%`;
-      energyLabel.textContent = state.energyLabel;
-      prompt.textContent = state.prompt;
-      prompt.classList.toggle("is-hidden", !state.tipsVisible);
+      const launchCeremonyActive =
+        state.launchGate.visible || state.introVisible || state.countdownVisible;
+
+      setToggleClass(hud, "is-hidden", !state.visible);
+      setToggleClass(hud, "is-launch-ceremony", launchCeremonyActive);
+      setToggleClass(launchGate, "is-hidden", !state.launchGate.visible);
+      setText(launchEyebrow, state.launchGate.eyebrow);
+      setText(launchTitle, state.launchGate.title);
+      setText(launchSubtitle, state.launchGate.subtitle);
+      setText(launchFocusLabel, state.launchGate.focusLabel);
+      setText(launchFocusValue, state.launchGate.focusValue);
+      setText(launchSupportLabel, state.launchGate.supportLabel);
+      setText(launchSupportValue, state.launchGate.supportValue);
+      setText(launchDetail, state.launchGate.detail);
+      setToggleClass(intro, "is-hidden", !state.introVisible);
+      setText(introEyebrow, state.introEyebrow);
+      setText(introTitle, state.introTitle);
+      setText(introSubtitle, state.introSubtitle);
+      setText(introDetail, state.introDetail);
+      setToggleClass(missionCard, "is-temporarily-hidden", launchCeremonyActive);
+      setText(runLabel, state.runLabel);
+      setText(levelName, state.levelName);
+      setText(objective, state.objective);
+      setText(countdownLabel, state.countdownLabel);
+      setText(countdownDetail, state.countdownDetail);
+      setToggleClass(countdown, "is-hidden", !state.countdownVisible);
+      setText(time, formatTime(state.timeMs));
+      setText(best, state.bestTimeMs === null ? "--" : formatTime(state.bestTimeMs));
+      setText(cores, `${state.pickupsCollected} / ${state.totalPickups}`);
+      setText(speed, `${state.speed.toFixed(1)} u/s`);
+      setText(medal, state.medalLabel);
+      setClassName(
+        powerupDock,
+        `hud-powerup-dock hud-powerup-dock--${state.powerupType ?? "empty"} ${
+          state.powerupStatus === "active"
+            ? "is-active"
+            : state.powerupStatus === "held"
+              ? "is-held"
+              : "is-empty"
+        }`,
+      );
+      setText(powerupIcon, getPowerupDockCode(state.powerupType));
+      setText(powerup, state.powerupLabel);
+      setText(powerupState, getPowerupDockState(state.powerupStatus));
+      setText(
+        powerupKey,
+        state.powerupStatus === "held" ? "E" : state.powerupStatus === "active" ? "LIVE" : "--",
+      );
+      setText(powerupDetail, state.powerupDetail);
+      setToggleClass(perf, "is-hidden", !state.performanceVisible);
+      setText(perfFps, state.performance.fps.toFixed(0));
+      setText(perfFrame, `${state.performance.frameMs.toFixed(1)}ms`);
+      setText(perfSim, `${state.performance.simMs.toFixed(1)}ms`);
+      setText(perfRender, `${state.performance.renderMs.toFixed(1)}ms`);
+      setText(perfLatency, `${state.performance.latencyEstimateMs.toFixed(1)}ms`);
+      setClassName(paceBest, `hud-pace__chip is-${state.pace.bestTone}`);
+      setClassName(paceTarget, `hud-pace__chip is-${state.pace.targetTone}`);
+      setText(paceBestLabel, state.pace.bestLabel);
+      setText(paceBestValue, state.pace.bestValue);
+      setText(paceTargetLabel, state.pace.targetLabel);
+      setText(paceTargetValue, state.pace.targetValue);
+      setClassName(
+        competition,
+        `hud-competition${state.competition.visible ? "" : " is-hidden"} is-${state.competition.tone}`,
+      );
+      setText(competitionLabel, state.competition.label);
+      setText(competitionValue, state.competition.value);
+      setText(status, state.message);
+      setClassName(
+        status,
+        `hud-status${state.tipsVisible ? "" : " is-hidden"}${
+          state.variant === "alert" ? " is-alert" : state.variant === "won" ? " is-won" : ""
+        }`,
+      );
+      setStyleProperty(energyBar, "--fill", `${state.energy.toFixed(1)}%`);
+      setText(energyValue, `${Math.round(state.energy)}%`);
+      setText(energyLabel, state.energyLabel);
+      setText(prompt, state.prompt);
+      setToggleClass(prompt, "is-hidden", !state.tipsVisible);
     },
   };
 }
