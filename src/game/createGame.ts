@@ -2401,6 +2401,9 @@ export async function createGame(surface: HTMLElement): Promise<void> {
 
   function requestForgePointerLock(): void {
     if (mode !== "forge") return;
+    // Skip re-acquiring pointer lock when there's an active gizmo selection,
+    // so the player can drag gizmo handles with a visible mouse cursor.
+    if (forgeSession?.hasActiveSelection()) return;
     rendererBundle.renderer.domElement.requestPointerLock();
   }
 

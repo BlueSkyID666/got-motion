@@ -1,5 +1,7 @@
 import "./style.css";
 import { Raycaster, Vector2, Vector3 } from "three";
+import { createTransformGizmo, type TransformGizmoHandle } from "../shared/transformGizmo";
+import type { TransformMode } from "../shared/objectSchema";
 import type { Object3D, PerspectiveCamera, Scene, WebGLRenderer } from "three";
 import type { LevelDefinition } from "../game/content/types";
 import type { SerializedLevelDefinition } from "../game/content/serialized/schema";
@@ -60,6 +62,7 @@ export interface ForgeSessionHandle {
   hasUnsavedChanges(): boolean;
   getOpenEntryName(): string | null;
   getComplexity(): number;
+  hasActiveSelection(): boolean;
 }
 
 interface FlyInputState extends FlycamInput {}
@@ -124,15 +127,23 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
   }
 
   function refreshSelectionFromLevel(): void {
-    if (!selection) return;
+    if (!selection) {
+      setGizmoTarget(null);
+      return;
+    }
     const entry = findEntry(selection.collection, selection.entry.id);
     if (!entry) {
       selection = null;
       inspector.setSelection(null);
+      setGizmoTarget(null);
       return;
     }
     selection = { collection: selection.collection, entry };
     inspector.setSelection(selection);
+    // After syncLevel the mesh instance may have been replaced. Re-resolve
+    // the current mesh for this entry so the gizmo tracks it.
+    const nextMesh = findMeshByForgeId(selection.collection, selection.entry.id);
+    setGizmoTarget(nextMesh);
   }
 
   const commandStack: CommandStackHandle<SerializedLevelDefinition> = createCommandStack<SerializedLevelDefinition>(
@@ -201,6 +212,26 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     },
   });
 
+  // 3D transform gizmo. Attaches to the selected object's scene mesh. Mutates
+  // the mesh directly during a drag; on drag-end the mesh's final transform
+  // is read and committed as a SetProperty command so undo works and the
+  // serialized level stays authoritative.
+  let selectedMeshGroup: Object3D | null = null;
+  const gizmo: TransformGizmoHandle = createTransformGizmo(
+    deps.camera,
+    deps.renderer.domElement,
+    {
+      onDragEnd() {
+        commitGizmoTransform();
+      },
+    },
+  );
+  // TransformControls exposes the draggable gizmo handles via .getHelper().
+  // In modern three.js the controls object itself is NOT an Object3D — only
+  // the helper is. Add the helper to the scene so the handles render.
+  const gizmoHelper = gizmo.controls.getHelper();
+  deps.scene.add(gizmoHelper);
+
   function rearmAutosave(): void {
     if (autosaveTimer !== null) {
       window.clearTimeout(autosaveTimer);
@@ -218,6 +249,55 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
 
   function applyCommand(command: ForgeCommand<any>): void {
     commandStack.apply(command);
+  }
+
+  // After the gizmo finishes dragging a selected mesh, read the mesh's final
+  // world-space position and commit it as a SetProperty command so undo/redo
+  // and save/load stay consistent with the serialized level.
+  function commitGizmoTransform(): void {
+    if (!selection || !selectedMeshGroup) return;
+    const entry = selection.entry as any;
+    // Detect which serialized field holds the position — most families use
+    // `position`, moving objects use `basePosition`.
+    const positionField =
+      Array.isArray(entry.position) ? "position"
+      : Array.isArray(entry.basePosition) ? "basePosition"
+      : null;
+    if (!positionField) return;
+    const previousValue = entry[positionField] as number[];
+    const nextValue: [number, number, number] = [
+      selectedMeshGroup.position.x,
+      selectedMeshGroup.position.y,
+      selectedMeshGroup.position.z,
+    ];
+    // Skip if nothing actually moved (rotate/scale drags also fire onDragEnd)
+    if (
+      Math.abs(previousValue[0] - nextValue[0]) < 1e-4 &&
+      Math.abs(previousValue[1] - nextValue[1]) < 1e-4 &&
+      Math.abs(previousValue[2] - nextValue[2]) < 1e-4
+    ) {
+      return;
+    }
+    applyCommand(
+      createSetPropertyCommand({
+        collection: selection.collection,
+        entryId: entry.id,
+        path: [positionField],
+        previousValue,
+        nextValue,
+      }),
+    );
+  }
+
+  function setGizmoTarget(meshGroup: Object3D | null): void {
+    selectedMeshGroup = meshGroup;
+    gizmo.attach(meshGroup);
+  }
+
+  function releasePointerLockForEdit(): void {
+    if (document.pointerLockElement) {
+      document.exitPointerLock();
+    }
   }
 
   function cloneEntryWithNewId(
@@ -320,16 +400,40 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
 
   function findForgeObjectId(
     object: Object3D,
-  ): { collection: CollectionKey; id: string } | null {
+  ): { collection: CollectionKey; id: string; root: Object3D } | null {
     let node: Object3D | null = object;
     while (node) {
       const marker = node.userData?.forgeObjectId;
       if (marker && typeof marker === "object" && marker.collection && marker.id) {
-        return marker as { collection: CollectionKey; id: string };
+        return {
+          collection: marker.collection as CollectionKey,
+          id: marker.id as string,
+          root: node,
+        };
       }
       node = node.parent;
     }
     return null;
+  }
+
+  // Locate the current scene mesh for a given forge entry by walking the
+  // scene graph. Used after syncLevel replaces meshes so the gizmo can
+  // re-attach to the fresh instance.
+  function findMeshByForgeId(collection: CollectionKey, entryId: string): Object3D | null {
+    let found: Object3D | null = null;
+    deps.scene.traverse((child) => {
+      if (found) return;
+      const marker = child.userData?.forgeObjectId;
+      if (
+        marker &&
+        typeof marker === "object" &&
+        marker.collection === collection &&
+        marker.id === entryId
+      ) {
+        found = child;
+      }
+    });
+    return found;
   }
 
   // Additional entries that move/delete/duplicate together with the primary
@@ -388,6 +492,12 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
             selection = next ?? null;
             inspector.setSelection(selection);
             refreshSelectionCountHud();
+            // Re-attach the gizmo to the new primary (or detach if empty)
+            if (selection) {
+              setGizmoTarget(findMeshByForgeId(selection.collection, selection.entry.id));
+            } else {
+              setGizmoTarget(null);
+            }
             return;
           }
           // Toggle in/out of the secondary set
@@ -400,11 +510,16 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
           refreshSelectionCountHud();
           return;
         }
-        // Normal click replaces the selection
+        // Normal click replaces the selection and attaches the gizmo.
+        // Pointer lock is released so the player can drag gizmo handles
+        // with a visible cursor. Clicking the empty canvas later will
+        // re-acquire pointer lock via createGame.ts's click listener.
         selection = { collection: forgeId.collection, entry };
         clearSecondarySelections();
         inspector.setSelection(selection);
         refreshSelectionCountHud();
+        setGizmoTarget(forgeId.root);
+        releasePointerLockForEdit();
         return;
       }
     }
@@ -415,6 +530,7 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     clearSecondarySelections();
     inspector.setSelection(null);
     refreshSelectionCountHud();
+    setGizmoTarget(null);
   }
 
   const input: FlyInputState = {
@@ -433,6 +549,11 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     hud.setSubState("build");
     hud.setMessage("Press Tab to test. Press M to return to main menu.");
     flycam.enable();
+    // Restore the gizmo on the primary selection if one exists
+    if (selection) {
+      const mesh = findMeshByForgeId(selection.collection, selection.entry.id);
+      setGizmoTarget(mesh);
+    }
   }
 
   function enterPlay(): void {
@@ -448,6 +569,10 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
       placement.cancelPlacement();
       hud.setCrosshairArmed(false);
     }
+    // Detach the gizmo in play mode so it doesn't visually clash with the
+    // running marble. Selection state is preserved so returning to build
+    // restores the previous selection.
+    setGizmoTarget(null);
   }
 
   function toggleSubState(): void {
@@ -640,6 +765,15 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
         if (inspector.isOpen()) inspector.close();
         else inspector.open();
         return true;
+      case "Digit1":
+        gizmo.setMode("translate" satisfies TransformMode);
+        return true;
+      case "Digit2":
+        gizmo.setMode("rotate" satisfies TransformMode);
+        return true;
+      case "Digit3":
+        gizmo.setMode("scale" satisfies TransformMode);
+        return true;
       case "Escape":
         if (palette.isOpen()) {
           palette.close();
@@ -649,6 +783,15 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
           placement.cancelPlacement();
           hud.setCrosshairArmed(false);
           hud.setMessage(null);
+          return true;
+        }
+        // Esc with a selection clears it and detaches the gizmo
+        if (selection) {
+          selection = null;
+          secondarySelections = [];
+          inspector.setSelection(null);
+          refreshSelectionCountHud();
+          setGizmoTarget(null);
           return true;
         }
         return false;
@@ -704,6 +847,9 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
         autosaveTimer = null;
       }
       window.removeEventListener("beforeunload", beforeUnloadHandler);
+      gizmo.attach(null);
+      deps.scene.remove(gizmoHelper);
+      gizmo.dispose();
       inspector.dispose();
       palette.dispose();
       flycam.dispose();
@@ -730,5 +876,6 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     hasUnsavedChanges: () => dirty,
     getOpenEntryName: () => openEntryName,
     getComplexity: () => computeComplexity(currentSerialized),
+    hasActiveSelection: () => selection !== null,
   };
 }
