@@ -1014,6 +1014,30 @@ export function createWorldVisuals(
   initialTrail: TrailEffectVisual,
 ): WorldVisuals {
   const geometryQuality = getSceneGraphicsQuality(scene);
+
+  // Remove an object from its parent AND dispose every geometry/material it
+  // owns. Used by the remove*Visual helpers so Forge edits that move or delete
+  // objects don't leak GPU resources over a long authoring session.
+  function disposeObject3D(object: THREE.Object3D): void {
+    object.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (mesh.isMesh) {
+        if (mesh.geometry) {
+          mesh.geometry.dispose();
+        }
+        const material = mesh.material;
+        if (Array.isArray(material)) {
+          for (const mat of material) mat.dispose();
+        } else if (material) {
+          material.dispose();
+        }
+      }
+    });
+    if (object.parent) {
+      object.parent.remove(object);
+    }
+  }
+
   const playerMaterial = new THREE.MeshStandardMaterial({
     color: initialSkin.coreColor,
     roughness: 0.18,
@@ -1269,7 +1293,7 @@ export function createWorldVisuals(
   function removePlatformVisual(platform: typeof level.platforms[number]) {
     const index = platformVisuals.findIndex((v) => v.platform.id === platform.id);
     if (index !== -1) {
-      scene.remove(platformVisuals[index].group);
+      disposeObject3D(platformVisuals[index].group);
       platformVisuals.splice(index, 1);
     }
   }
@@ -1297,7 +1321,7 @@ export function createWorldVisuals(
   function removeMovingPlatformVisual(config: typeof level.movingPlatforms[number]) {
     const index = movingPlatformVisuals.findIndex((v) => v.config.id === config.id);
     if (index !== -1) {
-      scene.remove(movingPlatformVisuals[index].group);
+      disposeObject3D(movingPlatformVisuals[index].group);
       movingPlatformVisuals.splice(index, 1);
     }
   }
@@ -1343,7 +1367,7 @@ export function createWorldVisuals(
   function removePickupVisual(pickup: typeof level.pickups[number]) {
     const index = pickupVisuals.findIndex((v) => v.pickup.id === pickup.id);
     if (index !== -1) {
-      scene.remove(pickupVisuals[index].group);
+      disposeObject3D(pickupVisuals[index].group);
       pickupVisuals.splice(index, 1);
     }
   }
@@ -1375,7 +1399,7 @@ export function createWorldVisuals(
   function removePowerupVisual(powerup: typeof level.powerups[number]) {
     const index = powerupVisuals.findIndex((v) => v.powerup.id === powerup.id);
     if (index !== -1) {
-      scene.remove(powerupVisuals[index].group);
+      disposeObject3D(powerupVisuals[index].group);
       powerupVisuals.splice(index, 1);
     }
   }
@@ -1397,7 +1421,7 @@ export function createWorldVisuals(
   function removeTimeBonusVisual(timeBonus: typeof level.timeBonuses[number]) {
     const index = timeBonusVisuals.findIndex((v) => v.timeBonus.id === timeBonus.id);
     if (index !== -1) {
-      scene.remove(timeBonusVisuals[index].group);
+      disposeObject3D(timeBonusVisuals[index].group);
       timeBonusVisuals.splice(index, 1);
     }
   }
@@ -1418,7 +1442,7 @@ export function createWorldVisuals(
   function removeEggVisual(egg: typeof level.eggs[number]) {
     const index = eggVisuals.findIndex((v) => v.egg.id === egg.id);
     if (index !== -1) {
-      scene.remove(eggVisuals[index].group);
+      disposeObject3D(eggVisuals[index].group);
       eggVisuals.splice(index, 1);
     }
   }
@@ -1465,7 +1489,7 @@ export function createWorldVisuals(
   function removeBoostPadVisual(pad: typeof level.boostPads[number]) {
     const index = boostVisuals.findIndex((v) => v.pad.id === pad.id);
     if (index !== -1) {
-      scene.remove(boostVisuals[index].group);
+      disposeObject3D(boostVisuals[index].group);
       boostVisuals.splice(index, 1);
     }
   }
@@ -1487,7 +1511,7 @@ export function createWorldVisuals(
   function removeBumperVisual(bumper: typeof level.bumpers[number]) {
     const index = bumperVisuals.findIndex((v) => v.bumper.id === bumper.id);
     if (index !== -1) {
-      scene.remove(bumperVisuals[index].group);
+      disposeObject3D(bumperVisuals[index].group);
       bumperVisuals.splice(index, 1);
     }
   }
@@ -1513,7 +1537,7 @@ export function createWorldVisuals(
   function removeTrapdoorVisual(trapdoor: typeof level.trapdoors[number]) {
     const index = trapdoorVisuals.findIndex((v) => v.trapdoor.id === trapdoor.id);
     if (index !== -1) {
-      scene.remove(trapdoorVisuals[index].group);
+      disposeObject3D(trapdoorVisuals[index].group);
       trapdoorVisuals.splice(index, 1);
     }
   }
@@ -1536,7 +1560,7 @@ export function createWorldVisuals(
   function removeFanVisual(fan: typeof level.fans[number]) {
     const index = fanVisuals.findIndex((v) => v.fan.id === fan.id);
     if (index !== -1) {
-      scene.remove(fanVisuals[index].group);
+      disposeObject3D(fanVisuals[index].group);
       fanVisuals.splice(index, 1);
     }
   }
@@ -1559,7 +1583,7 @@ export function createWorldVisuals(
   function removePulseBeaconVisual(beacon: typeof level.pulseBeacons[number]) {
     const index = pulseBeaconVisuals.findIndex((v) => v.beacon.id === beacon.id);
     if (index !== -1) {
-      scene.remove(pulseBeaconVisuals[index].group);
+      disposeObject3D(pulseBeaconVisuals[index].group);
       pulseBeaconVisuals.splice(index, 1);
     }
   }
@@ -1582,7 +1606,7 @@ export function createWorldVisuals(
   function removeTeleporterVisual(teleporter: typeof level.teleporters[number]) {
     const index = teleporterVisuals.findIndex((v) => v.teleporter.id === teleporter.id);
     if (index !== -1) {
-      scene.remove(teleporterVisuals[index].group);
+      disposeObject3D(teleporterVisuals[index].group);
       teleporterVisuals.splice(index, 1);
     }
   }
@@ -1690,7 +1714,7 @@ export function createWorldVisuals(
   function removeFlowVolumeVisual(flowVolume: typeof level.flowVolumes[number]) {
     const index = flowVolumeVisuals.findIndex((v) => v.flowVolume.id === flowVolume.id);
     if (index !== -1) {
-      scene.remove(flowVolumeVisuals[index].group);
+      disposeObject3D(flowVolumeVisuals[index].group);
       flowVolumeVisuals.splice(index, 1);
     }
   }
@@ -1713,7 +1737,7 @@ export function createWorldVisuals(
   function removeMagnetVisual(magnet: typeof level.magnets[number]) {
     const index = magnetVisuals.findIndex((v) => v.magnet.id === magnet.id);
     if (index !== -1) {
-      scene.remove(magnetVisuals[index].group);
+      disposeObject3D(magnetVisuals[index].group);
       magnetVisuals.splice(index, 1);
     }
   }
@@ -1752,7 +1776,7 @@ export function createWorldVisuals(
   function removeHazardVisual(hazard: typeof level.hazards[number]) {
     const index = hazardVisuals.findIndex((v) => v.hazard.id === hazard.id);
     if (index !== -1) {
-      scene.remove(hazardVisuals[index].mesh);
+      disposeObject3D(hazardVisuals[index].mesh);
       hazardVisuals.splice(index, 1);
     }
   }
@@ -1845,7 +1869,7 @@ export function createWorldVisuals(
   function removeCheckpointVisual(checkpoint: typeof level.checkpoints[number]) {
     const index = checkpointVisuals.findIndex((v) => v.checkpoint.id === checkpoint.id);
     if (index !== -1) {
-      scene.remove(checkpointVisuals[index].group);
+      disposeObject3D(checkpointVisuals[index].group);
       checkpointVisuals.splice(index, 1);
     }
   }
@@ -1903,7 +1927,7 @@ export function createWorldVisuals(
   function removeMovingHazardVisual(hazard: typeof level.movingHazards[number]) {
     const index = movingHazardVisuals.findIndex((v) => v.hazard.id === hazard.id);
     if (index !== -1) {
-      scene.remove(movingHazardVisuals[index].group);
+      disposeObject3D(movingHazardVisuals[index].group);
       movingHazardVisuals.splice(index, 1);
     }
   }
