@@ -33,6 +33,7 @@ export type OverlayActionId =
   | "toggleMusic"
   | "toggleGhost"
   | "togglePerformance"
+  | "cycleGraphicsQuality"
   | "cycleHudScale"
   | "toggleContrast"
   | "toggleMotion"
@@ -63,6 +64,11 @@ export interface HudLaunchGateState {
   visible: boolean;
   eyebrow: string;
   title: string;
+  subtitle: string;
+  focusLabel: string;
+  focusValue: string;
+  supportLabel: string;
+  supportValue: string;
   detail: string;
 }
 
@@ -204,6 +210,18 @@ export interface RunResultState {
   rivalTimeMs: number;
   rivalDeltaMs: number | null;
   rivalStatus: "unlogged" | "ahead" | "behind" | "tied";
+  splits: RunSplitState[];
+}
+
+export interface RunSplitState {
+  checkpointId: string;
+  label: string;
+  cumulativeTimeMs: number;
+  segmentTimeMs: number;
+  targetCumulativeTimeMs: number | null;
+  targetSegmentTimeMs: number | null;
+  deltaToTargetMs: number | null;
+  status: "unlogged" | "ahead" | "behind" | "tied";
 }
 
 export interface OverlayTabState {
@@ -294,6 +312,19 @@ export interface OverlayNoticeState {
   message: string;
 }
 
+export interface OverlayStagingChipState {
+  label: string;
+  value: string;
+}
+
+export interface OverlayStagingState {
+  visible: boolean;
+  eyebrow: string;
+  title: string;
+  detail: string;
+  chips: OverlayStagingChipState[];
+}
+
 export interface CompetitionCardState {
   title: string;
   value: string;
@@ -313,6 +344,7 @@ export interface PauseSnapshotState {
   title: string;
   detail: string;
   cards: PauseSnapshotCardState[];
+  splits?: RunSplitState[];
 }
 
 export interface OverlayState {
@@ -338,6 +370,7 @@ export interface OverlayState {
     totalAchievements: number;
   };
   hero?: OverlayHeroState;
+  staging?: OverlayStagingState;
   notice?: OverlayNoticeState;
   settingsGroups?: Array<{
     title: string;
@@ -353,6 +386,7 @@ export interface OverlayState {
       | "toggleMusic"
       | "toggleGhost"
       | "togglePerformance"
+      | "cycleGraphicsQuality"
       | "cycleHudScale"
       | "toggleContrast"
       | "toggleMotion";
@@ -380,6 +414,7 @@ export interface OverlayState {
       | "toggleMusic"
       | "toggleGhost"
       | "togglePerformance"
+      | "cycleGraphicsQuality"
       | "cycleHudScale"
       | "toggleContrast"
       | "toggleMotion"

@@ -1,5 +1,5 @@
 import { getMedalLabel } from "../game/simulation/campaign";
-import type { OverlayActionId, OverlayHeroState, OverlayState } from "../game/simulation/types";
+import type { OverlayActionId, OverlayState, RunSplitState } from "../game/simulation/types";
 import { formatTime } from "../game/utils/math";
 
 type OverlayAction = OverlayActionId;
@@ -19,7 +19,7 @@ interface OverlayActions {
 }
 
 const FOCUSABLE_SELECTOR =
-  "button[data-action], button[data-level-index], button[data-skin-id], button[data-trail-id]";
+  "button:not([disabled])[data-action], button:not([disabled])[data-level-index], button:not([disabled])[data-skin-id], button:not([disabled])[data-trail-id]";
 
 function getTabDownScope(view: OverlayState["view"]): string | null {
   switch (view) {
@@ -52,6 +52,53 @@ function getResultDeltaTone(value: number | null): string {
   return value <= 0 ? "positive" : "negative";
 }
 
+function getSplitTone(split: RunSplitState): string {
+  if (split.status === "ahead") {
+    return "success";
+  }
+
+  if (split.status === "behind") {
+    return "warning";
+  }
+
+  return "neutral";
+}
+
+function getSplitComparisonLabel(split: RunSplitState): string {
+  if (split.deltaToTargetMs === null) {
+    return "No ghost split loaded";
+  }
+
+  if (split.status === "tied") {
+    return "Ghost even";
+  }
+
+  return `Ghost ${formatDelta(split.deltaToTargetMs)}`;
+}
+
+function getSplitSegmentLabel(split: RunSplitState): string {
+  if (split.targetSegmentTimeMs === null) {
+    return `Sector ${formatTime(split.segmentTimeMs)}`;
+  }
+
+  return `Sector ${formatTime(split.segmentTimeMs)} · Ghost ${formatTime(split.targetSegmentTimeMs)}`;
+}
+
+function renderSplitCards(splits: RunSplitState[]): string {
+  return splits
+    .map(
+      (split) => `
+        <article class="campaign-split-card campaign-split-card--${getSplitTone(split)}">
+          <span>${split.label}</span>
+          <strong>${formatTime(split.cumulativeTimeMs)}</strong>
+          <small>${getSplitSegmentLabel(split)}</small>
+          <em>${getSplitComparisonLabel(split)}</em>
+        </article>
+      `,
+    )
+    .join("");
+}
+
 function getPosterStyle(primaryColor: string, secondaryColor: string): string {
   return `--poster-primary: ${primaryColor}; --poster-secondary: ${secondaryColor};`;
 }
@@ -60,6 +107,21 @@ function renderPauseSnapshot(state: OverlayState): string {
   if (state.mode !== "pause" || !state.pauseSnapshot) {
     return "";
   }
+
+  const splitReport =
+    state.pauseSnapshot.splits && state.pauseSnapshot.splits.length > 0
+      ? `
+        <section class="campaign-pause-splits">
+          <div class="campaign-pause-splits__header">
+            <span>Checkpoint Splits</span>
+            <strong>${state.pauseSnapshot.splits.length} locked</strong>
+          </div>
+          <div class="campaign-pause-splits__grid">
+            ${renderSplitCards(state.pauseSnapshot.splits)}
+          </div>
+        </section>
+      `
+      : "";
 
   return `
     <section class="campaign-pause-snapshot">
@@ -81,6 +143,7 @@ function renderPauseSnapshot(state: OverlayState): string {
           )
           .join("")}
       </div>
+      ${splitReport}
     </section>
   `;
 }
@@ -117,86 +180,6 @@ function renderTabs(state: OverlayState): string {
 
 function getSelectedChapter(state: OverlayState): string {
   return state.levels.find((level) => level.selected)?.chapter ?? state.levels[0]?.chapter ?? "Beginner";
-}
-
-function renderHero(hero: OverlayHeroState): string {
-  const attractStats = hero.stats.filter((stat) =>
-    ["Best Line", "Next Target", "Ghost Line", "Cabinet Rival"].includes(stat.label),
-  );
-
-  return `
-    <section class="campaign-showcase">
-      <div class="campaign-showcase__copy">
-        <div class="campaign-showcase__meta">
-          <p class="campaign-showcase__eyebrow">${hero.eyebrow}</p>
-          <span class="campaign-chip campaign-chip--subtle">${hero.routeLabel}</span>
-        </div>
-        <div class="campaign-showcase__headline">
-          <h3>${hero.title}</h3>
-          <span class="campaign-chip campaign-chip--accent">${hero.runTypeLabel}</span>
-        </div>
-        <p class="campaign-showcase__subtitle">${hero.subtitle}</p>
-        <p class="campaign-showcase__objective">${hero.objective}</p>
-
-        <section class="campaign-attract-rail">
-          ${attractStats
-            .map(
-              (stat) => `
-                <article class="campaign-attract-pill campaign-attract-pill--${stat.tone ?? "neutral"}">
-                  <span>${stat.label}</span>
-                  <strong>${stat.value}</strong>
-                </article>
-              `,
-            )
-            .join("")}
-        </section>
-
-        <div class="campaign-showcase__stats">
-          ${hero.stats
-            .map(
-              (stat) => `
-                <article class="campaign-stat campaign-stat--${stat.tone ?? "neutral"}">
-                  <span>${stat.label}</span>
-                  <strong>${stat.value}</strong>
-                </article>
-              `,
-            )
-            .join("")}
-        </div>
-
-        <section class="campaign-medal-track">
-          ${hero.medalTargets
-            .map(
-              (target) => `
-                <article class="campaign-medal-step campaign-medal-step--${target.status}">
-                  <span>${getMedalLabel(target.medal)}</span>
-                  <strong>${target.timeLabel}</strong>
-                </article>
-              `,
-            )
-            .join("")}
-        </section>
-      </div>
-
-      <aside class="campaign-showcase__aside">
-        <article class="campaign-route-poster campaign-route-poster--hero" style="${getPosterStyle(
-          hero.posterPrimaryColor,
-          hero.posterSecondaryColor,
-        )}">
-          <span class="campaign-route-poster__eyebrow">${hero.posterBanner}</span>
-          <strong>${hero.posterHook}</strong>
-          <p>${hero.posterMotif}</p>
-        </article>
-
-        <article class="campaign-orb-card">
-          <span class="campaign-orb-card__eyebrow">Equipped Sphere</span>
-          <div class="campaign-orb-preview" style="--skin-preview: ${hero.equippedSkinColor}; --trail-preview: ${hero.equippedTrailColor};"></div>
-          <strong>${hero.equippedSkinName}</strong>
-          <p>${hero.equippedTrailName} equipped. Swap cosmetics in the garage without changing the route tuning.</p>
-        </article>
-      </aside>
-    </section>
-  `;
 }
 
 function renderMainMenu(state: OverlayState): string {
@@ -325,9 +308,17 @@ function renderRouteBrowser(state: OverlayState): string {
   const chapterLevels = state.campaignLevels ?? state.levels.filter((level) => level.chapter === selectedChapter);
   const selectedLevel = chapterLevels.find((level) => level.selected) ?? chapterLevels[0];
   const hero = state.hero;
+  const activeChapterState = state.campaignBrowser?.chapters.find((chapter) => chapter.active);
   const totalRoutes = state.levels.length;
   const unlockedRoutes = state.levels.filter((level) => level.unlocked).length;
   const clearedRoutes = state.levels.filter((level) => level.medal !== "none").length;
+  const chapterOpenRoutes = chapterLevels.filter((level) => level.unlocked).length;
+  const chapterClearedRoutes = chapterLevels.filter((level) => level.medal !== "none").length;
+  const selectedRouteIndex = Math.max(
+    0,
+    chapterLevels.findIndex((level) => level.index === selectedLevel?.index),
+  );
+  const routeLabel = `Route ${String(selectedRouteIndex + 1).padStart(2, "0")}`;
 
   if (!selectedLevel || !hero) {
     return "";
@@ -340,6 +331,19 @@ function renderRouteBrowser(state: OverlayState): string {
           <p class="campaign-section__eyebrow">Campaign Browser</p>
           <h3>${selectedChapter} Routes</h3>
           <p>${state.campaignBrowser?.summary ?? "Keep the chapter filter active so the cabinet browser stays focused instead of dumping the full route list at once."}</p>
+        </div>
+
+        <div class="campaign-route-browser__rail-strip">
+          <article class="campaign-route-browser__rail-card">
+            <span>Chapter Deck</span>
+            <strong>${chapterLevels.length} routes visible</strong>
+            <small>${activeChapterState?.summary ?? `${chapterOpenRoutes}/${chapterLevels.length} open`}</small>
+          </article>
+          <article class="campaign-route-browser__rail-card campaign-route-browser__rail-card--accent">
+            <span>Cabinet Status</span>
+            <strong>${unlockedRoutes} / ${totalRoutes} open</strong>
+            <small>${clearedRoutes} cleared across the full cabinet</small>
+          </article>
         </div>
 
         <nav class="campaign-route-browser__chapters" aria-label="Difficulty tiers">
@@ -368,7 +372,7 @@ function renderRouteBrowser(state: OverlayState): string {
         <div class="campaign-route-browser__list">
           ${chapterLevels
             .map(
-              (level) => `
+              (level, chapterIndex) => `
                 <button
                   class="campaign-route-browser__route${level.selected ? " is-selected" : ""}${level.unlocked ? "" : " is-locked"}"
                   type="button"
@@ -377,15 +381,16 @@ function renderRouteBrowser(state: OverlayState): string {
                   data-nav-scope="route-list"
                   data-nav-up-scope="route-chapters"
                   ${level.selected ? 'data-menu-default="true"' : ""}
-                  ${level.unlocked ? "" : "disabled"}
                 >
                   <div class="campaign-route-browser__route-copy">
-                    <span>${String(level.index + 1).padStart(2, "0")} · ${level.name}</span>
-                    <strong>${level.tagline}</strong>
+                    <span>${selectedChapter} · Route ${String(chapterIndex + 1).padStart(2, "0")}</span>
+                    <strong>${level.name}</strong>
+                    <small>${level.tagline}</small>
                   </div>
                   <div class="campaign-route-browser__route-meta">
                     <strong class="medal-chip medal-chip--${level.medal}">${getMedalLabel(level.medal)}</strong>
-                    <small>${level.unlocked ? formatBest(level.bestTimeMs) : level.lockReason ?? "Locked"}</small>
+                    <small>${level.unlocked ? `Best ${formatBest(level.bestTimeMs)}` : level.lockReason ?? "Locked"}</small>
+                    <em>${level.unlocked ? `Goal ${level.nextTargetLabel}` : "Cabinet lock"}</em>
                   </div>
                 </button>
               `,
@@ -396,28 +401,95 @@ function renderRouteBrowser(state: OverlayState): string {
 
       <div class="campaign-route-browser__stage">
         ${renderPauseSnapshot(state)}
-        ${renderHero(hero)}
+        <section class="campaign-route-browser__feature">
+          <div class="campaign-route-browser__feature-copy">
+            <p class="campaign-section__eyebrow">Route Deck</p>
+            <h3>${selectedLevel.name}</h3>
+            <p>${selectedLevel.tagline}</p>
+            <div class="campaign-route-browser__feature-meta">
+              <span class="campaign-chip campaign-chip--accent">${selectedChapter} Tier</span>
+              <span class="campaign-chip campaign-chip--subtle">${routeLabel}</span>
+              <span class="campaign-chip campaign-chip--subtle">${
+                selectedLevel.unlocked ? "Route Online" : "Locked"
+              }</span>
+            </div>
+            <div class="campaign-route-browser__feature-grid">
+              <article class="campaign-route-browser__summary-card">
+                <span>Objective</span>
+                <strong>${selectedLevel.objective}</strong>
+                <small>${selectedLevel.mechanicSummary}</small>
+              </article>
+              <article class="campaign-route-browser__summary-card">
+                <span>Route Clock</span>
+                <strong>${selectedLevel.estimatedTimeLabel}</strong>
+                <small>${selectedLevel.nextTargetLabel}</small>
+              </article>
+            </div>
+            <section class="campaign-medal-track">
+              ${hero.medalTargets
+                .map(
+                  (target) => `
+                    <article class="campaign-medal-step campaign-medal-step--${target.status}">
+                      <span>${getMedalLabel(target.medal)}</span>
+                      <strong>${target.timeLabel}</strong>
+                    </article>
+                  `,
+                )
+                .join("")}
+            </section>
+          </div>
 
-        <section class="campaign-route-browser__meta-grid">
-          <article class="campaign-route-browser__meta-card campaign-route-browser__meta-card--feature">
-            <span>Route Pressure</span>
-            <strong>${selectedLevel.objective}</strong>
-            <p>${selectedLevel.mechanicSummary}</p>
+          <div class="campaign-route-browser__feature-side">
+            <article class="campaign-route-poster campaign-route-poster--hero" style="${getPosterStyle(
+              selectedLevel.poster.primaryColor,
+              selectedLevel.poster.secondaryColor,
+            )}">
+              <span class="campaign-route-poster__eyebrow">${selectedLevel.poster.banner}</span>
+              <strong>${selectedLevel.poster.hook}</strong>
+              <p>${selectedLevel.poster.motif}</p>
+            </article>
+            <article class="campaign-route-browser__summary-card campaign-route-browser__summary-card--signal">
+              <span>Route Signal</span>
+              <strong>${selectedLevel.unlocked ? "Ready for launch" : "Cabinet lock active"}</strong>
+              <small>${
+                selectedLevel.unlocked ? `Best ${formatBest(selectedLevel.bestTimeMs)}` : selectedLevel.lockReason ?? "Locked"
+              }</small>
+              <em class="campaign-route-browser__summary-trace">${
+                selectedLevel.unlocked ? `Target · ${selectedLevel.nextTargetLabel}` : `Status · ${selectedLevel.chapter}`
+              }</em>
+            </article>
+          </div>
+        </section>
+
+        <section class="campaign-route-browser__stage-grid">
+          <article class="campaign-route-browser__summary-card">
+            <span>Best Route Line</span>
+            <strong>${selectedLevel.unlocked ? formatBest(selectedLevel.bestTimeMs) : "Locked"}</strong>
+            <small>${
+              selectedLevel.unlocked ? selectedLevel.nextTargetLabel : selectedLevel.lockReason ?? "Unlock required"
+            }</small>
+            <em class="campaign-route-browser__summary-trace">Clock Window · ${selectedLevel.estimatedTimeLabel}</em>
           </article>
-          <article class="campaign-route-browser__meta-card">
-            <span>Route Status</span>
-            <strong>${selectedLevel.unlocked ? `Best ${formatBest(selectedLevel.bestTimeMs)}` : "Locked"}</strong>
-            <p>${selectedLevel.unlocked ? selectedLevel.nextTargetLabel : selectedLevel.lockReason ?? "Locked"}</p>
-          </article>
-          <article class="campaign-route-browser__meta-card">
+          <article class="campaign-route-browser__summary-card">
             <span>Cabinet Rival</span>
             <strong>${selectedLevel.rivalLabel}</strong>
-            <p>${selectedLevel.eggLabel}</p>
+            <small>${selectedLevel.eggLabel}</small>
+            <em class="campaign-route-browser__summary-trace">Pressure Deck · ${getMedalLabel(selectedLevel.medal)}</em>
           </article>
-          <article class="campaign-route-browser__meta-card">
-            <span>Campaign Status</span>
-            <strong>${unlockedRoutes} / ${totalRoutes} open</strong>
-            <p>${clearedRoutes} routes cleared across the cabinet.</p>
+          <article class="campaign-route-browser__summary-card">
+            <span>Chapter Status</span>
+            <strong>${chapterOpenRoutes} / ${chapterLevels.length} open</strong>
+            <small>${chapterClearedRoutes} cleared in ${selectedChapter}</small>
+            <em class="campaign-route-browser__summary-trace">${
+              activeChapterState?.summary ?? `${chapterOpenRoutes}/${chapterLevels.length} open`
+            }</em>
+          </article>
+          <article class="campaign-route-browser__summary-card campaign-route-browser__summary-card--orb">
+            <span>Equipped Sphere</span>
+            <div class="campaign-orb-preview campaign-orb-preview--compact" style="--skin-preview: ${hero.equippedSkinColor}; --trail-preview: ${hero.equippedTrailColor};"></div>
+            <strong>${hero.equippedSkinName}</strong>
+            <small>${hero.equippedTrailName} trail armed for this route.</small>
+            <em class="campaign-route-browser__summary-trace">Cabinet Open · ${unlockedRoutes}/${totalRoutes}</em>
           </article>
         </section>
       </div>
@@ -472,6 +544,13 @@ function renderAccolades(state: OverlayState): string {
 function renderResultShowcase(state: OverlayState): string {
   const result = state.result;
   const selectedRoute = state.levels.find((level) => level.selected) ?? state.levels[0];
+  const nextRoute =
+    result?.runType === "campaign"
+      ? (state.levels.find((level) => level.index === selectedRoute.index + 1) ??
+          (result.nextLevelName
+            ? state.levels.find((level) => level.name === result.nextLevelName)
+            : undefined))
+      : undefined;
 
   if (!result) {
     return "";
@@ -621,6 +700,81 @@ function renderResultShowcase(state: OverlayState): string {
           : "locked",
   }));
 
+  const nextRouteShowcase =
+    result.runType === "campaign" && result.unlockedNext && nextRoute
+      ? `
+        <section class="campaign-results-next">
+          <article
+            class="campaign-route-poster campaign-results-next__poster"
+            style="${getPosterStyle(nextRoute.poster.primaryColor, nextRoute.poster.secondaryColor)}"
+          >
+            <span class="campaign-route-poster__eyebrow">${nextRoute.poster.banner}</span>
+            <strong>${nextRoute.poster.hook}</strong>
+            <p>${nextRoute.poster.motif}</p>
+          </article>
+          <div class="campaign-results-next__copy">
+            <p class="campaign-section__eyebrow">${
+              result.newlyUnlockedChapterNames.length > 0 ? "Chapter Promotion" : "Next Route Online"
+            }</p>
+            <h3>${nextRoute.name}</h3>
+            <p>${nextRoute.tagline}</p>
+            <div class="campaign-results-chips">
+              <span class="campaign-results-chip">${nextRoute.chapter} Tier</span>
+              <span class="campaign-results-chip">Route ${String(nextRoute.index + 1).padStart(2, "0")}</span>
+              <span class="campaign-results-chip">${
+                result.newlyUnlockedChapterNames.length > 0
+                  ? `${result.newlyUnlockedChapterNames.join(" · ")} open`
+                  : "Cabinet lane online"
+              }</span>
+            </div>
+            <div class="campaign-results-next__grid">
+              <article class="campaign-results-next__card">
+                <span>Objective</span>
+                <strong>${nextRoute.objective}</strong>
+                <p>${nextRoute.mechanicSummary}</p>
+              </article>
+              <article class="campaign-results-next__card">
+                <span>Opening Medal</span>
+                <strong>${nextRoute.nextTargetLabel}</strong>
+                <p>${nextRoute.estimatedTimeLabel} clear window</p>
+              </article>
+              <article class="campaign-results-next__card">
+                <span>Cabinet Gate</span>
+                <strong>${
+                  result.newlyUnlockedChapterNames.length > 0
+                    ? `${result.newlyUnlockedChapterNames.join(" · ")} promoted`
+                    : "Route ladder advanced"
+                }</strong>
+                <p>Launch the new route immediately while the medal ladder and route read are still fresh.</p>
+              </article>
+            </div>
+          </div>
+        </section>
+      `
+      : "";
+
+  const splitReport =
+    result.splits.length > 0
+      ? `
+        <section class="campaign-results-splits">
+          <div class="campaign-results-splits__header">
+            <div>
+              <span class="campaign-section__eyebrow">Sector Report</span>
+              <h4>Checkpoint and finish splits</h4>
+            </div>
+            <p>${
+              result.runType === "practice"
+                ? "Practice still logs sector timing so you can tighten the route without touching campaign progression."
+                : "Checkpoint locks now pay off as real split reads, with ghost pressure when a reference line is loaded."
+            }</p>
+          </div>
+          <div class="campaign-results-splits__grid">
+            ${renderSplitCards(result.splits)}
+          </div>
+        </section>
+      `
+      : "";
+
   return `
     <section class="campaign-results-stage">
       <article
@@ -708,6 +862,7 @@ function renderResultShowcase(state: OverlayState): string {
             <p>${progressionDetail}</p>
           </article>
         </section>
+        ${splitReport}
         <section class="campaign-results-ladder">
           ${medalLadder
             .map(
@@ -740,10 +895,11 @@ function renderResultShowcase(state: OverlayState): string {
                 `,
               )
               .join("")}
-          </div>
+            </div>
         </section>
         ${skinUnlockToast}
         ${achievementToast}
+        ${nextRouteShowcase}
 
        <div class="campaign-results-grid">
           <article class="campaign-stat campaign-stat--success">
@@ -824,6 +980,34 @@ function renderNotice(state: OverlayState): string {
   return `
     <aside class="campaign-inline-notice campaign-inline-notice--${state.notice.tone}">
       ${state.notice.message}
+    </aside>
+  `;
+}
+
+function renderStaging(state: OverlayState): string {
+  if (!state.staging?.visible) {
+    return "";
+  }
+
+  return `
+    <aside class="campaign-staging" aria-live="polite">
+      <div class="campaign-staging__copy">
+        <p class="campaign-section__eyebrow">${state.staging.eyebrow}</p>
+        <h3>${state.staging.title}</h3>
+        <p>${state.staging.detail}</p>
+      </div>
+      <div class="campaign-staging__grid">
+        ${state.staging.chips
+          .map(
+            (chip) => `
+              <article class="campaign-staging__chip">
+                <span>${chip.label}</span>
+                <strong>${chip.value}</strong>
+              </article>
+            `,
+          )
+          .join("")}
+      </div>
     </aside>
   `;
 }
@@ -1443,12 +1627,13 @@ export function createCampaignOverlay(
             ? renderSkins(state)
             : state.view === "accolades"
               ? renderAccolades(state)
-            : overviewMarkup;
+              : overviewMarkup;
       const showHeader = !(state.mode === "title" && state.view === "main");
+      const stagingVisible = state.staging?.visible ?? false;
 
       root.innerHTML = `
         <div class="campaign-overlay__scrim"></div>
-        <section class="campaign-panel">
+        <section class="campaign-panel${stagingVisible ? " is-staging" : ""}" aria-busy="${stagingVisible}">
           ${
             showHeader
               ? `
@@ -1476,18 +1661,23 @@ export function createCampaignOverlay(
             ${contentMarkup}
           </div>
 
+          ${renderStaging(state)}
           ${renderNotice(state)}
 
           <footer class="campaign-actions">
             <button class="campaign-button campaign-button--primary" type="button" data-action="${
               state.primaryAction.action
-            }" data-nav-id="action:${state.primaryAction.action}" data-nav-scope="footer-actions">
+            }" data-nav-id="action:${state.primaryAction.action}" data-nav-scope="footer-actions"${
+              stagingVisible ? " disabled" : ""
+            }>
               ${state.primaryAction.label}
             </button>
             ${state.secondaryActions
               .map(
                 (action) => `
-                  <button class="campaign-button" type="button" data-action="${action.action}" data-nav-id="action:${action.action}" data-nav-scope="footer-actions">
+                  <button class="campaign-button" type="button" data-action="${action.action}" data-nav-id="action:${action.action}" data-nav-scope="footer-actions"${
+                    stagingVisible ? " disabled" : ""
+                  }>
                     ${action.label}
                   </button>
                 `,

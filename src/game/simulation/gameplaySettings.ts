@@ -1,5 +1,6 @@
 const SETTINGS_STORAGE_KEY = "got-motion-settings-v1";
 export type HudScaleMode = "compact" | "standard" | "large";
+export type GraphicsQualityMode = "performance" | "balanced" | "quality";
 
 export interface GameplaySettingsState {
   tipsEnabled: boolean;
@@ -7,6 +8,7 @@ export interface GameplaySettingsState {
   musicEnabled: boolean;
   ghostEnabled: boolean;
   performanceEnabled: boolean;
+  graphicsQuality: GraphicsQualityMode;
   hudScale: HudScaleMode;
   highContrast: boolean;
   reducedMotion: boolean;
@@ -19,6 +21,7 @@ export function getDefaultGameplaySettings(): GameplaySettingsState {
     musicEnabled: true,
     ghostEnabled: true,
     performanceEnabled: false,
+    graphicsQuality: "balanced",
     hudScale: "standard",
     highContrast: false,
     reducedMotion: false,
@@ -40,6 +43,10 @@ export function loadGameplaySettings(): GameplaySettingsState {
       musicEnabled: parsed.musicEnabled ?? true,
       ghostEnabled: parsed.ghostEnabled ?? true,
       performanceEnabled: parsed.performanceEnabled ?? false,
+      graphicsQuality:
+        parsed.graphicsQuality === "performance" || parsed.graphicsQuality === "quality"
+          ? parsed.graphicsQuality
+          : "balanced",
       hudScale:
         parsed.hudScale === "compact" || parsed.hudScale === "large"
           ? parsed.hudScale

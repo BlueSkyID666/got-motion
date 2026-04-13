@@ -1405,6 +1405,497 @@ Level editor roadmap
     - add a stronger route-launch transition or featured-route backdrop treatment
     - or upgrade the route browser itself so its difficulty view matches the new slimmer cabinet language
 
+## 2026-04-12 - Campaign Route Browser Cabinet Pass
+
+- Scope:
+  - continued on the shipped game shell after the slim title-shell pass
+  - focused on the campaign browser so the route-selection screen matches the newer cabinet language instead of falling back to an older prototype layout
+- Route-browser changes:
+  - reworked `src/ui/createCampaignOverlay.ts` so the route browser now uses:
+    - compact rail status cards for chapter visibility and overall cabinet progress
+    - slimmer route rows with chapter-local numbering, clearer medal state, best/lock copy, and next-goal trace text
+    - a featured route deck with chapter chips, objective/clock cards, the medal ladder, poster stack, and compact support cards for rival pressure, chapter status, and equipped sphere loadout
+  - updated `src/style.css` so the route browser shares the same animated cabinet-stage treatment, scan pass, and summary-card styling as the main menu instead of maintaining a separate heavier meta-card layout
+- Verification:
+  - `npm run build` passes
+- Notes / next useful follow-up:
+  - the campaign browser now sits much closer to the same slim console-shell language as the title screen, so moving between menu and route selection feels more coherent
+  - the next strongest front-end continuation is either:
+    - a more ceremonial route-launch transition from the featured route deck into gameplay
+    - or stronger lock/unlock visualization so route progression pressure reads before the player clicks into a route
+
+## 2026-04-12 - Route Unlock Inspection and Results Ladder Pass
+
+- Scope:
+  - continued on the actual game shell with a progression-focused pass instead of adding another obstacle family
+  - targeted the gap between prototype route locking and a more complete Marble Blast-style cabinet ladder
+- Progression / route-browser changes:
+  - updated `src/game/createGame.ts` so locked routes can now be loaded for inspection from the campaign browser instead of behaving like dead buttons
+  - campaign/practice launch still stays blocked on locked routes, but the cabinet now surfaces a clear lock notice instead of silently ignoring the selection
+  - updated `src/game/simulation/viewState.ts` so locked highlighted routes change the campaign subtitle, primary-action label, and available route actions to reflect inspection-only state
+  - updated `src/ui/createCampaignOverlay.ts` and `src/style.css` so locked route entries stay visibly interactive in the browser while reading as gated cabinet slots instead of disabled form controls
+- Results / completion changes:
+  - extended the results deck in `src/ui/createCampaignOverlay.ts` with a `next route online` showcase that appears when a clear unlocks the next cabinet slot
+  - the new showcase uses the next route poster, chapter chips, objective, medal window, and gate summary so progression feels like a visible ladder advancement instead of a hidden counter
+  - styled the new unlock showcase in `src/style.css` and kept it responsive alongside the existing results layout
+- Verification:
+  - `npm run build` passes
+- Notes / next useful follow-up:
+  - the cabinet now sells route progression more clearly, but the run handoff itself can still feel abrupt compared with Marble Blast Ultra
+  - the next strongest complete-game pass is a more ceremonial route-launch transition that bridges the route browser and the actual countdown/drive state
+
+## 2026-04-12 - Launch Ceremony HUD Pass
+
+- Scope:
+  - continued on the game-feel path after the progression pass
+  - targeted the route handoff so launching from the cabinet feels more staged and productized instead of flipping straight into the normal runtime HUD
+- HUD / launch changes:
+  - extended `src/game/simulation/types.ts` so the launch gate can carry richer route context instead of only a short title/detail pair
+  - updated `src/game/createGame.ts` to feed the launch gate with:
+    - chapter + route slot labeling
+    - route title + tagline
+    - medal/ghost pressure
+    - best-line or rival support read
+    - a clearer launch instruction line tied to campaign vs practice runs
+  - rebuilt `src/ui/createHud.ts` so the launch gate now renders as a real deck with summary cards instead of a narrow top pill
+  - updated `src/style.css` so:
+    - the launch gate reads as a proper cabinet card with a scan-pass treatment
+    - the route intro and countdown sit lower to sequence after the larger gate
+    - the normal stats/footer/status HUD fades out during launch/introduction/countdown so the handoff feels ceremonial instead of cluttered
+- Verification:
+  - `npm run build` passes
+- Notes / next useful follow-up:
+  - the launch sequence now has materially better staging, but results audio/medal timing could still be pushed harder if the game needs even more cabinet feel
+  - the next strongest gameplay-facing pass after this is back on core route feel:
+    - Neon Ascent post-checkpoint readability
+    - blast/landing forgiveness and route carry tuning
+
+## 2026-04-12 - Neon Ascent Relay Readability Pass
+
+- Scope:
+  - continued on the gameplay-feel pass after the launch-ceremony work
+  - targeted Neon Ascent's first checkpoint handoff instead of adding another system layer
+- Route / feel changes:
+  - re-authored `src/game/content/levels/neonAscent.ts` so the post-`Drift Gate` route now reads as a cleaner `Super Bounce -> right drift -> vector fan -> relay gate -> magnet / surge` sequence
+  - moved the relay gate deeper into the midsection so it follows the fan + shockwave beat instead of sitting ahead of it in world order
+  - widened and slightly raised the key mid-route decks (`hinge-run`, `angle-break`, `vector-step`, `boost-plate`, `launch-line`, and `prelaunch`) so small landing/angle errors are less punishing
+  - pulled the `Super Bounce`, `angle-core`, `Shockwave Burst`, bumper, fan, magnet, boost-pad, and flow-volume placements into the same authored lane so the correct line reads with less guesswork
+  - updated Neon Ascent's route copy so the title-shell / launch messaging matches the currently playable finish instead of referencing a later crown beat
+  - aligned the route-facing metadata in `neon-ascent`, `skyline-switchbacks`, and `orbital-drop` so the cabinet browser, featured-route deck, launch gate, and results surfaces no longer advertise late sections that sit past the current goal markers
+  - added a small movement-forgiveness bump in `src/game/createGame.ts` by promoting jump-buffer and grounded-grace timings to named constants and nudging them upward slightly
+- Verification:
+  - `npm run build` passes
+- Notes / next useful follow-up:
+  - the first Neon checkpoint handoff should now read more like a taught Marble Blast route instead of a loose prototype beat, but it still wants a live browser check before calling the line final
+  - the authored late-route goal alignment on some longer advanced stages still deserves a dedicated pass with medal retuning rather than a blind data move
+
+## 2026-04-12 - Graphics Quality and Shadow Cost Pass
+
+- Scope:
+  - shifted from route feel into runtime performance
+  - targeted GPU-side cost first so framerate gains land without changing core movement or route timing
+- Performance changes:
+  - added a persisted `Graphics Mode` setting in `src/game/simulation/gameplaySettings.ts` and surfaced it in the settings deck so the game can switch between `Performance`, `Balanced`, and `Quality` profiles instead of shipping a single fixed render cost
+  - updated `src/render/app/createRenderer.ts` so graphics mode now controls render scale and shadow-map mode:
+    - `Performance`: DPR capped at `1.0`, shadows off
+    - `Balanced`: DPR capped at `1.25`, basic shadows
+    - `Quality`: DPR capped at `2.0`, full PCF shadows
+  - updated `src/render/app/createLevelAtmosphere.ts` and `src/render/app/createScene.ts` so the active graphics mode also controls atmosphere cost:
+    - cheaper sky dome geometry on lower modes
+    - particle draw fraction scaled by mode instead of always drawing the full field
+    - directional-light shadow map size now scales with the selected profile and can be updated live on the current scene
+  - reduced shadow-caster count in `src/render/objects/createWorldVisuals.ts` by disabling shadow casting on floating collectibles and decorative props that do not materially help route readability, while keeping the player shadow and platform receivers intact
+  - exposed `graphicsQuality` in `render_game_to_text` through `src/game/createGame.ts` for QA / direct browser probes
+- Verification:
+  - `npm run build` passes
+- Notes / next useful follow-up:
+  - this pass should improve GPU headroom immediately, especially on high-DPI displays where the previous fixed `2x` cap was expensive
+  - the next strongest performance pass is on runtime update cost rather than raw draw cost:
+    - cut per-frame material/color churn inside `createWorldVisuals.update()`
+    - throttle or diff HUD DOM writes so the gameplay HUD is not fully rewritten every frame
+
+## 2026-04-12 - HUD and World Update Cost Pass
+
+- Scope:
+  - continued on performance after the graphics-mode / shadow-cost pass
+  - targeted CPU-side frame cost in the render loop instead of more GPU trimming
+- Performance changes:
+  - updated `src/ui/createHud.ts` so HUD text, class, and CSS variable writes are now diffed before touching the DOM instead of rewriting the full HUD surface every frame
+  - updated `src/render/objects/createWorldVisuals.ts` so player light/emissive color swaps, goal unlock color changes, and checkpoint marker state colors only mutate their materials when the underlying gameplay state actually changes
+  - updated `src/game/createGame.ts` so run-level cabinet metadata is cached on the runtime:
+    - chapter-local route slot
+    - best time / medal label
+    - next medal target
+    - rival pace data
+  - throttled the render-loop HUD rebuild in `src/game/createGame.ts` to `30 Hz`, while still allowing immediate forced HUD refreshes on mode changes, restarts, and other state transitions
+- Verification:
+  - `npm run build` passes
+- Notes / next useful follow-up:
+  - this should lower CPU/UI churn noticeably on route-heavy levels and while the full HUD is visible, especially when paired with the earlier `Balanced` renderer default
+  - the next strongest performance pass is deeper visual-update LOD work:
+    - reduce decorative animation frequency on `Balanced` / `Performance`
+    - run a live browser FPS capture so the gains are measured instead of inferred
+
+## 2026-04-12 - Decorative Animation LOD Pass
+
+- Scope:
+  - continued on runtime performance after the HUD/world update-cost pass
+  - targeted cosmetic animation work that was still running at full frame rate regardless of graphics mode
+- Performance changes:
+  - updated `src/render/app/createLevelAtmosphere.ts` so the active `graphicsQuality` is stored on the scene and can be read by downstream visual systems after live settings changes
+  - updated `src/render/objects/createRouteBackdrop.ts` so backdrop towers, billboards, drones, rings, satellites, and orbital rocks now animate on a quality-scaled cadence instead of always updating every frame:
+    - `Performance`: `15 Hz`
+    - `Balanced`: `24 Hz`
+    - `Quality`: full rate
+  - updated `src/render/objects/createWorldVisuals.ts` so decorative in-route animations now follow a graphics-quality LOD cadence:
+    - collectible pickup bob/spin
+    - powerup idle spin/pulse
+    - time-bonus and egg idle motion
+    - boost-pad ring motion
+    - idle bumper / fan / teleporter / flow-volume / magnet device motion
+    - pulse-beacon idle cycles outside active windows
+    - hazard opacity shimmer
+    - checkpoint idle spin/bob
+    - moving-hazard idle spin/pulse
+    - goal shell rotation
+  - kept player visuals, ghost playback, moving platforms, and gameplay-state color changes responsive so the cheaper modes cut CPU cost without making core route read or state changes feel late
+- Verification:
+  - `npm run build` passes
+- Notes / next useful follow-up:
+  - the strongest next step is no longer another blind code pass; it is measuring the game in-browser and then attacking whatever still dominates the frame
+  - if FPS is still unstable after this, the next likely target is bundle/runtime weight rather than per-frame math:
+    - split editor/game code more aggressively
+    - inspect Rapier/Three hot spots with a live frame profile
+
+## 2026-04-12 - Live FPS Probe and Geometry Density Pass
+
+- Scope:
+  - moved from inferred performance work into measured browser-side verification
+  - used the live probe results to target GPU-facing world geometry density instead of more update-loop throttling
+- Measurement tooling:
+  - added `playwright` as a dev dependency so local browser probes can be rerun without ad-hoc shell setup
+  - added `output/perf-verify/playtest.mjs`, which:
+    - boots a fresh preview session for each graphics mode
+    - launches `Bounce Foundry`
+    - samples `render_game_to_text().performance` on `requestAnimationFrame` for 5 seconds of live play
+    - saves per-mode screenshots plus `output/perf-verify/summary.json`
+- Geometry / render changes:
+  - updated `src/render/objects/createWorldVisuals.ts` with graphics-quality-aware geometry helpers so lower modes build simpler curved meshes instead of paying the same segment count everywhere
+  - applied the lower segment counts across the most repeated world visuals:
+    - player marble, glow ring, trail nodes, gyrocopter/speed/mega/shockwave shells, and ghost shell
+    - pickup rings, powerup cores/rings/accents, time-bonus halos/faces, egg halos
+    - boost-pad rings, fan housings/rings/plumes, pulse-beacon stems/halos/waves, teleporter rings/columns/cores
+    - flow-volume beams/caps/rings, magnet cores/cages/rings/fields
+    - checkpoint ring/beam and goal ring/beam
+- Verification:
+  - `npm run build` passes
+  - direct Playwright probe on `http://127.0.0.1:4173/` completed cleanly with no page or console errors
+  - latest live sample after the geometry pass:
+    - `Performance`: `94.17 fps` average, `11.94 ms` average frame
+    - `Balanced`: `78.77 fps` average, `14.13 ms` average frame
+    - `Quality`: `57.83 fps` average, `17.62 ms` average frame
+  - compared with the immediate pre-pass probe on the same harness, that is roughly:
+    - `Performance`: `+11.36 fps`
+    - `Balanced`: `+7.56 fps`
+    - `Quality`: `+4.95 fps`
+- Notes / next useful follow-up:
+  - the runtime loop now looks healthier, but the build still carries a very large `rapier` chunk, so the next meaningful performance step is startup/bundle work rather than more ornamental render tuning
+  - likely next target:
+    - defer or split Rapier/runtime construction so title boot parses less code before the player can interact
+
+## 2026-04-12 - Lazy Runtime Boot and Title Prewarm Pass
+
+- Scope:
+  - targeted startup cost and first-launch responsiveness after the earlier runtime/FPS passes
+  - moved the game away from eager first-route construction at boot while keeping the cabinet/title shell feeling populated instead of dead
+- Startup / load changes:
+  - updated `src/physics/createPhysicsWorld.ts` so Rapier is loaded through a cached dynamic import and initialized only when a physics world is actually requested
+  - updated `src/game/createGame.ts` so initial boot no longer blocks on `loadLevel(selectedLevelIndex)`:
+    - title/cabinet UI opens immediately
+    - explicit route launch/practice/ghost actions lazy-load the selected runtime on demand
+    - chapter switches and route browsing no longer force a synchronous runtime rebuild
+  - added a debounced title-route background prewarm in `src/game/createGame.ts` so the selected route preview comes online shortly after the title shell is already interactive
+  - updated `render_game_to_text()` in `src/game/createGame.ts` so probe tooling can distinguish cold-title vs ready-runtime states consistently
+- Measurement tooling:
+  - updated `output/perf-verify/playtest.mjs` to capture:
+    - title shell ready time
+    - title route-preview ready time
+    - click-to-playing launch time
+    - click-to-live-run time
+- Verification:
+  - `npm run build` passes
+  - direct Playwright probe on `http://127.0.0.1:4173/` completed cleanly with no page or console errors
+  - measured startup / handoff timings from `output/perf-verify/summary.json`:
+    - `Performance`: title `101.38 ms`, preview `325.31 ms`, launch `848.89 ms`, `91.87 fps` average
+    - `Balanced`: title `81.70 ms`, preview `318.30 ms`, launch `824.83 ms`, `72.66 fps` average
+    - `Quality`: title `82.41 ms`, preview `298.18 ms`, launch `944.88 ms`, `55.33 fps` average
+- Notes / next useful follow-up:
+  - startup is in a much healthier place now, but the `rapier` bundle is still enormous, so the next meaningful step is not another title-flow tweak; it is reducing how much route/runtime code ships to the browser up front
+  - strongest next target:
+    - split campaign/level content and runtime-heavy game code more aggressively so the first route launch pays less parse/eval cost even after the lazy boot work
+
+## 2026-04-12 - Runtime Module Chunk Split Pass
+
+- Scope:
+  - continued on first-route launch weight after the lazy-boot / title-prewarm work
+  - targeted the startup chunk itself instead of tuning frame cost again
+- Bundle / startup changes:
+  - updated `src/game/createGame.ts` so runtime-heavy modules are no longer part of the initial game import path:
+    - `createPhysicsWorld`
+    - `createScene` / `applySceneGraphicsQuality`
+    - `disposeScene`
+    - `createWorldVisuals`
+  - the title shell still opens through `createGame`, but runtime construction now goes through a cached dynamic-import bundle that is fetched when the selected route prewarms or when the player launches directly
+  - adjusted the title prewarm path so it immediately starts fetching the runtime module bundle, then still performs the debounced selected-route background build a moment later
+- Build output:
+  - `npm run build` now emits separate runtime chunks:
+    - `createPhysicsWorld`: `2.53 kB`
+    - `createScene`: `4.29 kB`
+    - `createWorldVisuals`: `35.68 kB`
+    - `disposeScene`: `0.24 kB`
+  - the main gameplay shell chunk shrank from roughly `249.40 kB` to `207.43 kB`
+- Verification:
+  - `npm run build` passes
+  - direct Playwright probe on `http://127.0.0.1:4173/` completed cleanly with no page or console errors
+  - measured startup / handoff timings from `output/perf-verify/summary.json`:
+    - `Performance`: title `105.46 ms`, preview `330.32 ms`, launch `836.96 ms`, `90.65 fps` average
+    - `Balanced`: title `83.15 ms`, preview `292.79 ms`, launch `857.71 ms`, `76.95 fps` average
+    - `Quality`: title `81.85 ms`, preview `316.88 ms`, launch `864.63 ms`, `56.95 fps` average
+- Notes / next useful follow-up:
+  - this materially reduced what the title shell has to parse before becoming interactive, but the live launch timings only moved slightly, which points at the remaining first-launch bottleneck more clearly
+  - the next strongest target is now the `rapier` chunk and route-content payload itself:
+    - split route/catalog data from full runtime level definitions
+    - or move more of the first physics-world init cost off the critical click-to-play path
+
+## 2026-04-12 - Campaign Catalog and Per-Route Chunk Split Pass
+
+- Scope:
+  - continued on first-route launch weight after the runtime-module split
+  - targeted the remaining route-content cost still bundled into the main gameplay shell through `campaignLevels`
+- Catalog / loading changes:
+  - added `src/game/content/campaignCatalog.ts`, which separates:
+    - lightweight campaign metadata for the cabinet/title/progress systems
+    - on-demand runtime loaders for full route definitions
+  - built-in authored routes now load through per-route dynamic imports instead of being pulled into the initial `createGame` chunk
+  - serialized campaign routes still contribute lightweight startup metadata, but their full runtime definitions now load on demand too
+  - updated `src/game/createGame.ts` so route runtime creation resolves the selected route body through `loadCampaignLevelRuntime()` while the title shell, browser, skins/trails unlock logic, and overlay view-state all run on the lightweight catalog
+  - updated progress/browser helper modules to consume campaign summaries instead of full route bodies:
+    - `src/game/simulation/campaign.ts`
+    - `src/game/simulation/achievements.ts`
+    - `src/game/simulation/skins.ts`
+    - `src/game/simulation/trails.ts`
+    - `src/game/simulation/leaderboards.ts`
+    - `src/game/simulation/viewState.ts`
+- Build output:
+  - `npm run build` now emits per-route chunks such as:
+    - `launchLift`: `2.52 kB`
+    - `beaconBend`: `2.76 kB`
+    - `neonAscent`: `6.34 kB`
+    - `orbitalDrop`: `6.14 kB`
+    - `bounceFoundry.level`: `3.19 kB`
+  - the main gameplay shell chunk shrank again from roughly `207.43 kB` to `178.39 kB`
+- Verification:
+  - `npm run build` passes
+  - direct Playwright probe on `http://127.0.0.1:4173/` completed cleanly with no page or console errors
+  - measured startup / handoff timings from `output/perf-verify/summary.json`:
+    - `Performance`: title `188.18 ms`, preview `374.36 ms`, launch `824.91 ms`, `92.73 fps` average
+    - `Balanced`: title `82.46 ms`, preview `309.53 ms`, launch `994.11 ms`, `77.71 fps` average
+    - `Quality`: title `81.56 ms`, preview `311.55 ms`, launch `892.67 ms`, `57.47 fps` average
+- Notes / next useful follow-up:
+  - this pass clearly reduced startup payload and route-body coupling, but click-to-play timing is still dominated by the remaining first-run runtime cost rather than the cabinet shell
+  - the next strongest target is now explicit:
+    - reduce or hide `rapier` init cost on the first launched route
+    - or preload the selected route chunk more aggressively once the title shell is already responsive
+
+## 2026-04-12 - Runtime Load Breakdown Probe Pass
+
+- Scope:
+  - followed the startup / first-launch work with instrumentation instead of another blind optimization
+  - targeted the actual first-route build path so the next pass is based on measured stage timings rather than assumptions
+- Instrumentation changes:
+  - updated `src/game/createGame.ts` so each route-runtime build now records a compact breakdown for:
+    - route body load
+    - runtime-module load
+    - scene creation
+    - physics-world creation
+    - world-visual creation
+  - exposed the latest breakdown through `render_game_to_text()` for both cold-title and active-runtime states
+  - updated `output/perf-verify/playtest.mjs` so the browser probe records and prints the runtime-load breakdown alongside title / preview / launch timings
+- Verification:
+  - `npm run build` passes
+  - direct Playwright probe on `http://127.0.0.1:4173/` completed cleanly with no page or console errors
+  - measured startup / handoff timings from `output/perf-verify/summary.json`:
+    - `Performance`: title `186.51 ms`, preview `367.77 ms`, launch `816.20 ms`, runtime load `90.50 ms`, physics `77.40 ms`
+    - `Balanced`: title `82.93 ms`, preview `291.21 ms`, launch `865.68 ms`, runtime load `84.90 ms`, physics `75.20 ms`
+    - `Quality`: title `106.38 ms`, preview `332.50 ms`, launch `855.50 ms`, runtime load `87.90 ms`, physics `76.80 ms`
+- Notes / next useful follow-up:
+  - this changes the picture materially: the route-runtime build itself is only about `85-90 ms` on this local sample, and physics init is the dominant slice inside that build
+  - that means the user-facing `~0.8-0.86 s` click-to-playing path is not primarily a route-body decode problem anymore
+  - the next strongest target is now either:
+    - perceived launch responsiveness: transition immediately into a loading / staging gate while the route boots
+    - deeper click-path measurement to isolate what sits outside the actual runtime build after the start action fires
+
+## 2026-04-12 - Idle Rapier Warmup and Launch Probe Correction Pass
+
+- Scope:
+  - continued on first-launch responsiveness after confirming the remaining runtime cost was mostly inside physics init
+  - targeted the cold Rapier path without going back to an aggressive full-route preload that would hurt title responsiveness
+- Runtime / instrumentation changes:
+  - updated `src/game/createGame.ts` to:
+    - schedule a one-time idle `Rapier` warmup shortly after the title shell opens
+    - keep the existing delayed selected-route background prewarm in place
+    - record launch-action timing separately from runtime-build timing so the probe can tell whether the app or the automation path is slow
+  - updated `src/physics/createPhysicsWorld.ts` so each world creation records:
+    - `rapierMs`
+    - `setupMs`
+  - updated `output/perf-verify/playtest.mjs` so the browser probe:
+    - reports `physicsInitMs` versus physics-world setup
+    - triggers the Start action directly in-page instead of relying on Playwright locator click timing
+- Verification:
+  - `npm run build` passes
+  - direct Playwright probe on `http://127.0.0.1:4173/` completed cleanly with no page or console errors
+  - measured startup / handoff timings from `output/perf-verify/summary.json`:
+    - `Performance`: title `100.53 ms`, preview `243.84 ms`, launch `412.30 ms`, app launch `0.90 ms`, runtime load `11.30 ms`, physics `2.20 ms`, physics init `0.40 ms`
+    - `Balanced`: title `84.34 ms`, preview `236.77 ms`, launch `460.38 ms`, app launch `1.10 ms`, runtime load `11.60 ms`, physics `2.10 ms`, physics init `0.40 ms`
+    - `Quality`: title `82.76 ms`, preview `240.49 ms`, launch `514.91 ms`, app launch `3.10 ms`, runtime load `13.10 ms`, physics `2.20 ms`, physics init `0.40 ms`
+- Notes / next useful follow-up:
+  - the important result is that first-route background readiness is now doing the real work:
+    - once the action is dispatched inside the app, the route transitions to play in about `1-3 ms`
+    - the remaining `~0.41-0.51 s` probe figure is mostly outside the in-app launch path
+  - the next strongest target is now no longer route boot cost itself
+  - the next strongest move is one of:
+    - improve perceived launch feedback with a dedicated staging / loading gate for true cold starts
+    - push another frame-time pass on CPU-side simulation / world-update cost now that startup is in a much better place
+
+## 2026-04-12 - Launch Staging Overlay Pass
+
+- Scope:
+  - followed the warmup/probe work with a perceived-performance pass instead of chasing another low-yield runtime micro-optimization
+  - targeted cold-start route launches so the cabinet presents an intentional staging state while a route is still arming
+- UI / state changes:
+  - updated `src/game/createGame.ts` to track pending launch context for:
+    - campaign start
+    - practice start
+    - next-route promotion
+  - added structured overlay staging state in `src/game/simulation/types.ts`
+  - updated `src/ui/createCampaignOverlay.ts` so the cabinet now renders:
+    - a dedicated launch-staging card with route/run/runtime/load/graphics context
+    - disabled footer actions while a load is active
+    - interaction filtering that skips disabled buttons during directional focus handling
+  - updated `src/style.css` with cabinet staging-card styling and muted background treatment while the route is still coming online
+- Verification:
+  - `npm run build` passes
+  - direct Playwright probe on `http://127.0.0.1:4173/` completed cleanly with no page or console errors
+  - measured handoff / framerate from `output/perf-verify/summary.json` after the overlay pass:
+    - `Performance`: title `99.47 ms`, preview `242.97 ms`, launch `410.20 ms`, app launch `1.20 ms`, `87.74 fps` average
+    - `Balanced`: title `82.19 ms`, preview `240.08 ms`, launch `462.78 ms`, app launch `1.10 ms`, `71.22 fps` average
+    - `Quality`: title `82.54 ms`, preview `247.10 ms`, launch `471.78 ms`, app launch `3.30 ms`, `55.15 fps` average
+- Notes / next useful follow-up:
+  - startup and first-route launch are now in a strong place both technically and perceptually
+  - the next strongest move is back toward game feel and completeness:
+    - richer launch audio / countdown sync
+    - or another route-playability pass on late intermediate / advanced content
+
+## 2026-04-12 - Launch Audio and Countdown Cadence Pass
+
+- Scope:
+  - followed the staging-overlay work with a launch-feel pass so the route handoff sounds more like a finished arcade sequence
+  - targeted countdown readability and cue escalation rather than changing any major gameplay timing
+- Audio / presentation changes:
+  - updated `src/audio/createArcadeAudio.ts` with:
+    - a light `launchStage` sting at fresh route arm
+    - distinct `3`, `2`, `1`, and `GO` cue shapes instead of reusing the same tick through the whole countdown
+    - a stronger `GO` burst with extra low-end/noise support
+  - updated `src/game/createGame.ts` so fresh countdown launches trigger:
+    - `launchStage` at route arm
+    - `countdownTick` on `3`
+    - `countdownPulse` on `2`
+    - `countdownFinal` on `1`
+    - `countdownGo` on `GO`
+  - updated `src/game/simulation/runtimePresentation.ts` so countdown copy now tracks the actual moment in the launch sequence instead of repeating a single generic line
+- Verification:
+  - `npm run build` passes
+  - direct Playwright probe on `http://127.0.0.1:4173/` completed cleanly with no page or console errors
+- Notes / next useful follow-up:
+  - this improves launch cadence and cabinet feel, but I did not perform an audible human listening pass in this environment
+  - the next strongest move is now another feel/completeness pass:
+    - route-specific audio accents and finish timing polish
+    - or route tuning on later campaign content
+
+## 2026-04-12 - Goal Unlock and Finish Cue Pass
+
+- Scope:
+  - continued on finish-state feel after the launch audio work
+  - targeted the moment the goal becomes available, the locked-goal denial case, and the goal-entry handoff into results
+- Audio / gameplay changes:
+  - updated `src/audio/createArcadeAudio.ts` with:
+    - `goalUnlock`
+    - `goalLocked`
+    - `goalEntry`
+  - updated `src/game/createGame.ts` so:
+    - collecting the final pickup now promotes a dedicated goal-unlock cue instead of only reusing the core pickup sound
+    - touching a locked goal no longer reissues the warning every frame; it now uses a short cooldown before replaying the warning/cue
+    - successful goal entry now fires a dedicated goal-entry cue before the medal/results sting chain
+- Verification:
+  - `npm run build` passes
+  - direct Playwright probe on `http://127.0.0.1:4173/` completed cleanly with no page or console errors
+- Notes / next useful follow-up:
+  - this improves end-of-run readability and fixes the locked-goal spam case, but I did not do an audible human listening pass in this environment
+  - the next strongest move is either:
+    - route-specific accent work on late-route devices / chapter identity
+    - or another route tuning pass on later campaign content
+
+## 2026-04-12 - Chapter Identity Audio Pass
+
+- Scope:
+  - continued on cabinet feel after the goal/finish cue work
+  - targeted clearer chapter identity across menu, launch, run, and result cues so Beginner / Intermediate / Advanced feel less like the same cabinet with pitch-shifted loops
+- Audio changes:
+  - updated `src/audio/createArcadeAudio.ts` with chapter audio profiles that define:
+    - tonal center
+    - accent / sparkle range
+    - bass register
+    - scene wave character
+    - noise color
+    - loop interval scaling
+  - scene music loops and scene-entry stings now read from those chapter profiles instead of only applying a small chapter index offset
+  - the highest-signal interactive cues now also inherit chapter identity:
+    - menu move / confirm / back
+    - launch stage and countdown chain
+    - goal unlock / deny / entry
+    - finish medal stings
+- Verification:
+  - `npm run build` passes
+  - direct Playwright probe on `http://127.0.0.1:4173/` completed cleanly with no page or console errors
+- Notes / next useful follow-up:
+  - this should make chapter swaps feel more deliberate, but I did not perform an audible human listening pass in this environment
+  - the next strongest move is now either:
+    - route-specific device accents for late campaign routes
+    - or another authored-route tuning pass on intermediate / advanced content
+
+## 2026-04-12 - Checkpoint Split and Sector Report Pass
+
+- Scope:
+  - continued on game completeness after the cabinet/audio/performance passes
+  - targeted a missing time-trial affordance: checkpoints existed, but they did not pay off as real split timing
+- Gameplay / UI changes:
+  - updated `src/game/createGame.ts` to:
+    - derive checkpoint times from the loaded ghost
+    - record live checkpoint splits during the run
+    - include checkpoint timing in the checkpoint-lock runtime message
+    - append a finish-sector split in the results summary
+  - updated shared state in `src/game/simulation/types.ts` and `src/game/simulation/viewState.ts` so pause/results surfaces can read split data
+  - updated `src/ui/createCampaignOverlay.ts` and `src/style.css` so:
+    - pause now shows a checkpoint split strip once sectors have been locked
+    - results now include a sector report with cumulative time, segment time, and ghost comparison when available
+- Verification:
+  - `npm run build` passes
+  - direct browser smoke via the existing Playwright probe completed cleanly and still produced passing samples for `performance`, `balanced`, and `quality`
+- Notes / next useful follow-up:
+  - this makes routes feel more like deliberate time trials instead of one flat finish clock
+  - the next strongest move is likely either:
+    - route-specific device accent work on later campaign routes
+    - or another authored-route tuning pass on intermediate / advanced content now that sector feedback is in place
 ## 2026-04-12 - Forge Mode Ship (In-Game Authoring + Library)
 
 - Scope:

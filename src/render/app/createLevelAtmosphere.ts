@@ -1,5 +1,35 @@
 import * as THREE from "three";
 import type { LevelDefinition, RouteAtmosphereConfig } from "../../game/content/level";
+import type { GraphicsQualityMode } from "../../game/simulation/gameplaySettings";
+
+function getGraphicsProfile(graphicsQuality: GraphicsQualityMode) {
+  switch (graphicsQuality) {
+    case "performance":
+      return {
+        skyWidthSegments: 24,
+        skyHeightSegments: 16,
+        particleFraction: 0.45,
+        shadowMapSize: 0,
+        shadowsEnabled: false,
+      };
+    case "quality":
+      return {
+        skyWidthSegments: 48,
+        skyHeightSegments: 32,
+        particleFraction: 1,
+        shadowMapSize: 2048,
+        shadowsEnabled: true,
+      };
+    default:
+      return {
+        skyWidthSegments: 32,
+        skyHeightSegments: 20,
+        particleFraction: 0.72,
+        shadowMapSize: 1024,
+        shadowsEnabled: true,
+      };
+  }
+}
 
 function createSeededRandom(seedSource: string) {
   let seed = 0x811c9dc5;
@@ -18,9 +48,11 @@ function createSeededRandom(seedSource: string) {
   };
 }
 
-function createSkyDome(atmosphere: RouteAtmosphereConfig) {
+function createSkyDome(atmosphere: RouteAtmosphereConfig, graphicsQuality: GraphicsQualityMode) {
+  const profile = getGraphicsProfile(graphicsQuality);
+
   return new THREE.Mesh(
-    new THREE.SphereGeometry(420, 48, 32),
+    new THREE.SphereGeometry(420, profile.skyWidthSegments, profile.skyHeightSegments),
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
@@ -57,7 +89,8 @@ function createSkyDome(atmosphere: RouteAtmosphereConfig) {
   );
 }
 
-function createParticleField(level: LevelDefinition) {
+function createParticleField(level: LevelDefinition, graphicsQuality: GraphicsQualityMode) {
+  const profile = getGraphicsProfile(graphicsQuality);
   const random = createSeededRandom(`${level.id}-atmosphere`);
   const count = level.atmosphere.particleCount;
   const routeCenterX =
@@ -86,6 +119,7 @@ function createParticleField(level: LevelDefinition) {
 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geometry.setDrawRange(0, Math.round(count * profile.particleFraction));
 
   const material = new THREE.PointsMaterial({
     color: level.atmosphere.particleColor,
@@ -96,10 +130,41 @@ function createParticleField(level: LevelDefinition) {
     depthWrite: false,
   });
 
-  return new THREE.Points(geometry, material);
+  const points = new THREE.Points(geometry, material);
+  points.userData.routeParticles = true;
+  points.userData.routeParticleCount = count;
+  return points;
 }
 
-export function createLevelAtmosphere(scene: THREE.Scene, level: LevelDefinition) {
+export function applyGraphicsQualityToScene(
+  scene: THREE.Scene,
+  graphicsQuality: GraphicsQualityMode,
+) {
+  const profile = getGraphicsProfile(graphicsQuality);
+  scene.userData.routeGraphicsQuality = graphicsQuality;
+
+  scene.traverse((object) => {
+    if (object instanceof THREE.DirectionalLight && object.userData.routeSun === true) {
+      object.castShadow = profile.shadowsEnabled;
+      object.shadow.mapSize.set(profile.shadowMapSize, profile.shadowMapSize);
+      object.shadow.map?.dispose();
+      object.shadow.needsUpdate = true;
+    }
+
+    if (object instanceof THREE.Points && object.userData.routeParticles === true) {
+      const count = Number(object.userData.routeParticleCount ?? 0);
+      object.visible = count > 0 && profile.particleFraction > 0;
+      object.geometry.setDrawRange(0, Math.round(count * profile.particleFraction));
+    }
+  });
+}
+
+export function createLevelAtmosphere(
+  scene: THREE.Scene,
+  level: LevelDefinition,
+  graphicsQuality: GraphicsQualityMode,
+) {
+  const profile = getGraphicsProfile(graphicsQuality);
   scene.background = new THREE.Color(level.atmosphere.skyBottomColor);
   scene.fog = new THREE.Fog(level.fogColor, level.atmosphere.fogNear, level.atmosphere.fogFar);
 
@@ -125,14 +190,15 @@ export function createLevelAtmosphere(scene: THREE.Scene, level: LevelDefinition
     level.atmosphere.sunPosition[1],
     level.atmosphere.sunPosition[2],
   );
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.castShadow = profile.shadowsEnabled;
+  sun.shadow.mapSize.set(profile.shadowMapSize, profile.shadowMapSize);
   sun.shadow.camera.near = 1;
   sun.shadow.camera.far = 180;
   sun.shadow.camera.left = -48;
   sun.shadow.camera.right = 48;
   sun.shadow.camera.top = 48;
   sun.shadow.camera.bottom = -48;
+  sun.userData.routeSun = true;
   scene.add(sun);
 
   const fill = new THREE.DirectionalLight(
@@ -146,6 +212,7 @@ export function createLevelAtmosphere(scene: THREE.Scene, level: LevelDefinition
   );
   scene.add(fill);
 
-  scene.add(createSkyDome(level.atmosphere));
-  scene.add(createParticleField(level));
+  scene.add(createSkyDome(level.atmosphere, graphicsQuality));
+  scene.add(createParticleField(level, graphicsQuality));
+  applyGraphicsQualityToScene(scene, graphicsQuality);
 }

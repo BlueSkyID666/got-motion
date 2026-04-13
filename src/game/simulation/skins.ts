@@ -1,4 +1,4 @@
-import type { LevelDefinition } from "../content/level";
+import type { CampaignLevelSummary } from "../content/campaignCatalog";
 import {
   getMedalForTime,
   type CampaignProgress,
@@ -207,7 +207,7 @@ function getMedalRank(medal: MedalTier): number {
 
 function getHighestMedalRank(
   progress: CampaignProgress,
-  levels: readonly LevelDefinition[],
+  levels: readonly CampaignLevelSummary[],
 ): number {
   let highest = 0;
 
@@ -266,7 +266,7 @@ export function getSphereSkinById(id: string): SphereSkinDefinition | null {
 
 export function getUnlockedSkinIds(
   progress: CampaignProgress,
-  levels: readonly LevelDefinition[],
+  levels: readonly CampaignLevelSummary[],
 ): Set<SphereSkinId> {
   const clearedCount = Object.keys(progress.bestTimes).length;
   const highestMedalRank = getHighestMedalRank(progress, levels);
@@ -321,7 +321,7 @@ export function getUnlockedSkinIds(
 export function getSphereSkinProgressLabel(
   skinId: SphereSkinId,
   progress: CampaignProgress,
-  levels: readonly LevelDefinition[],
+  levels: readonly CampaignLevelSummary[],
 ): string {
   const clearedCount = Object.keys(progress.bestTimes).length;
   const highestMedalRank = getHighestMedalRank(progress, levels);
@@ -352,7 +352,7 @@ export function getSphereSkinProgressLabel(
 
 export function loadEquippedSkinId(
   progress: CampaignProgress,
-  levels: readonly LevelDefinition[],
+  levels: readonly CampaignLevelSummary[],
 ): SphereSkinId {
   const unlocked = getUnlockedSkinIds(progress, levels);
   const fallback = resolveEquippedSkinId(DEFAULT_SKIN_ID, unlocked);

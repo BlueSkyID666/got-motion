@@ -1,4 +1,5 @@
-import type { CampaignTier, LevelDefinition } from "../content/level";
+import type { CampaignTier } from "../content/level";
+import type { CampaignLevelSummary } from "../content/campaignCatalog";
 
 export type AchievementId =
   | "first-clear"
@@ -28,7 +29,7 @@ export interface AchievementProgressView {
 }
 
 interface AchievementUnlockContext {
-  levels: LevelDefinition[];
+  levels: CampaignLevelSummary[];
   progress: AchievementProgressView;
   medal?: AchievementMedalTier;
   penaltyMs?: number;
@@ -102,7 +103,7 @@ function hasCleared(progress: AchievementProgressView, levelId: string): boolean
 }
 
 function isChapterCleared(
-  levels: LevelDefinition[],
+  levels: CampaignLevelSummary[],
   progress: AchievementProgressView,
   chapter: CampaignTier,
 ): boolean {
@@ -127,7 +128,7 @@ export function evaluateAchievementUnlocks(
     ),
   );
   const next: AchievementId[] = [];
-  const totalEggs = context.levels.reduce((sum, level) => sum + level.eggs.length, 0);
+  const totalEggs = context.levels.reduce((sum, level) => sum + level.eggIds.length, 0);
   const foundEggCount = context.progress.foundEggIds.length;
 
   const push = (id: AchievementId) => {
