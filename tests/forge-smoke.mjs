@@ -1,0 +1,165 @@
+// Headless smoke test for Forge mode. Boots a built Vite preview server,
+// loads the game in chromium, navigates to Forge, starts a Blank template,
+// and asserts the forge session reports the expected telemetry. Used to
+// catch regressions where the merged code crashes on load or Forge mode
+// fails to initialize.
+//
+// Run: `npm run test:smoke`
+// Requires: `npm run build` to have produced dist/, and Playwright chromium
+// installed (`npx playwright install chromium`).
+
+import { chromium } from "playwright";
+import { spawn } from "node:child_process";
+
+const PORT = process.env.SMOKE_PORT ? Number(process.env.SMOKE_PORT) : 4185;
+const URL = `http://127.0.0.1:${PORT}/`;
+
+function startPreviewServer() {
+  return new Promise((resolve, reject) => {
+    const proc = spawn(
+      "npx",
+      ["vite", "preview", "--port", String(PORT), "--host", "127.0.0.1", "--strictPort"],
+      { stdio: ["ignore", "pipe", "pipe"] },
+    );
+
+    let resolved = false;
+    let buf = "";
+    const timeout = setTimeout(() => {
+      if (resolved) return;
+      resolved = true;
+      proc.kill();
+      reject(new Error(`preview server didn't become ready within 15s. Last output:\n${buf}`));
+    }, 15000);
+
+    const onData = (chunk) => {
+      buf += String(chunk);
+      if (resolved) return;
+      // Vite preview prints "Local:   http://..." once it is serving.
+      if (buf.includes("Local:") || buf.includes("ready in")) {
+        resolved = true;
+        clearTimeout(timeout);
+        resolve(proc);
+      }
+    };
+    proc.stdout.on("data", onData);
+    proc.stderr.on("data", onData);
+    proc.on("exit", (code) => {
+      if (resolved) return;
+      resolved = true;
+      clearTimeout(timeout);
+      reject(new Error(`preview server exited early with code ${code}. Output:\n${buf}`));
+    });
+  });
+}
+
+const results = [];
+async function step(name, fn) {
+  process.stdout.write(`  → ${name} ... `);
+  try {
+    const result = await fn();
+    results.push({ name, ok: true });
+    console.log("PASS");
+    return result;
+  } catch (error) {
+    results.push({ name, ok: false, error: String(error?.message ?? error) });
+    console.log(`FAIL\n      ${error?.message ?? error}`);
+    throw error;
+  }
+}
+
+let server;
+let browser;
+let exitCode = 0;
+try {
+  console.log("Starting preview server...");
+  server = await startPreviewServer();
+  console.log(`  preview ready at ${URL}`);
+
+  console.log("Launching headless chromium...");
+  browser = await chromium.launch({ headless: true });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await context.newPage();
+
+  const consoleErrors = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") consoleErrors.push(msg.text());
+  });
+  page.on("pageerror", (err) => consoleErrors.push(`pageerror: ${err.message}`));
+
+  console.log("\nRunning smoke steps:");
+
+  // renderGameToText() returns a JSON string. This helper parses the latest
+  // snapshot so test steps can read fields directly.
+  const readState = () => page.evaluate(() => JSON.parse(window.render_game_to_text()));
+
+  await step("page loads + render_game_to_text exposed", async () => {
+    await page.goto(URL, { waitUntil: "domcontentloaded" });
+    await page.waitForSelector("canvas", { timeout: 15000 });
+    await page.waitForFunction(
+      () => typeof window.render_game_to_text === "function",
+      null,
+      { timeout: 30000 },
+    );
+  });
+
+  await step("initial mode is title", async () => {
+    const state = await readState();
+    if (state.mode !== "title") throw new Error(`expected mode 'title', got '${state.mode}'`);
+  });
+
+  await step("Forge nav button visible and clickable", async () => {
+    await page.waitForSelector("[data-action='forge']", { timeout: 5000 });
+    await page.click("[data-action='forge']");
+    await page.waitForFunction(
+      () => JSON.parse(window.render_game_to_text()).mode === "forge",
+      null,
+      { timeout: 5000 },
+    );
+  });
+
+  await step("Forge hub mounted", async () => {
+    await page.waitForSelector(".forge-hub", { timeout: 3000 });
+  });
+
+  await step("Blank template starts a Forge session in build sub-state", async () => {
+    await page.click("[data-hub-template='blank']");
+    await page.waitForFunction(
+      () => {
+        const state = JSON.parse(window.render_game_to_text());
+        return state.forge && state.forge.subState === "build";
+      },
+      null,
+      { timeout: 5000 },
+    );
+    const state = await readState();
+    const forge = state.forge;
+    if (!forge) throw new Error("state.forge missing");
+    if (typeof forge.complexity !== "number") {
+      throw new Error("forge.complexity missing from telemetry");
+    }
+    if (typeof forge.undoDepth !== "number") {
+      throw new Error("forge.undoDepth missing from telemetry");
+    }
+    if (!forge.validation || typeof forge.validation.schemaValid !== "boolean") {
+      throw new Error("forge.validation missing from telemetry");
+    }
+  });
+
+  await step("no console errors during smoke", async () => {
+    if (consoleErrors.length > 0) {
+      throw new Error(`${consoleErrors.length} console error(s):\n  ${consoleErrors.join("\n  ")}`);
+    }
+  });
+} catch (error) {
+  exitCode = 1;
+} finally {
+  if (browser) await browser.close().catch(() => {});
+  if (server) {
+    server.kill();
+    // Give the process a moment to exit cleanly
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+}
+
+console.log(`\n${results.filter((r) => r.ok).length}/${results.length} steps passed`);
+process.exit(exitCode);
