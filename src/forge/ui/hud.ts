@@ -8,6 +8,7 @@ export interface ForgeHudHandle {
   setComplexity(count: number): void;
   setUndoDepth(undo: number, redo: number): void;
   setDirty(dirty: boolean): void;
+  setSelectionCount(count: number): void;
   dispose(): void;
 }
 
@@ -22,6 +23,7 @@ export function createForgeHud(host: HTMLElement): ForgeHudHandle {
     <div class="forge-hud__meters">
       <div class="forge-hud__meter" data-forge-complexity>0 objects</div>
       <div class="forge-hud__meter" data-forge-undo>Undo: 0</div>
+      <div class="forge-hud__meter" data-forge-selection hidden>Selected: 0</div>
       <div class="forge-hud__meter" data-forge-dirty hidden>Unsaved</div>
     </div>
   `;
@@ -67,6 +69,15 @@ export function createForgeHud(host: HTMLElement): ForgeHudHandle {
     },
     setDirty(dirty) {
       (root.querySelector<HTMLElement>("[data-forge-dirty]")!).hidden = !dirty;
+    },
+    setSelectionCount(count) {
+      const el = root.querySelector<HTMLElement>("[data-forge-selection]")!;
+      if (count > 1) {
+        el.textContent = `Selected: ${count}`;
+        el.hidden = false;
+      } else {
+        el.hidden = true;
+      }
     },
     dispose() {
       root.remove();

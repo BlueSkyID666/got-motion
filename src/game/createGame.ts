@@ -2404,9 +2404,9 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     rendererBundle.renderer.domElement.requestPointerLock();
   }
 
-  function handleForgePlacementClick(): void {
+  function handleForgePlacementClick(event: MouseEvent): void {
     if (mode === "forge" && document.pointerLockElement === rendererBundle.renderer.domElement) {
-      forgeSession?.handleLeftClick();
+      forgeSession?.handleLeftClick({ shiftKey: event.shiftKey });
     }
   }
 

@@ -7,7 +7,7 @@ import { deserializeSerializedLevel, cloneSerializedLevel, validateSerializedLev
 import type { WorldVisuals } from "../render/objects/createWorldVisuals";
 import { createFlycam, type FlycamInput } from "./flycam";
 import { createForgeHud } from "./ui/hud";
-import { createCommandStack, type CommandStackHandle, type ForgeCommand, createSetPropertyCommand, createDeleteCommand, createPlaceCommand } from "./commands";
+import { createCommandStack, type CommandStackHandle, type ForgeCommand, createSetPropertyCommand, createDeleteCommand, createPlaceCommand, createCompositeCommand } from "./commands";
 import { createPlacement } from "./placement";
 import { createForgePalette } from "./ui/palette";
 import { createForgeInspector, type InspectorHandle, type InspectorSelection } from "./ui/inspector";
@@ -45,7 +45,7 @@ export interface ForgeSessionHandle {
   handleKeyUp(event: KeyboardEvent): boolean;
   handleMouseMove(dxPx: number, dyPx: number): void;
   handlePointerLockChange(locked: boolean): void;
-  handleLeftClick(): void;
+  handleLeftClick(modifiers?: { shiftKey?: boolean }): void;
   dispose(): void;
   getSubState(): ForgeSubState;
   getFlycamPosition(): { x: number; y: number; z: number };
@@ -160,11 +160,33 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
       // refreshSelectionFromLevel is called by commandStack onChange above
     },
     onDelete: (collection, entryId) => {
-      const entry = findEntry(collection, entryId);
-      if (!entry) return;
-      applyCommand(createDeleteCommand({ collection, entry }));
+      // Build the full list of entries to delete: the primary + every secondary
+      // selection that still resolves to a real entry. One composite command so
+      // undo restores the whole batch.
+      const targets: { collection: CollectionKey; entry: { id: string } & Record<string, unknown> }[] = [];
+      const primary = findEntry(collection, entryId);
+      if (primary) targets.push({ collection, entry: primary });
+      for (const secondary of secondarySelections) {
+        const entry = findEntry(secondary.collection, secondary.entry.id);
+        if (entry) targets.push({ collection: secondary.collection, entry });
+      }
+      if (targets.length === 0) return;
+      if (targets.length === 1) {
+        applyCommand(createDeleteCommand({ collection: targets[0].collection, entry: targets[0].entry }));
+      } else {
+        applyCommand(
+          createCompositeCommand({
+            label: `Delete ${targets.length} objects`,
+            commands: targets.map((target) =>
+              createDeleteCommand({ collection: target.collection, entry: target.entry }),
+            ),
+          }),
+        );
+      }
       selection = null;
+      secondarySelections = [];
       inspector.setSelection(null);
+      refreshSelectionCountHud();
     },
   });
   inspector.open();
@@ -198,28 +220,23 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     commandStack.apply(command);
   }
 
-  function duplicateSelection(): void {
-    if (subState !== "build") return;
-    if (!selection) {
-      hud.setMessage("Nothing selected to duplicate");
-      window.setTimeout(() => hud.setMessage(null), 1200);
-      return;
-    }
-    const sourceCollection = selection.collection;
-    const cloned = structuredClone(selection.entry) as { id: string } & Record<string, unknown>;
-    // Generate a unique id by appending -copy-N for the smallest unused N
-    const list = (currentSerialized as any)[sourceCollection] as { id: string }[];
-    const existingIds = new Set(list.map((entry) => entry.id));
+  function cloneEntryWithNewId(
+    _collection: CollectionKey,
+    entry: { id: string } & Record<string, unknown>,
+    existingIds: Set<string>,
+  ): { id: string } & Record<string, unknown> {
+    const cloned = structuredClone(entry) as { id: string } & Record<string, unknown>;
     let suffix = 1;
-    let newId = `${selection.entry.id}-copy-${suffix}`;
+    let newId = `${entry.id}-copy-${suffix}`;
     while (existingIds.has(newId)) {
       suffix += 1;
-      newId = `${selection.entry.id}-copy-${suffix}`;
+      newId = `${entry.id}-copy-${suffix}`;
     }
     cloned.id = newId;
+    existingIds.add(newId);
     // Offset the duplicate so it doesn't sit exactly on top of the source.
-    // Both position (Vec3) and basePosition (used by moving objects) are
-    // checked.
+    // Both position (Vec3 tuple) and basePosition (used by moving objects)
+    // are handled.
     const positionField =
       Array.isArray((cloned as any).position) ? "position"
       : Array.isArray((cloned as any).basePosition) ? "basePosition"
@@ -228,15 +245,69 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
       const pos = (cloned as any)[positionField] as number[];
       (cloned as any)[positionField] = [pos[0] + 2, pos[1], pos[2] + 2];
     }
-    applyCommand(createPlaceCommand({ collection: sourceCollection as any, entry: cloned }));
-    // Promote the new duplicate to the active selection so the inspector
-    // reflects it. refreshSelectionFromLevel runs first via the command
-    // stack onChange, so the selection here points at the newly cloned id.
-    const newEntry = findEntry(sourceCollection, newId);
-    if (newEntry) {
-      selection = { collection: sourceCollection, entry: newEntry };
-      inspector.setSelection(selection);
+    return cloned;
+  }
+
+  function duplicateSelection(): void {
+    if (subState !== "build") return;
+    if (!selection) {
+      hud.setMessage("Nothing selected to duplicate");
+      window.setTimeout(() => hud.setMessage(null), 1200);
+      return;
     }
+
+    // Build the full list of targets: the primary + every secondary. We track
+    // existingIds across iterations so duplicating two objects with the same
+    // base id doesn't collide on the -copy-1 suffix.
+    const targets = [{ collection: selection.collection, entry: selection.entry }];
+    for (const secondary of secondarySelections) {
+      const entry = findEntry(secondary.collection, secondary.entry.id);
+      if (entry) targets.push({ collection: secondary.collection, entry });
+    }
+
+    // Seed existingIds with all current ids from every affected collection
+    const existingIds = new Set<string>();
+    for (const target of targets) {
+      const list = (currentSerialized as any)[target.collection] as { id: string }[];
+      for (const item of list) existingIds.add(item.id);
+    }
+
+    // Build the commands AND track the new ids so we can promote the first one
+    // to the primary selection afterwards.
+    const commands = targets.map((target) => {
+      const cloned = cloneEntryWithNewId(target.collection, target.entry, existingIds);
+      return {
+        collection: target.collection,
+        newId: cloned.id,
+        command: createPlaceCommand({ collection: target.collection as any, entry: cloned }),
+      };
+    });
+
+    if (commands.length === 1) {
+      applyCommand(commands[0].command);
+    } else {
+      applyCommand(
+        createCompositeCommand({
+          label: `Duplicate ${commands.length} objects`,
+          commands: commands.map((c) => c.command),
+        }),
+      );
+    }
+
+    // Promote the first new duplicate to the primary selection; subsequent
+    // duplicates become the new secondary set so the multi-selection moves
+    // with the player's edit.
+    const firstEntry = findEntry(commands[0].collection, commands[0].newId);
+    if (firstEntry) {
+      selection = { collection: commands[0].collection, entry: firstEntry };
+    }
+    secondarySelections = [];
+    for (let i = 1; i < commands.length; i++) {
+      const entry = findEntry(commands[i].collection, commands[i].newId);
+      if (entry) secondarySelections.push({ collection: commands[i].collection, entry });
+    }
+    inspector.setSelection(selection);
+    refreshSelectionCountHud();
   }
 
   function undo(): void {
@@ -261,7 +332,30 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     return null;
   }
 
-  function handleLeftClick(): void {
+  // Additional entries that move/delete/duplicate together with the primary
+  // selection. Shift-click toggles an entry in or out of this list. The
+  // inspector always operates on the primary `selection` — multi-select is
+  // strictly for bulk delete and duplicate.
+  let secondarySelections: InspectorSelection[] = [];
+
+  function hasSecondary(collection: CollectionKey, entryId: string): number {
+    return secondarySelections.findIndex(
+      (entry) => entry.collection === collection && entry.entry.id === entryId,
+    );
+  }
+
+  function clearSecondarySelections(): void {
+    if (secondarySelections.length === 0) return;
+    secondarySelections = [];
+    hud.setSelectionCount(1);
+  }
+
+  function refreshSelectionCountHud(): void {
+    const count = (selection ? 1 : 0) + secondarySelections.length;
+    hud.setSelectionCount(count);
+  }
+
+  function handleLeftClick(modifiers: { shiftKey?: boolean } = {}): void {
     if (subState !== "build") return;
 
     // Placement takes priority when armed
@@ -282,17 +376,45 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
       const forgeId = findForgeObjectId(hit.object);
       if (forgeId) {
         const entry = findEntry(forgeId.collection, forgeId.id);
-        if (entry) {
-          selection = { collection: forgeId.collection, entry };
-          inspector.setSelection(selection);
+        if (!entry) return;
+        if (modifiers.shiftKey && selection) {
+          // Clicked object is the current primary — shift-clicking it removes it
+          if (
+            selection.collection === forgeId.collection &&
+            selection.entry.id === forgeId.id
+          ) {
+            // Promote one of the secondaries to primary if available
+            const next = secondarySelections.shift();
+            selection = next ?? null;
+            inspector.setSelection(selection);
+            refreshSelectionCountHud();
+            return;
+          }
+          // Toggle in/out of the secondary set
+          const existingIdx = hasSecondary(forgeId.collection, forgeId.id);
+          if (existingIdx !== -1) {
+            secondarySelections.splice(existingIdx, 1);
+          } else {
+            secondarySelections.push({ collection: forgeId.collection, entry });
+          }
+          refreshSelectionCountHud();
+          return;
         }
+        // Normal click replaces the selection
+        selection = { collection: forgeId.collection, entry };
+        clearSecondarySelections();
+        inspector.setSelection(selection);
+        refreshSelectionCountHud();
         return;
       }
     }
 
-    // Miss — deselect
+    // Miss — deselect (unless shift was held, in which case leave things alone)
+    if (modifiers.shiftKey) return;
     selection = null;
+    clearSecondarySelections();
     inspector.setSelection(null);
+    refreshSelectionCountHud();
   }
 
   const input: FlyInputState = {
