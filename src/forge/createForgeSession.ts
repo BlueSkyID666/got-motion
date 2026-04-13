@@ -7,7 +7,7 @@ import { deserializeSerializedLevel, cloneSerializedLevel, validateSerializedLev
 import type { WorldVisuals } from "../render/objects/createWorldVisuals";
 import { createFlycam, type FlycamInput } from "./flycam";
 import { createForgeHud } from "./ui/hud";
-import { createCommandStack, type CommandStackHandle, type ForgeCommand, createSetPropertyCommand, createDeleteCommand } from "./commands";
+import { createCommandStack, type CommandStackHandle, type ForgeCommand, createSetPropertyCommand, createDeleteCommand, createPlaceCommand } from "./commands";
 import { createPlacement } from "./placement";
 import { createForgePalette } from "./ui/palette";
 import { createForgeInspector, type InspectorHandle, type InspectorSelection } from "./ui/inspector";
@@ -196,6 +196,47 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
 
   function applyCommand(command: ForgeCommand<any>): void {
     commandStack.apply(command);
+  }
+
+  function duplicateSelection(): void {
+    if (subState !== "build") return;
+    if (!selection) {
+      hud.setMessage("Nothing selected to duplicate");
+      window.setTimeout(() => hud.setMessage(null), 1200);
+      return;
+    }
+    const sourceCollection = selection.collection;
+    const cloned = structuredClone(selection.entry) as { id: string } & Record<string, unknown>;
+    // Generate a unique id by appending -copy-N for the smallest unused N
+    const list = (currentSerialized as any)[sourceCollection] as { id: string }[];
+    const existingIds = new Set(list.map((entry) => entry.id));
+    let suffix = 1;
+    let newId = `${selection.entry.id}-copy-${suffix}`;
+    while (existingIds.has(newId)) {
+      suffix += 1;
+      newId = `${selection.entry.id}-copy-${suffix}`;
+    }
+    cloned.id = newId;
+    // Offset the duplicate so it doesn't sit exactly on top of the source.
+    // Both position (Vec3) and basePosition (used by moving objects) are
+    // checked.
+    const positionField =
+      Array.isArray((cloned as any).position) ? "position"
+      : Array.isArray((cloned as any).basePosition) ? "basePosition"
+      : null;
+    if (positionField) {
+      const pos = (cloned as any)[positionField] as number[];
+      (cloned as any)[positionField] = [pos[0] + 2, pos[1], pos[2] + 2];
+    }
+    applyCommand(createPlaceCommand({ collection: sourceCollection as any, entry: cloned }));
+    // Promote the new duplicate to the active selection so the inspector
+    // reflects it. refreshSelectionFromLevel runs first via the command
+    // stack onChange, so the selection here points at the newly cloned id.
+    const newEntry = findEntry(sourceCollection, newId);
+    if (newEntry) {
+      selection = { collection: sourceCollection, entry: newEntry };
+      inspector.setSelection(selection);
+    }
   }
 
   function undo(): void {
@@ -438,7 +479,13 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
         input.back = true;
         return true;
       case "KeyA": input.left = true; return true;
-      case "KeyD": input.right = true; return true;
+      case "KeyD":
+        if (event.ctrlKey || event.metaKey) {
+          duplicateSelection();
+          return true;
+        }
+        input.right = true;
+        return true;
       case "Space": input.up = true; return true;
       case "ControlLeft":
       case "ControlRight": input.down = true; return true;

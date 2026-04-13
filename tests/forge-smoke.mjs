@@ -145,6 +145,26 @@ try {
     }
   });
 
+  await step("Tab toggles build → play", async () => {
+    // Forge installs a capture-phase keydown listener on window, so dispatch
+    // through the page (Playwright keyboard events bubble to window).
+    await page.keyboard.press("Tab");
+    await page.waitForFunction(
+      () => JSON.parse(window.render_game_to_text()).forge?.subState === "play",
+      null,
+      { timeout: 3000 },
+    );
+  });
+
+  await step("Tab toggles play → build", async () => {
+    await page.keyboard.press("Tab");
+    await page.waitForFunction(
+      () => JSON.parse(window.render_game_to_text()).forge?.subState === "build",
+      null,
+      { timeout: 3000 },
+    );
+  });
+
   await step("no console errors during smoke", async () => {
     if (consoleErrors.length > 0) {
       throw new Error(`${consoleErrors.length} console error(s):\n  ${consoleErrors.join("\n  ")}`);
