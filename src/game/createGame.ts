@@ -2717,15 +2717,34 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     }
   }
 
+  async function saveBorrowedLevelToLibrary(communityLevelId: string): Promise<void> {
+    if (!getCurrentUser()) {
+      showSignInModal("Sign in to save levels to your library.");
+      return;
+    }
+    try {
+      const entry = await fetchCommunityLevel(communityLevelId);
+      if (!entry) return;
+      const library = createForgeLibrary();
+      const author = (window.localStorage.getItem("got-motion-forge-author") ?? "Anonymous").trim();
+      library.saveEntry({
+        name: `${entry.name} (community)`,
+        author,
+        level: entry.level,
+        thumbnailDataUrl: entry.thumbnailDataUrl,
+      });
+      window.alert(`Saved "${entry.name}" to your library.`);
+    } catch (error) {
+      window.alert(`Couldn't save: ${(error as Error).message}`);
+    }
+  }
+
   function enterCommunityMode(): void {
     if (communityTab) communityTab.dispose();
     communityTab = createCommunityTab(hudRoot!, {
       onPlayLevel: (id) => { void playCommunityLevel(id); },
       onReportLevel: (id) => { void reportCommunityLevel(id); },
-      onSaveToLibrary: (_id) => {
-        // Wired in Task 13
-        console.warn("Save-to-library not yet wired");
-      },
+      onSaveToLibrary: (id) => { void saveBorrowedLevelToLibrary(id); },
       onCancel: () => exitCommunityMode(),
     });
     mode = "community";

@@ -65,6 +65,7 @@ export interface ForgeSessionHandle {
   getComplexity(): number;
   hasActiveSelection(): boolean;
   isBorrowedFromCommunity(): boolean;
+  saveBorrowedToLibrary(): void;
 }
 
 interface FlyInputState extends FlycamInput {}
@@ -716,6 +717,22 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     input.click();
   }
 
+  function saveBorrowedToLibrary(): void {
+    if (!isBorrowed) return;
+    const name = window.prompt("Save this level to your library as:", currentSerialized.name ?? "Borrowed Level")?.trim();
+    if (!name) return;
+    const author = (window.localStorage.getItem("got-motion-forge-author") ?? "Anonymous").trim();
+    const thumbnail = captureThumbnailFromCanvas(deps.renderer.domElement);
+    library.saveEntry({
+      name,
+      author,
+      level: currentSerialized,
+      thumbnailDataUrl: thumbnail,
+    });
+    hud.setMessage(`Saved "${name}" to your library.`);
+    window.setTimeout(() => hud.setMessage(null), 1800);
+  }
+
   function handleKeyDown(event: KeyboardEvent): boolean {
     // These keys are active in both sub-states.
     switch (event.code) {
@@ -736,6 +753,10 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
       case "KeyW": input.forward = true; return true;
       case "KeyS":
         if (event.ctrlKey || event.metaKey) {
+          if (isBorrowed) {
+            saveBorrowedToLibrary();
+            return true;
+          }
           if (event.shiftKey) saveAs();
           else saveCurrent();
           return true;
@@ -895,5 +916,6 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     getComplexity: () => computeComplexity(currentSerialized),
     hasActiveSelection: () => selection !== null,
     isBorrowedFromCommunity: () => isBorrowed,
+    saveBorrowedToLibrary,
   };
 }
