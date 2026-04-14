@@ -102,7 +102,9 @@ import {
 } from "../forge/templates";
 import { createForgeLibrary } from "../forge/library";
 import { createCommunityTab, type CommunityTabHandle } from "../community/ui/tab";
-import { fetchCommunityLevel, incrementPlayCount } from "../community/library";
+import { fetchCommunityLevel, incrementPlayCount, reportLevel } from "../community/library";
+import { getCurrentUser } from "../community/auth";
+import { showSignInModal } from "../community/ui/signInModal";
 import "../community/style.css";
 
 const FIXED_STEP = 1 / 60;
@@ -2700,14 +2702,26 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     });
   }
 
+  async function reportCommunityLevel(levelId: string): Promise<void> {
+    if (!getCurrentUser()) {
+      showSignInModal("Sign in to report this level.");
+      return;
+    }
+    const reason = window.prompt("Why are you reporting this level? (optional)", "");
+    if (reason === null) return; // Cancelled
+    try {
+      await reportLevel({ levelId, reason: reason.trim() || null });
+      window.alert("Thanks, we'll review it.");
+    } catch (error) {
+      window.alert(`Couldn't report: ${(error as Error).message}`);
+    }
+  }
+
   function enterCommunityMode(): void {
     if (communityTab) communityTab.dispose();
     communityTab = createCommunityTab(hudRoot!, {
       onPlayLevel: (id) => { void playCommunityLevel(id); },
-      onReportLevel: (_id) => {
-        // Wired in Task 12
-        console.warn("Report not yet wired");
-      },
+      onReportLevel: (id) => { void reportCommunityLevel(id); },
       onSaveToLibrary: (_id) => {
         // Wired in Task 13
         console.warn("Save-to-library not yet wired");
