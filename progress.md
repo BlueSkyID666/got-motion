@@ -1935,3 +1935,49 @@ Level editor roadmap
   - dispose geometries/materials on `syncLevel` removal (flagged in Task 4 review)
   - dedicated Forge cleanup pass for the chase-camera jump on first Play toggle (now uses `cameraRig.reset()` which is adequate but a velocity-aligned snap would be smoother)
   - start the community hosting spec and the multiplayer lobby spec as separate brainstorms
+
+## 2026-04-14 - Community Hosting Phase 1 Ship
+
+- Scope:
+  - Phase 1 of the community/multiplayer arc described in `docs/superpowers/specs/2026-04-13-community-and-multiplayer-architecture.md` and `docs/superpowers/specs/2026-04-14-community-hosting-design.md`
+  - multiplayer lobbies (Phase 2) deferred to a separate spec/plan cycle
+- Major changes:
+  - new `src/community/` folder: `supabase.ts` (shared client factory), `auth.ts` (current-user store), `library.ts` (CRUD over community_levels and community_reports), `publishStatus.ts` (publish/update/unpublish orchestrator), plus `ui/` submodules (`tab.ts`, `card.ts`, `signInModal.ts`, `publishButton.ts`, `quotaBadge.ts`) and `style.css`
+  - new `supabase/migrations/20260414_community_levels.sql` (canonical schema, RLS policies, auto-hide trigger after 3 reports, `increment_play_count` RPC)
+  - new top-level `"community"` mode in `createGame.ts`, parallel to `"forge"`
+  - new `Community` destination in the main-menu nav rail between `Forge` and the next item
+  - `src/forge/library.ts` gained `publishedAs?: string` per entry to track community publication state, plus `markEntryPublished` / `markEntryUnpublished` helpers
+  - `src/forge/createForgeSession.ts` gained a `borrowedFromCommunity` flag: disables autosave, routes Ctrl+S to `saveBorrowedToLibrary`, overrides the HUD message, and routes M-key exit back to the Community tab
+  - `src/forge/ui/hub.ts` injects a Publish/Unpublish button per library entry
+  - new `@supabase/supabase-js` dependency (v2.103)
+  - `.env` added to `.gitignore`, `.env.example` documents the required Vite env vars
+- Community feature summary:
+  - browse anonymous (no sign-in required) — sort by Newest / Most Played / Random, search by name or author, Load More pagination at 30 per page
+  - sign-in via GitHub, Google, or Discord OAuth (Supabase Auth, no passwords)
+  - publish from the Forge hub via per-entry Publish button (validates playability + checks 2-level quota client-side AND via RLS policy)
+  - re-publish overwrites the existing community row in place (same id, new level_json + updated_at)
+  - unpublish deletes the community row with confirmation
+  - report a level via flag icon on every community card (3+ reports auto-hides via DB trigger)
+  - play a community level → loads as a borrowed in-memory Forge session in Play sub-state
+  - "Save to my library" copies a community level into the local Forge library (button on cards + Ctrl+S in borrowed sessions)
+  - Community tab shows "Your published levels: 1/2" badge + "Your Published Levels" grid for signed-in users
+- Verification:
+  - `npm run build` passes
+  - `npm run test:smoke` (existing Forge harness) still 8/8
+  - `npm run test:smoke:community` (new anonymous browse harness) 6/6
+  - live verification of publish/browse/play/report flows requires Supabase to be configured per `README.md` Community Hosting Setup section
+- Operational dependencies:
+  - free-tier Supabase account + project (zero monthly cost)
+  - GitHub / Google / Discord OAuth apps configured with the Supabase callback URL
+  - `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` set in `.env`
+- Plan-level fix landed during implementation:
+  - Task 10: caught that `publishedAs: input.publishedAs ?? existing?.publishedAs` would never clear `publishedAs` on unpublish (because `undefined ?? x === x`). Switched to `"publishedAs" in input` key-presence check so explicit unpublish actually clears the field.
+- Out of scope for this pass:
+  - multiplayer lobbies — separate spec, Phase 2 of the community/multiplayer arc
+  - player profile pages, follow system, ratings, comments, tags
+  - automated content moderation beyond the 3-strike auto-hide trigger
+  - mobile / touch UI
+  - production deployment hosting
+- Next useful pass:
+  - user completes the operational Supabase setup and runs a manual smoke of publish → browse → play → report → unpublish
+  - start the Phase 2 spec (multiplayer lobbies on the same Supabase + WebRTC stack)
