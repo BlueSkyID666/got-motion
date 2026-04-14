@@ -101,6 +101,8 @@ import {
   listCampaignTemplates,
 } from "../forge/templates";
 import { createForgeLibrary } from "../forge/library";
+import { createCommunityTab, type CommunityTabHandle } from "../community/ui/tab";
+import "../community/style.css";
 
 const FIXED_STEP = 1 / 60;
 const GHOST_SAMPLE_INTERVAL_MS = 55;
@@ -345,7 +347,7 @@ export async function createGame(surface: HTMLElement): Promise<void> {
   let currentRuntime: LevelRuntime | null = null;
   let forgeSession: ForgeSessionHandle | null = null;
   let forgeHub: HubHandle | null = null;
-  let communitySession: { dispose(): void } | null = null;
+  let communityTab: CommunityTabHandle | null = null;
   let selectedLevelIndex = 0;
   let mode: GameMode = "title";
   let overlayView: OverlayState["view"] = "main";
@@ -2656,27 +2658,30 @@ export async function createGame(surface: HTMLElement): Promise<void> {
   }
 
   function enterCommunityMode(): void {
-    if (communitySession) communitySession.dispose();
-    // Stub: a placeholder div until Task 6 mounts the real Community tab.
-    const placeholder = document.createElement("div");
-    placeholder.className = "community-stub";
-    placeholder.style.cssText =
-      "position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(8,10,16,0.92);color:#e8ecf6;font:600 16px/1.4 inherit;z-index:60;pointer-events:auto;";
-    placeholder.textContent = "Community tab stub. Press M to return.";
-    hudRoot!.appendChild(placeholder);
-    communitySession = {
-      dispose() {
-        placeholder.remove();
+    if (communityTab) communityTab.dispose();
+    communityTab = createCommunityTab(hudRoot!, {
+      onPlayLevel: (_id) => {
+        // Wired in Task 9
+        console.warn("Play not yet wired");
       },
-    };
+      onReportLevel: (_id) => {
+        // Wired in Task 12
+        console.warn("Report not yet wired");
+      },
+      onSaveToLibrary: (_id) => {
+        // Wired in Task 13
+        console.warn("Save-to-library not yet wired");
+      },
+      onCancel: () => exitCommunityMode(),
+    });
     mode = "community";
     cameraRig.setEnabled(false);
   }
 
   function exitCommunityMode(): void {
-    if (communitySession) {
-      communitySession.dispose();
-      communitySession = null;
+    if (communityTab) {
+      communityTab.dispose();
+      communityTab = null;
     }
     mode = "title";
     openTitleMenu();
