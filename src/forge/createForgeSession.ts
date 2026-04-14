@@ -734,6 +734,18 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
   }
 
   function handleKeyDown(event: KeyboardEvent): boolean {
+    // When the player is typing in a forge UI input (palette search,
+    // inspector field, hub library name, etc.) let the keystroke flow to that
+    // input instead of being eaten by global hotkeys. Esc still routes here
+    // so it can close the palette.
+    const target = event.target;
+    const targetIsTextInput =
+      target instanceof HTMLElement &&
+      (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
+    if (targetIsTextInput && event.code !== "Escape") {
+      return false;
+    }
+
     // These keys are active in both sub-states.
     switch (event.code) {
       case "Tab":
@@ -796,8 +808,14 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
         }
         return false;
       case "KeyQ":
-        if (palette.isOpen()) palette.close();
-        else palette.open();
+        if (palette.isOpen()) {
+          palette.close();
+        } else {
+          // Release pointer lock so the cursor reappears for the user to
+          // search and click items in the palette panel.
+          if (document.pointerLockElement) document.exitPointerLock();
+          palette.open();
+        }
         return true;
       case "KeyI":
         if (inspector.isOpen()) inspector.close();

@@ -86,6 +86,19 @@ export function createInput(): InputController {
   ]);
 
   const onKeyDown = (event: KeyboardEvent) => {
+    // Forge (and other UI) text inputs need to receive raw keystrokes. If the
+    // event target is a text-entry element, skip everything: don't track the
+    // key in `pressed`, don't queue menu navigation, and never preventDefault
+    // — otherwise typing 'a' in a forge palette search bar would be eaten by
+    // the menu-navigation guard below.
+    const target = event.target;
+    if (
+      target instanceof HTMLElement &&
+      (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
+    ) {
+      return;
+    }
+
     pressed.add(event.code);
 
     if (!event.repeat) {

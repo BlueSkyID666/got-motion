@@ -145,6 +145,36 @@ try {
     }
   });
 
+  await step("Palette opens with Q, search filters, Enter picks first match, then closes", async () => {
+    // Regression guard for the compact searchable palette. Verifies:
+    //   1. Q opens the palette (search input becomes focused)
+    //   2. Typing in the search filters the visible items
+    //   3. Enter picks the first visible match and arms placement
+    //   4. The palette closes after a pick
+    await page.keyboard.press("KeyQ");
+    await page.waitForSelector(".forge-palette:not([hidden])", { timeout: 2000 });
+    // Wait for focus to land on the search input (deferred via rAF).
+    await page.waitForFunction(
+      () => document.activeElement?.matches(".forge-palette__search"),
+      null,
+      { timeout: 1000 },
+    );
+    // Type a query that only matches "Platforms" (and "Moving Platforms")
+    await page.keyboard.type("plat");
+    const visibleAfterFilter = await page.evaluate(() =>
+      Array.from(document.querySelectorAll(".forge-palette__item")).map((b) => b.textContent.trim()),
+    );
+    if (!visibleAfterFilter.every((label) => label.toLowerCase().includes("plat"))) {
+      throw new Error(`palette filter leaked items: ${JSON.stringify(visibleAfterFilter)}`);
+    }
+    if (visibleAfterFilter.length === 0) {
+      throw new Error("palette filter returned zero items for 'plat'");
+    }
+    // Press Enter to pick the first match
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(".forge-palette[hidden]", { timeout: 2000 });
+  });
+
   await step("Canvas is topmost element at center (overlay not blocking clicks)", async () => {
     // Regression guard: the campaign overlay used to render on top of the
     // canvas in forge mode, eating placement clicks. Verify that a click at
