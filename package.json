@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.19.3",
+    "@supabase/supabase-js": "^2.103.0",
     "three": "^0.183.2"
   }
 }
