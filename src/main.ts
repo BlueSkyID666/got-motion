@@ -1,5 +1,21 @@
 import "./style.css";
 
+// Register the PWA service worker in production builds only. Vite's dev
+// server handles HMR differently and an active service worker would fight
+// the module graph. Service workers need a secure context (HTTPS or
+// localhost/127.0.0.1) — both conditions hold for `npm run preview` and
+// the GitHub Pages deploy.
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    const swUrl = `${import.meta.env.BASE_URL}sw.js`;
+    navigator.serviceWorker.register(swUrl).catch((error) => {
+      // Non-fatal. The game still works without the service worker — it just
+      // won't be installable as a PWA or playable offline.
+      console.warn("Service worker registration failed:", error);
+    });
+  });
+}
+
 const app = document.querySelector<HTMLDivElement>("#app");
 
 if (!app) {

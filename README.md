@@ -82,6 +82,48 @@ Recommended flow:
 
 More architecture notes live in [src/README.md](./src/README.md).
 
+## Install as a Desktop App
+
+Got Motion ships as a Progressive Web App. After the GitHub Pages workflow has deployed (every push to `main` triggers it), the live build is at:
+
+> **https://jhando95.github.io/got-motion/**
+
+To install it as a desktop app:
+
+### Windows (Chrome or Edge)
+
+1. Open Chrome or Edge and visit the URL above.
+2. The address bar will show a small **install icon** on the right side (a monitor with a down-arrow). Click it.
+3. Click **Install** in the popup.
+4. Got Motion now lives in your Start Menu and on your desktop. Launching it opens the game in a standalone window with no browser chrome.
+
+If the install icon isn't visible, open the browser's **three-dot menu → Install Got Motion**.
+
+### macOS (Chrome or Edge)
+
+Same as Windows. The installed app shows up in `~/Applications` and Spotlight.
+
+### iOS / Android
+
+1. Open the URL in Safari (iOS) or Chrome (Android).
+2. **Share → Add to Home Screen** (iOS) or **three-dot menu → Add to Home Screen** (Android).
+3. Got Motion appears as a launcher icon on the home screen.
+
+### Why it works
+
+The app ships with a Web App Manifest (`public/manifest.webmanifest`) and a service worker (`public/sw.js`) that caches the built bundle. After your first visit while online, the game loads instantly and works fully offline (except for the Community tab, which still needs an internet connection to talk to Supabase).
+
+### First-time setup for the repo owner
+
+The PWA is auto-deployed by `.github/workflows/deploy-pages.yml` on every push to `main`. Before the first deploy will succeed, you need to enable Pages in the repo:
+
+1. Go to **github.com/jhando95/got-motion → Settings → Pages**.
+2. Under **Build and deployment → Source**, select **GitHub Actions**.
+3. Save. Push any commit to `main` (or rerun the workflow from the **Actions** tab) to trigger the first deploy.
+4. Wait ~2 minutes. The deploy URL appears in the workflow's **deploy** job output and at the top of the Pages settings page.
+
+After that, every push to `main` auto-redeploys the live PWA. No manual steps.
+
 ## Community Hosting Setup
 
 Got Motion's Community feature uses [Supabase](https://supabase.com) for the backend. To enable it locally:

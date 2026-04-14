@@ -1,7 +1,14 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 
+// When the GitHub Pages workflow builds for deployment it sets
+// VITE_BASE_PATH=/got-motion/ so asset URLs resolve under the subpath Pages
+// serves from. Local dev and local previews use root ("/") so the existing
+// `npm run game` / `npm run preview` flows work unchanged.
+const basePath = process.env.VITE_BASE_PATH ?? "/";
+
 export default defineConfig({
+  base: basePath,
   build: {
     chunkSizeWarningLimit: 1100,
     rollupOptions: {
