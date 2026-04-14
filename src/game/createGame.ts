@@ -1651,7 +1651,13 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     appShell?.classList.toggle("has-cabinet-overlay", mode !== "playing");
     input.setMenuMode(mode !== "playing");
 
-    if (mode === "playing") {
+    // Hide the campaign overlay whenever the canvas needs to receive clicks
+    // directly. In forge mode the player must click the canvas to acquire
+    // pointer lock and to place objects; in community mode the community tab
+    // owns the hud-layer; in playing mode the game is running. In all three
+    // cases the overlay's full-screen pointer-events:auto scrim would
+    // otherwise eat clicks meant for the canvas (or the hud overlay above it).
+    if (mode === "playing" || mode === "forge" || mode === "community") {
       overlay.update({
         visible: false,
         mode: "title",

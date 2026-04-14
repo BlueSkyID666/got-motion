@@ -145,6 +145,27 @@ try {
     }
   });
 
+  await step("Canvas is topmost element at center (overlay not blocking clicks)", async () => {
+    // Regression guard: the campaign overlay used to render on top of the
+    // canvas in forge mode, eating placement clicks. Verify that a click at
+    // the canvas center hits the canvas itself, not an overlay scrim.
+    const result = await page.evaluate(() => {
+      const canvas = document.querySelector("canvas");
+      if (!canvas) return { error: "no canvas" };
+      const rect = canvas.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const top = document.elementFromPoint(cx, cy);
+      return { topTag: top?.tagName, topClass: top?.className, isCanvas: top === canvas };
+    });
+    if (result.error) throw new Error(result.error);
+    if (!result.isCanvas) {
+      throw new Error(
+        `canvas not reachable at its own center: top element is ${result.topTag}.${result.topClass}`,
+      );
+    }
+  });
+
   await step("Tab toggles build → play", async () => {
     // Forge installs a capture-phase keydown listener on window, so dispatch
     // through the page (Playwright keyboard events bubble to window).
