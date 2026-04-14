@@ -118,7 +118,7 @@ export function createForgeLibrary(): LibraryHandle {
         status: input.status ?? existing?.status ?? "in-progress",
         playtimeBestMs: input.playtimeBestMs ?? existing?.playtimeBestMs ?? null,
         schemaVersion: SCHEMA_VERSION,
-        publishedAs: input.publishedAs ?? existing?.publishedAs,
+        publishedAs: "publishedAs" in input ? input.publishedAs : existing?.publishedAs,
       };
       const entry: ForgeLibraryEntry = { ...meta, level: cloneSerializedLevel(input.level) };
       window.localStorage.setItem(ENTRY_PREFIX + id, JSON.stringify(entry));
