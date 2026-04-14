@@ -1,6 +1,7 @@
 import { isCommunityConfigured } from "../supabase";
 import { getCurrentUser, signOut, subscribeAuthChanges } from "../auth";
-import { listCommunityLevels, type CommunityLevelMeta, type CommunitySortMode } from "../library";
+import { listCommunityLevels, getMyPublishedLevels, type CommunityLevelMeta, type CommunitySortMode } from "../library";
+import { renderQuotaBadge } from "./quotaBadge";
 import { showSignInModal } from "./signInModal";
 import { renderCommunityCard, type CardActions } from "./card";
 
@@ -25,9 +26,25 @@ export function createCommunityTab(host: HTMLElement, actions: CommunityTabActio
 
   let unsubscribeAuth: (() => void) | null = null;
   let cards: CommunityLevelMeta[] = [];
+  let myLevels: CommunityLevelMeta[] = [];
+  const MAX_PUBLISHED = 2;
   let currentSort: CommunitySortMode = "newest";
   let currentFilter = "";
   let currentOffset = 0;
+
+  async function loadMyLevels(): Promise<void> {
+    const user = getCurrentUser();
+    if (!user || !isCommunityConfigured) {
+      myLevels = [];
+      return;
+    }
+    try {
+      myLevels = await getMyPublishedLevels();
+    } catch (error) {
+      console.error("Failed to load my published levels:", error);
+      myLevels = [];
+    }
+  }
 
   function render(): void {
     const user = getCurrentUser();
@@ -40,6 +57,16 @@ export function createCommunityTab(host: HTMLElement, actions: CommunityTabActio
       ? `<span class="community-tab__user">Signed in as ${user.displayName} <button type="button" data-action="sign-out">Sign Out</button></span>`
       : `<button type="button" data-action="sign-in">Sign In</button>`;
 
+    const myLevelsSection = user && isCommunityConfigured
+      ? `
+        <section class="community-tab__my-levels">
+          <h2>Your Published Levels</h2>
+          <div class="community-tab__quota" data-quota></div>
+          <div class="community-tab__my-levels-grid" data-my-levels></div>
+        </section>
+      `
+      : "";
+
     root.innerHTML = `
       <div class="community-tab__panel">
         <header class="community-tab__header">
@@ -48,6 +75,7 @@ export function createCommunityTab(host: HTMLElement, actions: CommunityTabActio
           <button type="button" data-action="cancel" class="community-tab__cancel">Back</button>
         </header>
         ${offlineBanner}
+        ${myLevelsSection}
         <section class="community-tab__browse">
           <div class="community-tab__controls">
             <input type="search" placeholder="Search by name or author" data-control="search" value="${currentFilter}" />
@@ -85,6 +113,28 @@ export function createCommunityTab(host: HTMLElement, actions: CommunityTabActio
       }
     }
 
+    if (user && isCommunityConfigured) {
+      const quotaHost = root.querySelector<HTMLElement>("[data-quota]");
+      if (quotaHost) {
+        quotaHost.appendChild(renderQuotaBadge(myLevels.length, MAX_PUBLISHED));
+      }
+      const myLevelsHost = root.querySelector<HTMLElement>("[data-my-levels]");
+      if (myLevelsHost) {
+        if (myLevels.length === 0) {
+          myLevelsHost.innerHTML = `<p class="community-tab__empty">You haven't published any levels yet. Open Forge to author one.</p>`;
+        } else {
+          const cardActions: CardActions = {
+            onPlay: actions.onPlayLevel,
+            onReport: () => {},
+            onSaveToLibrary: undefined,
+          };
+          for (const meta of myLevels) {
+            myLevelsHost.appendChild(renderCommunityCard(meta, cardActions, { canSave: false }));
+          }
+        }
+      }
+    }
+
     root.querySelector("[data-action='cancel']")?.addEventListener("click", () => actions.onCancel());
     root.querySelector("[data-action='sign-in']")?.addEventListener("click", () => {
       showSignInModal("Sign in to publish your levels and report problems.");
@@ -116,6 +166,9 @@ export function createCommunityTab(host: HTMLElement, actions: CommunityTabActio
 
   async function loadMore(): Promise<void> {
     if (!isCommunityConfigured) return;
+    if (currentOffset === 0) {
+      await loadMyLevels();
+    }
     try {
       const next = await listCommunityLevels({
         sort: currentSort,
@@ -134,7 +187,10 @@ export function createCommunityTab(host: HTMLElement, actions: CommunityTabActio
     }
   }
 
-  unsubscribeAuth = subscribeAuthChanges(() => render());
+  unsubscribeAuth = subscribeAuthChanges(async () => {
+    await loadMyLevels();
+    render();
+  });
   void loadMore();
 
   return {

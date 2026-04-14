@@ -260,3 +260,40 @@
   width: 30px;
   color: #f8c6c8 !important;
 }
+
+/* ===== Quota badge + my published section ===== */
+.community-quota-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  background: rgba(40, 160, 90, 0.18);
+  border: 1px solid rgba(40, 160, 90, 0.5);
+  border-radius: 999px;
+  color: #c8f4d8;
+  font-size: 11px;
+  font-weight: 500;
+  margin-bottom: 8px;
+}
+
+.community-quota-badge[data-full="true"] {
+  background: rgba(180, 140, 20, 0.18);
+  border-color: rgba(180, 140, 20, 0.5);
+  color: #ffe1a8;
+}
+
+.community-tab__my-levels {
+  margin: 12px 0 24px;
+}
+
+.community-tab__my-levels h2 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #9aa3bc;
+}
+
+.community-tab__my-levels-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+}
