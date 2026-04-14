@@ -39,6 +39,7 @@ export interface ForgeSessionDeps {
   runtimeHooks: RuntimeForgeHooks;
   openEntryId?: string;
   openEntryName?: string;
+  borrowedFromCommunity?: boolean;
 }
 
 export interface ForgeSessionHandle {
@@ -63,6 +64,7 @@ export interface ForgeSessionHandle {
   getOpenEntryName(): string | null;
   getComplexity(): number;
   hasActiveSelection(): boolean;
+  isBorrowedFromCommunity(): boolean;
 }
 
 interface FlyInputState extends FlycamInput {}
@@ -92,6 +94,7 @@ function computeComplexity(level: SerializedLevelDefinition): number {
 }
 
 export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
+  const isBorrowed = deps.borrowedFromCommunity === true;
   const flycam = createFlycam(deps.camera);
   const hud = createForgeHud(deps.hudHost);
   const library = createForgeLibrary();
@@ -233,6 +236,7 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
   deps.scene.add(gizmoHelper);
 
   function rearmAutosave(): void {
+    if (isBorrowed) return; // borrowed sessions never autosave
     if (autosaveTimer !== null) {
       window.clearTimeout(autosaveTimer);
     }
@@ -548,6 +552,9 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     subState = "build";
     hud.setSubState("build");
     hud.setMessage("Press Tab to test. Press M to return to main menu.");
+    if (isBorrowed) {
+      hud.setMessage("Borrowed from Community. Press Tab to play. Press M to return.");
+    }
     flycam.enable();
     // Restore the gizmo on the primary selection if one exists
     if (selection) {
@@ -590,6 +597,11 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
   }
 
   function saveCurrent(): void {
+    if (isBorrowed) {
+      hud.setMessage("This level is borrowed from Community. Use Save to my library to keep a copy.");
+      window.setTimeout(() => hud.setMessage(null), 2000);
+      return;
+    }
     if (!lastValidation.schemaValid) {
       if (!window.confirm(`Level has schema errors:\n\n${lastValidation.messages.join("\n")}\n\nSave anyway?`)) {
         return;
@@ -615,6 +627,11 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
   }
 
   function saveAs(): void {
+    if (isBorrowed) {
+      hud.setMessage("This level is borrowed from Community. Use Save to my library to keep a copy.");
+      window.setTimeout(() => hud.setMessage(null), 2000);
+      return;
+    }
     if (!lastValidation.schemaValid) {
       if (!window.confirm(`Level has schema errors:\n\n${lastValidation.messages.join("\n")}\n\nSave anyway?`)) {
         return;
@@ -877,5 +894,6 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     getOpenEntryName: () => openEntryName,
     getComplexity: () => computeComplexity(currentSerialized),
     hasActiveSelection: () => selection !== null,
+    isBorrowedFromCommunity: () => isBorrowed,
   };
 }
