@@ -102,6 +102,7 @@ import {
 } from "../forge/templates";
 import { createForgeLibrary } from "../forge/library";
 import { createCommunityTab, type CommunityTabHandle } from "../community/ui/tab";
+import { fetchCommunityLevel, incrementPlayCount } from "../community/library";
 import "../community/style.css";
 
 const FIXED_STEP = 1 / 60;
@@ -348,6 +349,10 @@ export async function createGame(surface: HTMLElement): Promise<void> {
   let forgeSession: ForgeSessionHandle | null = null;
   let forgeHub: HubHandle | null = null;
   let communityTab: CommunityTabHandle | null = null;
+  // borrowedCommunityLevelId is set/cleared now; read access arrives in Task 14+.
+  // The void reference below satisfies noUnusedLocals until then.
+  let borrowedCommunityLevelId: string | null = null;
+  void borrowedCommunityLevelId;
   let selectedLevelIndex = 0;
   let mode: GameMode = "title";
   let overlayView: OverlayState["view"] = "main";
@@ -2590,7 +2595,7 @@ export async function createGame(surface: HTMLElement): Promise<void> {
 
   function startForgeSession(
     level: SerializedLevelDefinition,
-    options: { openEntryId?: string; openEntryName?: string; immediatePlay?: boolean } = {},
+    options: { openEntryId?: string; openEntryName?: string; immediatePlay?: boolean; borrowedFromCommunity?: boolean } = {},
   ): void {
     if (!currentRuntime) return;
     const runtimeLevel = deserializeSerializedLevel(level);
@@ -2609,6 +2614,7 @@ export async function createGame(surface: HTMLElement): Promise<void> {
       runtimeHooks: buildForgeRuntimeHooks(),
       openEntryId: options.openEntryId,
       openEntryName: options.openEntryName,
+      borrowedFromCommunity: options.borrowedFromCommunity ?? false,
     });
 
     if (options.immediatePlay) {
@@ -2621,8 +2627,10 @@ export async function createGame(surface: HTMLElement): Promise<void> {
   }
 
   function confirmDiscardIfDirty(): boolean {
-    if (!forgeSession?.hasUnsavedChanges()) return true;
-    return window.confirm("You have unsaved Forge changes. Leave anyway?");
+    if (forgeSession?.hasUnsavedChanges() && !forgeSession.isBorrowedFromCommunity()) {
+      return window.confirm("You have unsaved Forge changes. Leave anyway?");
+    }
+    return true;
   }
 
   function exitForgeMode(): void {
@@ -2631,11 +2639,17 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     if (!confirmDiscardIfDirty()) return;
 
     if (forgeSession !== null) {
-      // Return to hub.
+      const wasBorrowed = forgeSession.isBorrowedFromCommunity();
+      // Return to hub (or community if borrowed).
       rendererBundle.renderer.domElement.removeEventListener("click", requestForgePointerLock);
       if (document.pointerLockElement) document.exitPointerLock();
       forgeSession.dispose();
       forgeSession = null;
+      if (wasBorrowed) {
+        borrowedCommunityLevelId = null;
+        enterCommunityMode();
+        return;
+      }
       enterForgeMode();
     } else {
       // Hub is showing — fully exit.
@@ -2657,13 +2671,39 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     void loadLevel(selectedLevelIndex).then(() => openTitleMenu());
   }
 
+  async function playCommunityLevel(levelId: string): Promise<void> {
+    let entry;
+    try {
+      entry = await fetchCommunityLevel(levelId);
+    } catch (error) {
+      window.alert(`Couldn't load this level: ${(error as Error).message}`);
+      return;
+    }
+    if (!entry) {
+      window.alert("This level isn't available.");
+      return;
+    }
+    // Best-effort play count increment
+    void incrementPlayCount(levelId);
+
+    // Tear down the Community tab and start a Forge session in borrowed mode.
+    if (communityTab) {
+      communityTab.dispose();
+      communityTab = null;
+    }
+    borrowedCommunityLevelId = levelId;
+
+    startForgeSession(entry.level, {
+      openEntryName: entry.name,
+      immediatePlay: true,
+      borrowedFromCommunity: true,
+    });
+  }
+
   function enterCommunityMode(): void {
     if (communityTab) communityTab.dispose();
     communityTab = createCommunityTab(hudRoot!, {
-      onPlayLevel: (_id) => {
-        // Wired in Task 9
-        console.warn("Play not yet wired");
-      },
+      onPlayLevel: (id) => { void playCommunityLevel(id); },
       onReportLevel: (_id) => {
         // Wired in Task 12
         console.warn("Report not yet wired");
