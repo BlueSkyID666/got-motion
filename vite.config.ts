@@ -9,6 +9,10 @@ const basePath = process.env.VITE_BASE_PATH ?? "/";
 
 export default defineConfig({
   base: basePath,
+  // Cloudflare Pages' Vite framework preset auto-injects its adapter into
+  // `plugins`. Without the array present the build fails with "Cannot modify
+  // Vite config: could not find a valid plugins array."
+  plugins: [],
   build: {
     chunkSizeWarningLimit: 1100,
     rollupOptions: {
