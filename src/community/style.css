@@ -297,3 +297,31 @@
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 14px;
 }
+
+/* ===== Publish button (injected into Forge hub) ===== */
+.forge-hub__publish-button {
+  flex: 1;
+  padding: 6px 8px;
+  background: #1a2b3a;
+  border: 1px solid #2a4a6a;
+  border-radius: 6px;
+  color: #c2e0f8;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+}
+
+.forge-hub__publish-button:hover {
+  background: #223850;
+}
+
+.forge-hub__publish-button[data-published="true"] {
+  background: #2a3a1a;
+  border-color: #4a6a2a;
+  color: #d2f2a8;
+}
+
+.forge-hub__publish-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}

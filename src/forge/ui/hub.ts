@@ -1,6 +1,7 @@
 import { createForgeLibrary, type ForgeLibraryIndexEntry } from "../library";
 import { loadForgeAutosave, clearForgeAutosave, type ForgeAutosaveSnapshot } from "../autosave";
 import { validateForgeLevel } from "../validation";
+import { renderPublishButton } from "../../community/ui/publishButton";
 
 export interface HubActions {
   onStartNew(template: "blank" | "arena" | "tower" | "copy-campaign"): void;
@@ -95,6 +96,17 @@ export function createForgeHub(actions: HubActions): HubHandle {
           actions.onDeleteEntry(id);
         }
       });
+      const fullEntry = library.loadEntry(id);
+      if (fullEntry) {
+        const publishBtn = renderPublishButton({
+          libraryHandle: library,
+          entry: fullEntry,
+          onChange: () => render(),
+        });
+        if (publishBtn) {
+          card.querySelector(".forge-hub__entry-actions")?.prepend(publishBtn);
+        }
+      }
     });
     const importEl = root.querySelector<HTMLInputElement>("[data-hub-import]");
     importEl?.addEventListener("change", () => {
