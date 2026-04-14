@@ -48,6 +48,12 @@ jobs:
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
+        with:
+          # Auto-enable Pages on the repo if it isn't already, so the very
+          # first run of this workflow doesn't require a manual visit to
+          # Settings → Pages. The workflow already has pages:write +
+          # id-token:write so the API call has the permissions it needs.
+          enablement: true
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

@@ -113,16 +113,13 @@ Same as Windows. The installed app shows up in `~/Applications` and Spotlight.
 
 The app ships with a Web App Manifest (`public/manifest.webmanifest`) and a service worker (`public/sw.js`) that caches the built bundle. After your first visit while online, the game loads instantly and works fully offline (except for the Community tab, which still needs an internet connection to talk to Supabase).
 
-### First-time setup for the repo owner
+### How the auto-deploy works
 
-The PWA is auto-deployed by `.github/workflows/deploy-pages.yml` on every push to `main`. Before the first deploy will succeed, you need to enable Pages in the repo:
+The PWA is auto-deployed by `.github/workflows/deploy-pages.yml` on every push to `main`. The workflow uses `actions/configure-pages@v5` with `enablement: true`, so the very first run **automatically enables Pages on the repository** — no manual settings click required.
 
-1. Go to **github.com/jhando95/got-motion → Settings → Pages**.
-2. Under **Build and deployment → Source**, select **GitHub Actions**.
-3. Save. Push any commit to `main` (or rerun the workflow from the **Actions** tab) to trigger the first deploy.
-4. Wait ~2 minutes. The deploy URL appears in the workflow's **deploy** job output and at the top of the Pages settings page.
+After the first push to `main`, wait ~2 minutes and visit https://jhando95.github.io/got-motion/ to confirm the deploy succeeded. The Actions tab on github.com shows the build + deploy progress.
 
-After that, every push to `main` auto-redeploys the live PWA. No manual steps.
+If a deploy ever fails, the **Actions** tab on github.com surfaces the error. Common cause: the build fails because of a TypeScript error — fix it and push again.
 
 ## Community Hosting Setup
 
