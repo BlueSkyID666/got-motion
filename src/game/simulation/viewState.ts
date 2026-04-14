@@ -334,6 +334,15 @@ function buildMainMenuState(input: {
         tone: "accent",
       },
       {
+        section: "community",
+        label: "Community",
+        description: "Browse and publish player-made levels.",
+        action: "community",
+        badge: "New",
+        active: activeSection === "community",
+        tone: "accent",
+      },
+      {
         section: "multiplayer",
         action: "multiplayer",
         label: "Multiplayer",

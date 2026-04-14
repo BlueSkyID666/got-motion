@@ -17,6 +17,7 @@ export type OverlayActionId =
   | "competition"
   | "multiplayer"
   | "forge"
+  | "community"
   | "start"
   | "resume"
   | "restart"
@@ -230,11 +231,11 @@ export interface OverlayTabState {
   active: boolean;
 }
 
-export type MainMenuSection = "campaign" | "forge" | "multiplayer" | "customization" | "settings" | "quit";
+export type MainMenuSection = "campaign" | "forge" | "community" | "multiplayer" | "customization" | "settings" | "quit";
 
 export interface MainMenuEntryState {
   section: MainMenuSection;
-  action: "routes" | "competition" | "multiplayer" | "forge" | "skins" | "settings" | "quit";
+  action: "routes" | "competition" | "multiplayer" | "forge" | "community" | "skins" | "settings" | "quit";
   label: string;
   description: string;
   badge: string;

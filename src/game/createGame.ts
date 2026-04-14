@@ -156,7 +156,7 @@ declare global {
   }
 }
 
-type GameMode = "title" | "pause" | "playing" | "results" | "forge";
+type GameMode = "title" | "pause" | "playing" | "results" | "forge" | "community";
 type TrapdoorPhase = "arming" | "open";
 
 interface TrapdoorRuntimeState {
@@ -345,6 +345,7 @@ export async function createGame(surface: HTMLElement): Promise<void> {
   let currentRuntime: LevelRuntime | null = null;
   let forgeSession: ForgeSessionHandle | null = null;
   let forgeHub: HubHandle | null = null;
+  let communitySession: { dispose(): void } | null = null;
   let selectedLevelIndex = 0;
   let mode: GameMode = "title";
   let overlayView: OverlayState["view"] = "main";
@@ -1594,7 +1595,7 @@ export async function createGame(surface: HTMLElement): Promise<void> {
   function buildOverlayState(): OverlayState {
     const runtime = currentRuntime?.levelIndex === selectedLevelIndex ? currentRuntime : null;
     const overlayState = buildMenuOverlayState({
-      mode: mode === "playing" || mode === "forge" ? "title" : mode,
+      mode: mode === "playing" || mode === "forge" || mode === "community" ? "title" : mode,
       overlayView,
       selectedLevelIndex,
       levels: campaignLevels,
@@ -2654,6 +2655,33 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     void loadLevel(selectedLevelIndex).then(() => openTitleMenu());
   }
 
+  function enterCommunityMode(): void {
+    if (communitySession) communitySession.dispose();
+    // Stub: a placeholder div until Task 6 mounts the real Community tab.
+    const placeholder = document.createElement("div");
+    placeholder.className = "community-stub";
+    placeholder.style.cssText =
+      "position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(8,10,16,0.92);color:#e8ecf6;font:600 16px/1.4 inherit;z-index:60;pointer-events:auto;";
+    placeholder.textContent = "Community tab stub. Press M to return.";
+    hudRoot!.appendChild(placeholder);
+    communitySession = {
+      dispose() {
+        placeholder.remove();
+      },
+    };
+    mode = "community";
+    cameraRig.setEnabled(false);
+  }
+
+  function exitCommunityMode(): void {
+    if (communitySession) {
+      communitySession.dispose();
+      communitySession = null;
+    }
+    mode = "title";
+    openTitleMenu();
+  }
+
   function reloadCheckpoint(runtime: LevelRuntime, reason: string, applyPenalty: boolean) {
     runtime.physics.resetPlayer(runtime.activeCheckpointPosition);
     runtime.energy = Math.max(applyPenalty ? 24 : 42, runtime.energy * (applyPenalty ? 0.55 : 0.82));
@@ -3174,6 +3202,11 @@ export async function createGame(surface: HTMLElement): Promise<void> {
       return;
     }
 
+    if (action === "community") {
+      enterCommunityMode();
+      return;
+    }
+
     if (action === "chapterBeginner") {
       await switchCampaignChapter("Beginner");
       return;
@@ -3620,6 +3653,9 @@ export async function createGame(surface: HTMLElement): Promise<void> {
       } else if (mode === "forge") {
         triggerMenuBackSound();
         exitForgeMode();
+      } else if (mode === "community") {
+        triggerMenuBackSound();
+        exitCommunityMode();
       }
     }
 

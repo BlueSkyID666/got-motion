@@ -1,7 +1,7 @@
 import type { PowerupType } from "../content/level";
 import type { RunType } from "./types";
 
-type RuntimeGameMode = "title" | "pause" | "playing" | "results" | "forge";
+type RuntimeGameMode = "title" | "pause" | "playing" | "results" | "forge" | "community";
 
 export function getRunLabel(runType: RunType): string {
   return runType === "practice" ? "Practice Route" : "Arcade Trial";
