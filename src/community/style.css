@@ -1,0 +1,72 @@
+/* ===== Sign-in modal ===== */
+.community-sign-in-modal {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8, 10, 16, 0.78);
+  backdrop-filter: blur(6px);
+  z-index: 90;
+  pointer-events: auto;
+  font-family: inherit;
+  color: #e8ecf6;
+}
+
+.community-sign-in-modal__panel {
+  width: min(420px, 90%);
+  padding: 28px 32px 24px;
+  background: #11141c;
+  border: 1px solid #2a2f3d;
+  border-radius: 14px;
+}
+
+.community-sign-in-modal__panel h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.community-sign-in-modal__reason {
+  margin: 0 0 20px;
+  font-size: 13px;
+  color: #9aa3bc;
+}
+
+.community-sign-in-modal__providers {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.community-sign-in-modal__providers button {
+  padding: 12px 16px;
+  background: #1a1f2b;
+  border: 1px solid #2a2f3d;
+  border-radius: 10px;
+  color: #e8ecf6;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: center;
+}
+
+.community-sign-in-modal__providers button:hover {
+  background: #222838;
+  border-color: #4058ff;
+}
+
+.community-sign-in-modal__cancel {
+  margin-top: 16px;
+  padding: 8px 14px;
+  background: transparent;
+  border: 1px solid #3a4056;
+  border-radius: 8px;
+  color: #9aa3bc;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  width: 100%;
+}
