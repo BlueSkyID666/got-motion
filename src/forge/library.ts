@@ -18,6 +18,7 @@ export interface ForgeLibraryIndexEntry {
   status: "in-progress" | "finished";
   playtimeBestMs: number | null;
   schemaVersion: number;
+  publishedAs?: string;  // Community level id if published
 }
 
 export interface ForgeLibraryEntry extends ForgeLibraryIndexEntry {
@@ -35,6 +36,7 @@ export interface LibraryHandle {
     thumbnailDataUrl: string | null;
     status?: "in-progress" | "finished";
     playtimeBestMs?: number | null;
+    publishedAs?: string;
   }): ForgeLibraryIndexEntry;
   renameEntry(id: string, name: string): void;
   deleteEntry(id: string): void;
@@ -84,6 +86,7 @@ export function createForgeLibrary(): LibraryHandle {
         status: parsed.status === "finished" ? "finished" : "in-progress",
         playtimeBestMs: parsed.playtimeBestMs ?? null,
         schemaVersion: parsed.schemaVersion ?? SCHEMA_VERSION,
+        publishedAs: typeof parsed.publishedAs === "string" ? parsed.publishedAs : undefined,
         level,
       };
     } catch {
@@ -115,6 +118,7 @@ export function createForgeLibrary(): LibraryHandle {
         status: input.status ?? existing?.status ?? "in-progress",
         playtimeBestMs: input.playtimeBestMs ?? existing?.playtimeBestMs ?? null,
         schemaVersion: SCHEMA_VERSION,
+        publishedAs: input.publishedAs ?? existing?.publishedAs,
       };
       const entry: ForgeLibraryEntry = { ...meta, level: cloneSerializedLevel(input.level) };
       window.localStorage.setItem(ENTRY_PREFIX + id, JSON.stringify(entry));
@@ -160,6 +164,36 @@ export function createForgeLibrary(): LibraryHandle {
   };
 
   return handle;
+}
+
+export function markEntryPublished(libraryHandle: LibraryHandle, entryId: string, communityId: string): void {
+  const entry = libraryHandle.loadEntry(entryId);
+  if (!entry) return;
+  libraryHandle.saveEntry({
+    id: entry.id,
+    name: entry.name,
+    author: entry.author,
+    level: entry.level,
+    thumbnailDataUrl: entry.thumbnailDataUrl,
+    status: entry.status,
+    playtimeBestMs: entry.playtimeBestMs,
+    publishedAs: communityId,
+  });
+}
+
+export function markEntryUnpublished(libraryHandle: LibraryHandle, entryId: string): void {
+  const entry = libraryHandle.loadEntry(entryId);
+  if (!entry) return;
+  libraryHandle.saveEntry({
+    id: entry.id,
+    name: entry.name,
+    author: entry.author,
+    level: entry.level,
+    thumbnailDataUrl: entry.thumbnailDataUrl,
+    status: entry.status,
+    playtimeBestMs: entry.playtimeBestMs,
+    publishedAs: undefined,
+  });
 }
 
 export function captureThumbnailFromCanvas(canvas: HTMLCanvasElement): string | null {
