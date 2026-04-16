@@ -1649,7 +1649,12 @@ export async function createGame(surface: HTMLElement): Promise<void> {
   function updateOverlay() {
     appShell?.classList.toggle("is-playing", mode === "playing");
     appShell?.classList.toggle("has-cabinet-overlay", mode !== "playing");
-    input.setMenuMode(mode !== "playing");
+    // Menu mode gates Space/Shift/E to menu navigation instead of marble
+    // actions. Forge play sub-state is marble gameplay even though `mode`
+    // is still "forge", so don't flip us back to menu here — the forge
+    // session owns that transition via setMarbleInputActive.
+    const forgeInPlay = mode === "forge" && forgeSession?.getSubState() === "play";
+    input.setMenuMode(mode !== "playing" && !forgeInPlay);
 
     // Hide the campaign overlay whenever the canvas needs to receive clicks
     // directly. In forge mode the player must click the canvas to acquire
@@ -2526,6 +2531,12 @@ export async function createGame(surface: HTMLElement): Promise<void> {
       },
       snapCameraBehindMarble() {
         cameraRig.reset();
+      },
+      setMarbleInputActive(active) {
+        // Flip the input layer to "playing" (non-menu) mode so Space/Shift/E
+        // route to jump/surge/powerup instead of menu navigation, matching
+        // how the normal campaign handles marble input.
+        input.setMenuMode(!active);
       },
     };
   }

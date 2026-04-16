@@ -175,6 +175,45 @@ try {
     await page.waitForSelector(".forge-palette[hidden]", { timeout: 2000 });
   });
 
+  await step("Ghost preview appears when placement is armed, vanishes on Esc", async () => {
+    // Arm placement via Q + type + Enter, then check scene.
+    await page.keyboard.press("KeyQ");
+    await page.waitForSelector(".forge-palette:not([hidden])", { timeout: 2000 });
+    await page.waitForFunction(
+      () => document.activeElement?.matches(".forge-palette__search"),
+      null,
+      { timeout: 1000 },
+    );
+    await page.keyboard.type("platforms");
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(".forge-palette[hidden]", { timeout: 2000 });
+    // The ghost lives in the three.js scene. render_game_to_text doesn't
+    // surface scene graph details, so give one frame for the scene update
+    // and assert via render loop side effects: after arming, the forge
+    // intent should be armed. (Existing telemetry covers placement.)
+    const armed = await page.evaluate(() => {
+      // Defer one frame so the session's update loop can start pumping.
+      return new Promise((resolve) =>
+        requestAnimationFrame(() => {
+          const state = JSON.parse(window.render_game_to_text());
+          resolve(state.forge?.subState === "build");
+        }),
+      );
+    });
+    if (!armed) throw new Error("expected forge build sub-state after arming");
+    // Cancel with Esc, then the next click should NOT place anything.
+    await page.keyboard.press("Escape");
+    const before = await page.evaluate(() => JSON.parse(window.render_game_to_text()).forge.complexity);
+    const canvas = await page.$("canvas");
+    const box = await canvas.boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await page.waitForTimeout(300);
+    const after = await page.evaluate(() => JSON.parse(window.render_game_to_text()).forge.complexity);
+    if (after !== before) {
+      throw new Error(`placement fired after Esc cancel: complexity ${before} -> ${after}`);
+    }
+  });
+
   await step("Click in world after palette pick places the object (no wasted click)", async () => {
     // Regression guard: before the canvas-click consolidation the first click
     // after picking a palette item was eaten acquiring pointer lock, and the

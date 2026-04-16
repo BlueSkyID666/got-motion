@@ -11,6 +11,7 @@ import { createFlycam, type FlycamInput } from "./flycam";
 import { createForgeHud } from "./ui/hud";
 import { createCommandStack, type CommandStackHandle, type ForgeCommand, createSetPropertyCommand, createDeleteCommand, createPlaceCommand, createCompositeCommand } from "./commands";
 import { createPlacement } from "./placement";
+import { createGhostPreview } from "./ghostPreview";
 import { createForgePalette } from "./ui/palette";
 import { createForgeInspector, type InspectorHandle, type InspectorSelection } from "./ui/inspector";
 import type { CollectionKey } from "../shared/objectSchema";
@@ -26,6 +27,11 @@ export interface RuntimeForgeHooks {
   teleportMarbleToSpawn(): void;
   resetRunState(): void;
   snapCameraBehindMarble(): void;
+  // Called when the forge session transitions between build and play. In
+  // play we need full marble input (jump, surge, powerups); in build the
+  // camera is a flycam, WASD still works via the raw `pressed` set but
+  // Space/Shift/E should not trigger gameplay actions.
+  setMarbleInputActive(active: boolean): void;
 }
 
 export interface ForgeSessionDeps {
@@ -208,9 +214,11 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
   inspector.open();
 
   const placement = createPlacement();
+  const ghostPreview = createGhostPreview(deps.scene);
   const palette = createForgePalette(deps.hudHost, {
     onPick: (collection) => {
       placement.armPlacement({ collection });
+      ghostPreview.setIntent(collection, currentSerialized);
       palette.close();
       hud.setCrosshairArmed(true);
       hud.setMessage(`Placement armed: ${collection}. Click to place. Esc to cancel.`);
@@ -551,6 +559,7 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
 
   function enterBuild(): void {
     deps.runtimeHooks.freezeMarble();
+    deps.runtimeHooks.setMarbleInputActive(false);
     subState = "build";
     hud.setSubState("build");
     hud.setMessage("Click to fly · WASD move · Q palette · Tab play · M menu");
@@ -568,6 +577,7 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
   function enterPlay(): void {
     subState = "play";
     deps.runtimeHooks.thawMarble();
+    deps.runtimeHooks.setMarbleInputActive(true);
     deps.runtimeHooks.snapCameraBehindMarble();
     hud.setSubState("play");
     hud.setMessage("Playing. Press Tab to return to build. Press R to reset marble.");
@@ -578,6 +588,7 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
       placement.cancelPlacement();
       hud.setCrosshairArmed(false);
     }
+    ghostPreview.setIntent(null, currentSerialized);
     // Detach the gizmo in play mode so it doesn't visually clash with the
     // running marble. Selection state is preserved so returning to build
     // restores the previous selection.
@@ -838,6 +849,7 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
         }
         if (placement.getIntent()) {
           placement.cancelPlacement();
+          ghostPreview.setIntent(null, currentSerialized);
           hud.setCrosshairArmed(false);
           hud.setMessage(null);
           return true;
@@ -888,6 +900,9 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
   function update(deltaSeconds: number): void {
     if (subState === "build") {
       flycam.update(deltaSeconds, input);
+      if (placement.getIntent()) {
+        ghostPreview.update(deps.camera, deps.scene);
+      }
     }
   }
 
@@ -904,6 +919,7 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
         autosaveTimer = null;
       }
       window.removeEventListener("beforeunload", beforeUnloadHandler);
+      ghostPreview.dispose();
       gizmo.attach(null);
       deps.scene.remove(gizmoHelper);
       gizmo.dispose();
