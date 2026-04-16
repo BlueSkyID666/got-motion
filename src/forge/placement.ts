@@ -18,6 +18,13 @@ export interface PlacementHandle {
     scene: Scene,
     level: SerializedLevelDefinition,
   ): ForgeCommand | null;
+  // Place at an explicit position (used by the ghost preview so the placed
+  // object lands exactly where the ghost was rendered — including snap and
+  // push/pull offsets).
+  placeAt(
+    position: Vector3,
+    level: SerializedLevelDefinition,
+  ): ForgeCommand | null;
 }
 
 const RAY_ORIGIN = new Vector2(0, 0); // center of viewport
@@ -71,10 +78,28 @@ export function createPlacement(): PlacementHandle {
     return createPlaceCommand({ collection: intent.collection as any, entry: created });
   }
 
+  function placeAt(
+    position: Vector3,
+    level: SerializedLevelDefinition,
+  ): ForgeCommand | null {
+    if (!intent) return null;
+    const created = structuredClone(
+      createCollectionEntry(level, intent.collection),
+    ) as Record<string, unknown>;
+    if ("position" in created) {
+      created["position"] = [position.x, position.y, position.z];
+    }
+    if ("basePosition" in created) {
+      created["basePosition"] = [position.x, position.y, position.z];
+    }
+    return createPlaceCommand({ collection: intent.collection as any, entry: created });
+  }
+
   return {
     getIntent: () => intent,
     armPlacement,
     cancelPlacement,
     tryPlaceAtCrosshair,
+    placeAt,
   };
 }

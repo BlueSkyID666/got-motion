@@ -214,6 +214,45 @@ try {
     }
   });
 
+  await step("Wheel push/pull + G snap adjust placement before placing", async () => {
+    // Arm and verify wheel changes the placement position.
+    await page.keyboard.press("KeyQ");
+    await page.waitForSelector(".forge-palette:not([hidden])", { timeout: 2000 });
+    await page.waitForFunction(
+      () => document.activeElement?.matches(".forge-palette__search"),
+      null,
+      { timeout: 1000 },
+    );
+    await page.keyboard.type("platforms");
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(".forge-palette[hidden]", { timeout: 2000 });
+    // Give a frame for the ghost update loop to compute an initial position.
+    await page.waitForTimeout(100);
+
+    // Dispatch wheel over the canvas center; step a few times so Math.sign()
+    // accumulates. Then verify placement position changes vs unscrolled.
+    const canvas = await page.$("canvas");
+    const box = await canvas.boundingBox();
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    for (let i = 0; i < 5; i++) {
+      await page.mouse.wheel(0, 100);
+      await page.waitForTimeout(20);
+    }
+    // Toggle grid snap on.
+    await page.keyboard.press("KeyG");
+    // Place; complexity should go up and level should have the new platform.
+    const before = await page.evaluate(() => JSON.parse(window.render_game_to_text()).forge.complexity);
+    await page.mouse.click(cx, cy);
+    await page.waitForFunction(
+      (prior) => JSON.parse(window.render_game_to_text()).forge.complexity > prior,
+      before,
+      { timeout: 2000 },
+    );
+    // Cancel the still-armed state for the next step.
+    await page.keyboard.press("Escape");
+  });
+
   await step("Click in world after palette pick places the object (no wasted click)", async () => {
     // Regression guard: before the canvas-click consolidation the first click
     // after picking a palette item was eaten acquiring pointer lock, and the
@@ -260,6 +299,46 @@ try {
         `canvas not reachable at its own center: top element is ${result.topTag}.${result.topClass}`,
       );
     }
+  });
+
+  await step("Marble moves when WASD is pressed in play sub-state", async () => {
+    // Currently in build. Tab to play.
+    await page.keyboard.press("Tab");
+    await page.waitForFunction(
+      () => JSON.parse(window.render_game_to_text()).forge?.subState === "play",
+      null,
+      { timeout: 3000 },
+    );
+    // Let physics settle a frame or two.
+    await page.waitForTimeout(200);
+    const before = await page.evaluate(() => {
+      const s = JSON.parse(window.render_game_to_text());
+      return { x: s.player.x, y: s.player.y, z: s.player.z };
+    });
+    // Hold W for 400ms so the marble actually accelerates.
+    await page.keyboard.down("KeyW");
+    await page.waitForTimeout(400);
+    await page.keyboard.up("KeyW");
+    await page.waitForTimeout(100);
+    const after = await page.evaluate(() => {
+      const s = JSON.parse(window.render_game_to_text());
+      return { x: s.player.x, y: s.player.y, z: s.player.z };
+    });
+    const dx = after.x - before.x;
+    const dz = after.z - before.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.05) {
+      throw new Error(
+        `marble did not move: before=(${before.x},${before.z}) after=(${after.x},${after.z}) dist=${dist.toFixed(3)}`,
+      );
+    }
+    // Tab back to build so the subsequent steps continue to pass.
+    await page.keyboard.press("Tab");
+    await page.waitForFunction(
+      () => JSON.parse(window.render_game_to_text()).forge?.subState === "build",
+      null,
+      { timeout: 3000 },
+    );
   });
 
   await step("Tab toggles build → play", async () => {

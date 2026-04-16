@@ -221,7 +221,9 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
       ghostPreview.setIntent(collection, currentSerialized);
       palette.close();
       hud.setCrosshairArmed(true);
-      hud.setMessage(`Placement armed: ${collection}. Click to place. Esc to cancel.`);
+      hud.setMessage(
+        `${collection} · Click place · Wheel push/pull · G snap · F recenter · Esc cancel`,
+      );
     },
   });
 
@@ -476,9 +478,14 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
   function handleLeftClick(modifiers: { shiftKey?: boolean } = {}): void {
     if (subState !== "build") return;
 
-    // Placement takes priority when armed
+    // Placement takes priority when armed — use the ghost's resolved
+    // position so the object lands exactly where the preview is shown,
+    // including any grid snap / push-pull offset the user dialed in.
     if (placement.getIntent()) {
-      const command = placement.tryPlaceAtCrosshair(deps.camera, deps.scene, currentSerialized);
+      const pos = ghostPreview.getPlacementPosition();
+      const command = pos
+        ? placement.placeAt(pos, currentSerialized)
+        : placement.tryPlaceAtCrosshair(deps.camera, deps.scene, currentSerialized);
       if (command) {
         applyCommand(command);
         // Stay armed for chain-placement
@@ -842,6 +849,26 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
       case "Digit3":
         gizmo.setMode("scale" satisfies TransformMode);
         return true;
+      case "KeyG":
+        if (placement.getIntent()) {
+          ghostPreview.cycleGridSnap();
+          const snap = ghostPreview.getGridSnap();
+          hud.setMessage(
+            snap > 0
+              ? `Grid snap: ${snap} units. Wheel to push/pull. Esc to cancel.`
+              : `Grid snap: off. Wheel to push/pull. Esc to cancel.`,
+          );
+          return true;
+        }
+        return false;
+      case "KeyF":
+        if (placement.getIntent()) {
+          // Re-center: zero out any push/pull offset so the ghost snaps
+          // back to the crosshair surface hit.
+          ghostPreview.adjustDistance(-ghostPreview.getDistanceOffset());
+          return true;
+        }
+        return false;
       case "Escape":
         if (palette.isOpen()) {
           palette.close();
@@ -906,6 +933,22 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     }
   }
 
+  // Mouse wheel while placement is armed pushes/pulls the ghost along the
+  // view ray. Shift scales for fine-grained control. Wheel events bubble
+  // to window when the canvas isn't focused, so we listen on window and
+  // gate by placement intent.
+  const wheelHandler = (event: WheelEvent): void => {
+    if (subState !== "build") return;
+    if (!placement.getIntent()) return;
+    event.preventDefault();
+    // deltaY > 0 means wheel down → push object away from camera.
+    // deltaY < 0 means wheel up → pull object toward camera.
+    const scale = event.shiftKey ? 0.25 : 1;
+    const delta = Math.sign(event.deltaY) * scale;
+    ghostPreview.adjustDistance(delta);
+  };
+  window.addEventListener("wheel", wheelHandler, { passive: false });
+
   return {
     update,
     handleKeyDown,
@@ -919,6 +962,7 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
         autosaveTimer = null;
       }
       window.removeEventListener("beforeunload", beforeUnloadHandler);
+      window.removeEventListener("wheel", wheelHandler);
       ghostPreview.dispose();
       gizmo.attach(null);
       deps.scene.remove(gizmoHelper);

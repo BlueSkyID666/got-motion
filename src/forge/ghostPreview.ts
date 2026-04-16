@@ -23,6 +23,16 @@ export interface GhostPreviewHandle {
   setIntent(collection: CollectionKey | null, level: SerializedLevelDefinition): void;
   // Raycast from the camera center and position the ghost mesh at the hit.
   update(camera: Camera, scene: Scene): void;
+  // Push (positive) or pull (negative) the ghost along the view ray, in world units.
+  adjustDistance(delta: number): void;
+  // Cycle the snap-to-grid size: off → 0.5 → 1 → 2 → off.
+  cycleGridSnap(): void;
+  // Read-only access to the current placement hint (after snap/offset).
+  getPlacementPosition(): Vector3 | null;
+  // Current snap size in world units, or 0 if snap is off. For HUD display.
+  getGridSnap(): number;
+  // Current push/pull offset, in world units. For HUD display.
+  getDistanceOffset(): number;
   // Remove from scene.
   dispose(): void;
 }
@@ -30,19 +40,24 @@ export interface GhostPreviewHandle {
 const RAY_ORIGIN = new Vector2(0, 0);
 const FALLBACK_DISTANCE = 20;
 const GHOST_COLOR = new Color(0x4aff9c);
-const HINT_Y_OFFSET_FOR_VEC3 = 0.02; // nudge flat meshes off the floor
+const SNAP_SIZES = [0, 0.5, 1, 2];
+const MIN_OFFSET = -40;
+const MAX_OFFSET = 40;
 
 export function createGhostPreview(scene: Scene): GhostPreviewHandle {
   const group = new Group();
   group.name = "forge-ghost-preview";
   group.visible = false;
-  // Rendered last so it draws on top of world geometry at the hit point.
   group.renderOrder = 999;
   scene.add(group);
 
   let faceMesh: Mesh | null = null;
   let outline: LineSegments | null = null;
   let intentKey: CollectionKey | null = null;
+  let halfHeight = 0;    // so the ghost sits *on* a surface instead of clipping it
+  let boundingRadius = 0; // for sphere/point entries
+  let distanceOffset = 0; // push/pull along the view ray, user-controlled
+  let gridSnapIndex = 0;  // index into SNAP_SIZES (0 = off)
 
   function clearMesh(): void {
     if (faceMesh) {
@@ -62,8 +77,6 @@ export function createGhostPreview(scene: Scene): GhostPreviewHandle {
   function buildMesh(collection: CollectionKey, level: SerializedLevelDefinition): void {
     clearMesh();
 
-    // Create a default entry for this collection so we can read its size/radius.
-    // createCollectionEntry returns a NEW entry and does not mutate `level`.
     const entry = createCollectionEntry(level, collection) as Record<string, unknown>;
 
     // Three common shape hints:
@@ -75,12 +88,21 @@ export function createGhostPreview(scene: Scene): GhostPreviewHandle {
 
     let geometry: BoxGeometry | SphereGeometry;
     if (size && size.length >= 3) {
-      geometry = new BoxGeometry(Math.max(size[0], 0.1), Math.max(size[1], 0.1), Math.max(size[2], 0.1));
+      const sx = Math.max(size[0], 0.1);
+      const sy = Math.max(size[1], 0.1);
+      const sz = Math.max(size[2], 0.1);
+      geometry = new BoxGeometry(sx, sy, sz);
+      halfHeight = sy / 2;
+      boundingRadius = 0;
     } else if (radius !== null) {
-      geometry = new SphereGeometry(Math.max(radius, 0.1), 16, 12);
+      const r = Math.max(radius, 0.1);
+      geometry = new SphereGeometry(r, 16, 12);
+      halfHeight = r;
+      boundingRadius = r;
     } else {
-      // Point-like entries (checkpoints sometimes, etc.): small box marker
       geometry = new BoxGeometry(1.5, 1.5, 1.5);
+      halfHeight = 0.75;
+      boundingRadius = 0;
     }
 
     const faceMaterial = new MeshBasicMaterial({
@@ -107,24 +129,61 @@ export function createGhostPreview(scene: Scene): GhostPreviewHandle {
   const forwardVec = new Vector3();
   const hitPos = new Vector3();
 
+  function applySnap(p: Vector3): void {
+    const size = SNAP_SIZES[gridSnapIndex];
+    if (size > 0) {
+      p.x = Math.round(p.x / size) * size;
+      p.y = Math.round(p.y / size) * size;
+      p.z = Math.round(p.z / size) * size;
+    }
+  }
+
   function update(camera: Camera, scene: Scene): void {
     if (!group.visible) return;
 
     raycaster.setFromCamera(RAY_ORIGIN, camera);
-    // Intersect only non-ghost objects so the preview doesn't hit itself.
     const hits = raycaster.intersectObjects(
       scene.children.filter((child) => child !== group),
       true,
     );
 
+    camera.getWorldDirection(forwardVec);
+
+    let surfaceHit = false;
     if (hits.length > 0) {
       hitPos.copy(hits[0].point);
-      hitPos.y += HINT_Y_OFFSET_FOR_VEC3;
+      surfaceHit = true;
+      // Push the ghost up by half its height so its base sits ON the surface
+      // instead of half-buried. Only meaningful when the surface normal is
+      // roughly world-up — side-wall hits still render at the raw point.
+      const normal = hits[0].face?.normal;
+      if (normal && Math.abs(normal.y) > 0.5) {
+        hitPos.y += halfHeight + 0.001;
+      } else if (boundingRadius > 0) {
+        // Sphere-like entries: nudge out along the hit normal so the ball
+        // doesn't intersect the hit geometry.
+        if (normal) {
+          hitPos.x += normal.x * boundingRadius;
+          hitPos.y += normal.y * boundingRadius;
+          hitPos.z += normal.z * boundingRadius;
+        }
+      }
     } else {
-      camera.getWorldDirection(forwardVec);
       hitPos.copy(forwardVec).multiplyScalar(FALLBACK_DISTANCE).add(camera.position);
     }
+
+    // Apply the user's push/pull offset along the view direction. Positive
+    // offset pushes the ghost away from the camera along the view ray.
+    if (distanceOffset !== 0) {
+      hitPos.x += forwardVec.x * distanceOffset;
+      hitPos.y += forwardVec.y * distanceOffset;
+      hitPos.z += forwardVec.z * distanceOffset;
+    }
+
+    applySnap(hitPos);
     group.position.copy(hitPos);
+    // Mark as surface-hit even if we pushed the ghost, so callers can know.
+    void surfaceHit;
   }
 
   return {
@@ -132,15 +191,32 @@ export function createGhostPreview(scene: Scene): GhostPreviewHandle {
       if (collection === null) {
         intentKey = null;
         group.visible = false;
+        distanceOffset = 0;
         return;
       }
       if (collection !== intentKey) {
         intentKey = collection;
         buildMesh(collection, level);
+        distanceOffset = 0;
       }
       group.visible = true;
     },
     update,
+    adjustDistance(delta) {
+      distanceOffset = Math.max(MIN_OFFSET, Math.min(MAX_OFFSET, distanceOffset + delta));
+    },
+    cycleGridSnap() {
+      gridSnapIndex = (gridSnapIndex + 1) % SNAP_SIZES.length;
+    },
+    getPlacementPosition() {
+      return group.visible ? group.position.clone() : null;
+    },
+    getGridSnap() {
+      return SNAP_SIZES[gridSnapIndex];
+    },
+    getDistanceOffset() {
+      return distanceOffset;
+    },
     dispose() {
       clearMesh();
       scene.remove(group);

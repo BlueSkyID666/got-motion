@@ -2480,6 +2480,16 @@ export async function createGame(surface: HTMLElement): Promise<void> {
       },
       thawMarble() {
         forgeSuspendMarble = false;
+        // Skip the campaign-style startCountdownTimer when the player drops
+        // into forge play — the countdown is what gates drive force and
+        // jump/surge/powerup in the main sim loop, so leaving it active
+        // would make the marble unresponsive for ~3.5s after every Tab.
+        if (currentRuntime) {
+          currentRuntime.startCountdownTimer = 0;
+          currentRuntime.launchGateTimer = 0;
+          currentRuntime.introTimer = 0;
+          currentRuntime.countdownCueLabel = "";
+        }
       },
       teleportMarbleToSpawn() {
         if (!currentRuntime) return;
