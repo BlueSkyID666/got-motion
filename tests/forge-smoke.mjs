@@ -175,6 +175,33 @@ try {
     await page.waitForSelector(".forge-palette[hidden]", { timeout: 2000 });
   });
 
+  await step("Click in world after palette pick places the object (no wasted click)", async () => {
+    // Regression guard: before the canvas-click consolidation the first click
+    // after picking a palette item was eaten acquiring pointer lock, and the
+    // actual placement required a second click. Verify complexity goes up
+    // after a single canvas click following an arm.
+    await page.keyboard.press("KeyQ");
+    await page.waitForSelector(".forge-palette:not([hidden])", { timeout: 2000 });
+    await page.waitForFunction(
+      () => document.activeElement?.matches(".forge-palette__search"),
+      null,
+      { timeout: 1000 },
+    );
+    await page.keyboard.type("platforms");
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(".forge-palette[hidden]", { timeout: 2000 });
+    const before = await page.evaluate(() => JSON.parse(window.render_game_to_text()).forge.complexity);
+    // Click canvas center
+    const canvas = await page.$("canvas");
+    const box = await canvas.boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await page.waitForFunction(
+      (prior) => JSON.parse(window.render_game_to_text()).forge.complexity > prior,
+      before,
+      { timeout: 2000 },
+    );
+  });
+
   await step("Canvas is topmost element at center (overlay not blocking clicks)", async () => {
     // Regression guard: the campaign overlay used to render on top of the
     // canvas in forge mode, eating placement clicks. Verify that a click at

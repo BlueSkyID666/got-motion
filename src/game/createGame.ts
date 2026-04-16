@@ -2415,17 +2415,53 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     updateOverlay();
   }
 
-  function requestForgePointerLock(): void {
+  function handleForgeCanvasClick(event: MouseEvent): void {
     if (mode !== "forge") return;
-    // Skip re-acquiring pointer lock when there's an active gizmo selection,
-    // so the player can drag gizmo handles with a visible mouse cursor.
-    if (forgeSession?.hasActiveSelection()) return;
-    rendererBundle.renderer.domElement.requestPointerLock();
+    const session = forgeSession;
+    if (!session) return;
+
+    const isLocked =
+      document.pointerLockElement === rendererBundle.renderer.domElement;
+
+    // When placement is armed, the click should place the object regardless
+    // of pointer-lock state — otherwise the first click after picking from
+    // the palette would be "wasted" acquiring lock and the player sees no
+    // object appear. If lock isn't active, also re-acquire it so the player
+    // can immediately fly to the next spot.
+    if (session.hasArmedPlacement()) {
+      session.handleLeftClick({ shiftKey: event.shiftKey });
+      if (!isLocked) {
+        tryRequestPointerLock();
+      }
+      return;
+    }
+
+    // When a gizmo selection exists, keep the cursor free for dragging
+    // handles and treat the click as a selection/deselect.
+    if (session.hasActiveSelection()) {
+      session.handleLeftClick({ shiftKey: event.shiftKey });
+      return;
+    }
+
+    // Otherwise the click enters/maintains flycam. If lock isn't active,
+    // this click acquires it. If lock is already active, the click is a
+    // raycast-select on whatever's under the crosshair.
+    if (!isLocked) {
+      tryRequestPointerLock();
+      return;
+    }
+    session.handleLeftClick({ shiftKey: event.shiftKey });
   }
 
-  function handleForgePlacementClick(event: MouseEvent): void {
-    if (mode === "forge" && document.pointerLockElement === rendererBundle.renderer.domElement) {
-      forgeSession?.handleLeftClick({ shiftKey: event.shiftKey });
+  function tryRequestPointerLock(): void {
+    // requestPointerLock returns a Promise that rejects in headless/CI
+    // environments (and when the browser denies the request). Swallow the
+    // rejection so the click still completes cleanly.
+    const result = rendererBundle.renderer.domElement.requestPointerLock() as unknown;
+    if (result && typeof (result as Promise<unknown>).then === "function") {
+      (result as Promise<unknown>).catch(() => {
+        // Pointer lock denied — keep the cursor free. Placement still works.
+      });
     }
   }
 
@@ -2596,7 +2632,7 @@ export async function createGame(surface: HTMLElement): Promise<void> {
       },
     });
     forgeHub.mount(hudRoot!);
-    rendererBundle.renderer.domElement.addEventListener("click", handleForgePlacementClick);
+    rendererBundle.renderer.domElement.addEventListener("click", handleForgeCanvasClick);
     updateOverlay();
     updateHud();
   }
@@ -2629,7 +2665,6 @@ export async function createGame(surface: HTMLElement): Promise<void> {
       forgeSession.enterPlaySubState();
     }
 
-    rendererBundle.renderer.domElement.addEventListener("click", requestForgePointerLock);
     updateOverlay();
     updateHud();
   }
@@ -2648,8 +2683,6 @@ export async function createGame(surface: HTMLElement): Promise<void> {
 
     if (forgeSession !== null) {
       const wasBorrowed = forgeSession.isBorrowedFromCommunity();
-      // Return to hub (or community if borrowed).
-      rendererBundle.renderer.domElement.removeEventListener("click", requestForgePointerLock);
       if (document.pointerLockElement) document.exitPointerLock();
       forgeSession.dispose();
       forgeSession = null;
@@ -2668,8 +2701,7 @@ export async function createGame(surface: HTMLElement): Promise<void> {
   }
 
   function fullExitForgeMode(): void {
-    rendererBundle.renderer.domElement.removeEventListener("click", requestForgePointerLock);
-    rendererBundle.renderer.domElement.removeEventListener("click", handleForgePlacementClick);
+    rendererBundle.renderer.domElement.removeEventListener("click", handleForgeCanvasClick);
     if (document.pointerLockElement) document.exitPointerLock();
     forgeSession?.dispose();
     forgeSession = null;

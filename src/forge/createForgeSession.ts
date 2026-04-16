@@ -64,6 +64,7 @@ export interface ForgeSessionHandle {
   getOpenEntryName(): string | null;
   getComplexity(): number;
   hasActiveSelection(): boolean;
+  hasArmedPlacement(): boolean;
   isBorrowedFromCommunity(): boolean;
   saveBorrowedToLibrary(): void;
 }
@@ -552,9 +553,9 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     deps.runtimeHooks.freezeMarble();
     subState = "build";
     hud.setSubState("build");
-    hud.setMessage("Press Tab to test. Press M to return to main menu.");
+    hud.setMessage("Click to fly · WASD move · Q palette · Tab play · M menu");
     if (isBorrowed) {
-      hud.setMessage("Borrowed from Community. Press Tab to play. Press M to return.");
+      hud.setMessage("Borrowed from Community. Click to fly · Q palette · Tab play · M menu.");
     }
     flycam.enable();
     // Restore the gizmo on the primary selection if one exists
@@ -933,6 +934,7 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     getOpenEntryName: () => openEntryName,
     getComplexity: () => computeComplexity(currentSerialized),
     hasActiveSelection: () => selection !== null,
+    hasArmedPlacement: () => placement.getIntent() !== null,
     isBorrowedFromCommunity: () => isBorrowed,
     saveBorrowedToLibrary,
   };

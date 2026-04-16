@@ -155,7 +155,12 @@ export function createForgePalette(host: HTMLElement, events: PaletteEvents): Pa
     if (!isOpenState) return;
     isOpenState = false;
     root.hidden = true;
-    if (document.activeElement === searchEl) searchEl.blur();
+    // Blur whatever's focused inside the palette so keystrokes flow back to
+    // the flycam/global hotkeys. Covers both search input and pick buttons.
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && root.contains(active)) {
+      active.blur();
+    }
   }
 
   return {
