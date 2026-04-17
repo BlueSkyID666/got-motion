@@ -70,6 +70,7 @@ async function step(name, fn) {
 let server;
 let browser;
 let exitCode = 0;
+let capturedForgeAutosave = null;
 try {
   console.log("Starting preview server...");
   server = await startPreviewServer();
@@ -94,6 +95,12 @@ try {
 
   await step("page loads + render_game_to_text exposed", async () => {
     await page.goto(URL, { waitUntil: "domcontentloaded" });
+    // Preset the forge-tutorial-seen flag so the first-run tutorial modal does
+    // NOT auto-open during the main smoke flow. A dedicated step below clears
+    // the flag and verifies the tutorial opens on demand.
+    await page.evaluate(() => {
+      window.localStorage.setItem("got-motion-forge-tutorial-seen-v1", "1");
+    });
     await page.waitForSelector("canvas", { timeout: 15000 });
     await page.waitForFunction(
       () => typeof window.render_game_to_text === "function",
@@ -359,6 +366,118 @@ try {
       null,
       { timeout: 3000 },
     );
+  });
+
+  await step("Forge writes an autosave snapshot after edits", async () => {
+    // Wait past the Forge autosave debounce, then capture the raw snapshot so a
+    // later hub test can recreate the "tutorial + autosave banner + rerender"
+    // combination without having to synthesize a valid level payload by hand.
+    await page.waitForTimeout(1600);
+    capturedForgeAutosave = await page.evaluate(() =>
+      window.localStorage.getItem("got-motion-forge-autosave-v1:session"),
+    );
+    if (!capturedForgeAutosave) {
+      throw new Error("expected forge autosave snapshot after making edits");
+    }
+  });
+
+  await step("Ctrl+S persists the current session to the forge library", async () => {
+    // Forge auto-prompts for a name via window.prompt() on first save. Stub it
+    // so the test is non-interactive and the save goes through deterministically.
+    await page.evaluate(() => {
+      window.prompt = () => "smoke-test-saved-level";
+    });
+    const before = await page.evaluate(
+      () => JSON.parse(window.render_game_to_text()).forge.library.entryCount,
+    );
+    // Ctrl+S is intercepted by Forge's capture-phase keydown listener.
+    await page.keyboard.press("Control+s");
+    // Save is async (thumbnail generation is sync-ish but the indexeddb/
+    // localStorage write completes within a frame or two).
+    await page.waitForFunction(
+      (prior) =>
+        JSON.parse(window.render_game_to_text()).forge.library.entryCount > prior,
+      before,
+      { timeout: 3000 },
+    );
+    const after = await page.evaluate(
+      () => JSON.parse(window.render_game_to_text()).forge.library.entryCount,
+    );
+    if (after !== before + 1) {
+      throw new Error(`expected library count ${before + 1}, got ${after}`);
+    }
+    const dirty = await page.evaluate(
+      () => JSON.parse(window.render_game_to_text()).forge.dirty,
+    );
+    if (dirty) {
+      throw new Error("forge.dirty should be false immediately after a successful save");
+    }
+  });
+
+  await step("Forge tutorial survives a hub rerender while open", async () => {
+    // Exit back to main menu, clear the tutorial-seen flag, re-enter Forge,
+    // and verify the welcome card renders for first-run authors. Then trigger
+    // a real hub rerender (discarding an autosave banner) and make sure the
+    // tutorial overlay is still present instead of getting blown away by
+    // innerHTML replacement.
+    await page.evaluate((autosave) => {
+      window.localStorage.removeItem("got-motion-forge-tutorial-seen-v1");
+      if (autosave) {
+        window.localStorage.setItem("got-motion-forge-autosave-v1:session", autosave);
+      }
+    }, capturedForgeAutosave);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector("canvas", { timeout: 15000 });
+    await page.waitForFunction(
+      () => typeof window.render_game_to_text === "function",
+      null,
+      { timeout: 30000 },
+    );
+    await page.waitForFunction(
+      () => JSON.parse(window.render_game_to_text()).mode === "title",
+      null,
+      { timeout: 10000 },
+    );
+    await page.click("[data-action='forge']");
+    await page.waitForSelector(".forge-hub", { timeout: 5000 });
+    await page.waitForSelector("[data-hub-discard]", { timeout: 3000 });
+    await page.waitForSelector(".forge-tutorial #forge-tutorial-title", { timeout: 3000 });
+    const title = await page.textContent(".forge-tutorial #forge-tutorial-title");
+    if (!title || !title.includes("Welcome")) {
+      throw new Error(`expected tutorial Welcome step, got '${title}'`);
+    }
+    await page.evaluate(() => {
+      document.querySelector("[data-hub-discard]")?.click();
+    });
+    await page.waitForFunction(
+      () => document.querySelector("[data-hub-discard]") === null,
+      null,
+      { timeout: 2000 },
+    );
+    const titleAfterRerender = await page.textContent(".forge-tutorial #forge-tutorial-title");
+    if (!titleAfterRerender || !titleAfterRerender.includes("Welcome")) {
+      throw new Error(`expected tutorial to survive rerender, got '${titleAfterRerender}'`);
+    }
+    // Click the Skip button to mark seen; avoids relying on the global Escape
+    // handler which would race with anything else that listens for Escape.
+    await page.click(".forge-tutorial [data-tutorial-skip]");
+    await page.waitForFunction(
+      () => document.querySelector(".forge-tutorial") === null,
+      null,
+      { timeout: 2000 },
+    );
+    const seen = await page.evaluate(() =>
+      window.localStorage.getItem("got-motion-forge-tutorial-seen-v1"),
+    );
+    if (seen !== "1") {
+      throw new Error(`expected tutorial-seen flag '1' after Skip, got '${seen}'`);
+    }
+    const autosave = await page.evaluate(() =>
+      window.localStorage.getItem("got-motion-forge-autosave-v1:session"),
+    );
+    if (autosave !== null) {
+      throw new Error("expected autosave banner discard to clear the autosave snapshot");
+    }
   });
 
   await step("no console errors during smoke", async () => {

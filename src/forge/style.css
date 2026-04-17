@@ -533,3 +533,138 @@
   background: rgba(180, 90, 20, 0.85) !important;
   color: #ffe1c2 !important;
 }
+
+.forge-hub__tutorial-link {
+  margin-left: 8px;
+  padding: 6px 12px;
+  background: transparent;
+  border: 1px solid #3a4056;
+  border-radius: 6px;
+  color: #9ac1ff;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+
+.forge-hub__tutorial-link:hover {
+  border-color: #4058ff;
+  color: #e8ecf6;
+}
+
+.forge-tutorial {
+  position: absolute;
+  inset: 0;
+  background: rgba(4, 6, 10, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 90;
+  pointer-events: auto;
+  backdrop-filter: blur(4px);
+}
+
+.forge-tutorial__card {
+  width: min(480px, calc(100% - 48px));
+  background: #12151d;
+  border: 1px solid #2a2f3d;
+  border-radius: 14px;
+  padding: 24px 24px 18px;
+  color: #e8ecf6;
+  font-family: inherit;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+}
+
+.forge-tutorial__progress {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.forge-tutorial__dot {
+  flex: 1;
+  height: 3px;
+  background: #2a2f3d;
+  border-radius: 2px;
+  transition: background 160ms ease;
+}
+
+.forge-tutorial__dot--active {
+  background: #4058ff;
+}
+
+.forge-tutorial__card h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+  letter-spacing: 0.04em;
+}
+
+.forge-tutorial__body {
+  margin: 0 0 12px;
+  padding: 0 0 0 18px;
+  color: #c0c7da;
+  line-height: 1.45;
+  font-size: 13px;
+}
+
+.forge-tutorial__body li {
+  margin-bottom: 6px;
+}
+
+.forge-tutorial__hint {
+  margin: 10px 0 16px;
+  padding: 8px 10px;
+  background: rgba(64, 88, 255, 0.08);
+  border-left: 2px solid #4058ff;
+  border-radius: 3px;
+  color: #9ac1ff;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.forge-tutorial__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.forge-tutorial__spacer {
+  flex: 1;
+}
+
+.forge-tutorial__actions button {
+  padding: 8px 14px;
+  background: #1a1e29;
+  border: 1px solid #2a2f3d;
+  border-radius: 6px;
+  color: #e8ecf6;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+}
+
+.forge-tutorial__actions button:hover:not(:disabled) {
+  border-color: #4058ff;
+}
+
+.forge-tutorial__actions button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.forge-tutorial__ghost {
+  background: transparent !important;
+  border-color: transparent !important;
+  color: #7a8098 !important;
+}
+
+.forge-tutorial__primary {
+  background: #4058ff !important;
+  border-color: #4058ff !important;
+  color: #fff !important;
+  font-weight: 600;
+}
+
+.forge-tutorial__primary:hover:not(:disabled) {
+  background: #5a70ff !important;
+  border-color: #5a70ff !important;
+}

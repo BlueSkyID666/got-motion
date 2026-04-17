@@ -2,6 +2,7 @@ import { createForgeLibrary, type ForgeLibraryIndexEntry } from "../library";
 import { loadForgeAutosave, clearForgeAutosave, type ForgeAutosaveSnapshot } from "../autosave";
 import { validateForgeLevel } from "../validation";
 import { renderPublishButton } from "../../community/ui/publishButton";
+import { hasSeenForgeTutorial, showForgeTutorial, type TutorialHandle } from "./tutorial";
 
 export interface HubActions {
   onStartNew(template: "blank" | "arena" | "tower" | "copy-campaign"): void;
@@ -23,9 +24,18 @@ export interface HubHandle {
 export function createForgeHub(actions: HubActions): HubHandle {
   const library = createForgeLibrary();
   let root: HTMLElement | null = null;
+  let panelRoot: HTMLElement | null = null;
+  let tutorial: TutorialHandle | null = null;
+
+  function openTutorial(): void {
+    if (!root || tutorial) return;
+    tutorial = showForgeTutorial(root, () => {
+      tutorial = null;
+    });
+  }
 
   function render(): void {
-    if (!root) return;
+    if (!root || !panelRoot) return;
     const entries = library.listEntries();
     const autosave = loadForgeAutosave();
     const banner = autosave
@@ -35,12 +45,13 @@ export function createForgeHub(actions: HubActions): HubHandle {
           <button type="button" data-hub-discard>Discard</button>
         </div>`
       : "";
-    root.innerHTML = `
+    panelRoot.innerHTML = `
       <div class="forge-hub__panel">
         <header class="forge-hub__header">
           <h1>Forge</h1>
           <p>Build, save, and playtest your own Got Motion routes.</p>
           <button type="button" data-hub-cancel class="forge-hub__ghost">Back to Main Menu</button>
+          <button type="button" data-hub-tutorial class="forge-hub__tutorial-link">Show Tutorial</button>
         </header>
         ${banner}
 
@@ -70,23 +81,24 @@ export function createForgeHub(actions: HubActions): HubHandle {
     `;
 
     if (autosave) {
-      root.querySelector("[data-hub-recover]")?.addEventListener("click", () => {
+      panelRoot.querySelector("[data-hub-recover]")?.addEventListener("click", () => {
         clearForgeAutosave();
         actions.onRecoverAutosave(autosave);
       });
-      root.querySelector("[data-hub-discard]")?.addEventListener("click", () => {
+      panelRoot.querySelector("[data-hub-discard]")?.addEventListener("click", () => {
         clearForgeAutosave();
         render();
       });
     }
-    root.querySelector("[data-hub-cancel]")!.addEventListener("click", () => actions.onCancel());
-    root.querySelectorAll<HTMLElement>("[data-hub-template]").forEach((btn) => {
+    panelRoot.querySelector("[data-hub-cancel]")!.addEventListener("click", () => actions.onCancel());
+    panelRoot.querySelector("[data-hub-tutorial]")?.addEventListener("click", () => openTutorial());
+    panelRoot.querySelectorAll<HTMLElement>("[data-hub-template]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const template = btn.dataset.hubTemplate as "blank" | "arena" | "tower" | "copy-campaign";
         actions.onStartNew(template);
       });
     });
-    root.querySelectorAll<HTMLElement>("[data-hub-entry]").forEach((card) => {
+    panelRoot.querySelectorAll<HTMLElement>("[data-hub-entry]").forEach((card) => {
       const id = card.dataset.hubEntry!;
       card.querySelector("[data-hub-open]")?.addEventListener("click", () => actions.onOpenEntry(id));
       card.querySelector("[data-hub-play]")?.addEventListener("click", () => actions.onPlayEntry(id));
@@ -108,7 +120,7 @@ export function createForgeHub(actions: HubActions): HubHandle {
         }
       }
     });
-    const importEl = root.querySelector<HTMLInputElement>("[data-hub-import]");
+    const importEl = panelRoot.querySelector<HTMLInputElement>("[data-hub-import]");
     importEl?.addEventListener("change", () => {
       const file = importEl.files?.[0];
       if (file) actions.onImportFile(file);
@@ -145,10 +157,20 @@ export function createForgeHub(actions: HubActions): HubHandle {
     mount(host) {
       root = document.createElement("div");
       root.className = "forge-hub";
+      panelRoot = document.createElement("div");
+      root.appendChild(panelRoot);
       host.appendChild(root);
       render();
+      // First-run author sees the tutorial auto-open. Returning users get the
+      // "Show Tutorial" link in the header only.
+      if (!hasSeenForgeTutorial()) {
+        openTutorial();
+      }
     },
     dispose() {
+      tutorial?.dispose();
+      tutorial = null;
+      panelRoot = null;
       root?.remove();
       root = null;
     },
