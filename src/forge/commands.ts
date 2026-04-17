@@ -17,6 +17,10 @@ export interface ForgeCommand<L = LevelDefinition> {
 // CommandStack
 // ---------------------------------------------------------------------------
 
+export interface HistoryEntry {
+  label: string;
+}
+
 export interface CommandStackHandle<L = LevelDefinition> {
   apply(command: ForgeCommand<L>): void;
   undo(): void;
@@ -27,6 +31,8 @@ export interface CommandStackHandle<L = LevelDefinition> {
   redoDepth(): number;
   getLevel(): L;
   clear(): void;
+  getHistory(): { undo: readonly HistoryEntry[]; redo: readonly HistoryEntry[] };
+  jumpTo(offsetFromCurrent: number): void;
 }
 
 interface StackEntry<L> {
@@ -76,6 +82,24 @@ export function createCommandStack<L = LevelDefinition>(
     onChange(current);
   }
 
+  function getHistory() {
+    // `undoStack` is oldest-first; UI wants most-recent-first for "above current".
+    const undo = undoStack.map((entry) => ({ label: entry.command.label })).reverse();
+    // `redoStack` is next-to-redo on top; UI wants nearest-to-current first.
+    const redo = redoStack.map((entry) => ({ label: entry.command.label })).reverse();
+    return { undo, redo };
+  }
+
+  function jumpTo(offsetFromCurrent: number): void {
+    if (offsetFromCurrent < 0) {
+      const steps = Math.min(-offsetFromCurrent, undoStack.length);
+      for (let i = 0; i < steps; i++) undo();
+    } else if (offsetFromCurrent > 0) {
+      const steps = Math.min(offsetFromCurrent, redoStack.length);
+      for (let i = 0; i < steps; i++) redo();
+    }
+  }
+
   return {
     apply,
     undo,
@@ -89,6 +113,8 @@ export function createCommandStack<L = LevelDefinition>(
       undoStack.length = 0;
       redoStack.length = 0;
     },
+    getHistory,
+    jumpTo,
   };
 }
 
@@ -257,13 +283,13 @@ export function createSetPropertyCommand(payload: SetPropertyPayload): ForgeComm
 // ---------------------------------------------------------------------------
 
 export interface CompositePayload {
-  label: string;
+  label?: string;
   commands: ForgeCommand<any>[];
 }
 
 export function createCompositeCommand(payload: CompositePayload): ForgeCommand<any> {
   return {
-    label: payload.label,
+    label: collapseCompositeLabel(payload),
     apply(level) {
       let current = level;
       for (const command of payload.commands) {
@@ -275,6 +301,100 @@ export function createCompositeCommand(payload: CompositePayload): ForgeCommand<
       let current = level;
       for (let i = payload.commands.length - 1; i >= 0; i--) {
         current = payload.commands[i].revert(current);
+      }
+      return current;
+    },
+  };
+}
+
+function collapseCompositeLabel(payload: CompositePayload): string {
+  // Caller-supplied explicit label wins.
+  if (payload.label && payload.label.trim().length > 0) return payload.label;
+  const subs = payload.commands;
+  if (subs.length === 0) return "Empty change";
+  const firstPrefix = subs[0].label.split(" ").slice(0, 2).join(" ");
+  const allMatch = subs.every((c) => c.label.startsWith(firstPrefix));
+  if (allMatch && subs.length > 1) return `${firstPrefix} × ${subs.length}`;
+  return `${subs.length} changes`;
+}
+
+// ---------------------------------------------------------------------------
+// MoveMultiple command — bulk position updates (align/distribute/multi-drag)
+// ---------------------------------------------------------------------------
+
+export interface MoveMultiplePayload {
+  moves: Array<{
+    collection: CollectionKey;
+    entryId: string;
+    fromPosition: [number, number, number];
+    toPosition: [number, number, number];
+  }>;
+  label?: string;
+}
+
+export function createMoveMultipleCommand(payload: MoveMultiplePayload): ForgeCommand<any> {
+  const label = payload.label ?? `Move × ${payload.moves.length}`;
+  return {
+    label,
+    apply(level) {
+      let current = level;
+      for (const move of payload.moves) {
+        current = replaceEntry(current, move.collection, move.entryId, (entry) =>
+          setAtPath(entry, ["position"], move.toPosition),
+        );
+      }
+      return current;
+    },
+    revert(level) {
+      let current = level;
+      for (let i = payload.moves.length - 1; i >= 0; i--) {
+        const move = payload.moves[i];
+        current = replaceEntry(current, move.collection, move.entryId, (entry) =>
+          setAtPath(entry, ["position"], move.fromPosition),
+        );
+      }
+      return current;
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// PlaceMultiple command — bulk add (user-prefab placement)
+// ---------------------------------------------------------------------------
+
+export interface PlaceMultiplePayload {
+  entries: Array<{ collection: CollectionKey; entry: unknown }>;
+  label?: string;
+}
+
+export function createPlaceMultipleCommand(payload: PlaceMultiplePayload): ForgeCommand<any> {
+  const label = payload.label ?? `Place × ${payload.entries.length}`;
+  // Track references so revert can find them by identity even if the level
+  // has been mutated by other composites in the interim.
+  const placedRefs: Array<{ collection: CollectionKey; ref: unknown }> = [];
+  return {
+    label,
+    apply(level) {
+      let current = level;
+      placedRefs.length = 0;
+      for (const { collection, entry } of payload.entries) {
+        const arr = current[collection] as unknown[];
+        const next = [...arr, entry];
+        current = { ...current, [collection]: next };
+        placedRefs.push({ collection, ref: entry });
+      }
+      return current;
+    },
+    revert(level) {
+      let current = level;
+      for (let i = placedRefs.length - 1; i >= 0; i--) {
+        const { collection, ref } = placedRefs[i];
+        const arr = current[collection] as unknown[];
+        const idx = arr.indexOf(ref);
+        if (idx === -1) continue;
+        const next = [...arr];
+        next.splice(idx, 1);
+        current = { ...current, [collection]: next };
       }
       return current;
     },
