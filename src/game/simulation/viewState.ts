@@ -730,23 +730,56 @@ function getSettingsGroups(
 ): NonNullable<OverlayState["settingsGroups"]> {
   return [
     {
-      title: "Controls",
+      title: "Controls — Keyboard + Mouse",
       items: [
-        "W / S: drive forward and brake or reverse",
+        "W / S: drive forward, brake, or reverse",
         "A / D: steer left and right",
         "Space: jump",
-        "Shift or RT / RB: trigger blast drive",
+        "Shift: trigger blast drive (surge)",
         "E: deploy the loaded powerup",
-        "Gamepad left stick or D-pad: steer and drive",
-        "Gamepad A: jump, X: powerup, Start: pause, Y: restart, LB: practice checkpoint reload, RS click: reset camera",
-        "Hold left mouse + drag or use the right stick: rotate camera",
+        "Hold left mouse + drag: rotate camera",
         "C: reset the chase camera behind the marble",
-        "Esc: open or close the menu",
         "R: restart the full route",
+        "Esc or M: open or close the menu",
         "P: toggle the performance overlay",
         runtime?.runType === "practice"
           ? "T: reload the active practice checkpoint"
           : "T: reserved for practice checkpoint reloads",
+      ],
+    },
+    {
+      title: "Controls — Gamepad",
+      items: [
+        "Left stick or D-pad: steer and drive",
+        "Right stick: rotate camera",
+        "A (bottom face): jump",
+        "RT or RB: blast drive (surge)",
+        "X (left face): deploy the loaded powerup",
+        "Y (top face): restart the full route",
+        "LB: reload the active practice checkpoint",
+        "Start: open or close the menu",
+        "Back / Select: toggle the performance overlay",
+        "Right stick click: reset the chase camera",
+        gameplaySettings.hapticsEnabled
+          ? "Rumble is enabled — jumps, hazards, pickups, and finishes all pulse the controller."
+          : "Rumble is currently disabled in settings.",
+      ],
+    },
+    {
+      title: "Controls — Forge (in-game editor)",
+      items: [
+        "Click the canvas: enter pointer lock for mouse-look flycam",
+        "W / A / S / D + mouse: fly around in Build mode",
+        "Space: rise, Ctrl: drop, Shift: sprint while flying",
+        "Q: open the object palette (type to search, Enter to arm)",
+        "Click world: place the armed object at the ghost preview",
+        "Scroll wheel: push or pull the ghost preview along the view ray",
+        "Tab: swap between Build and Play sub-states",
+        "R: reset the marble to spawn during Play",
+        "Ctrl+Z / Ctrl+Shift+Z: undo / redo",
+        "Ctrl+S: save to library, Ctrl+Shift+S: save as",
+        "Ctrl+E: export .level.json, Ctrl+O: import",
+        "Esc: release pointer lock (does not exit Forge)",
       ],
     },
     {
@@ -829,6 +862,12 @@ function getSettingsActions(
       description: "Show or hide the saved best-line ghost during live runs and practice.",
       valueLabel: gameplaySettings.ghostEnabled ? "On" : "Off",
       action: "toggleGhost",
+    },
+    {
+      label: "Controller Rumble",
+      description: "Vibrate a connected gamepad on jumps, bumpers, hazards, pickups, and clears.",
+      valueLabel: gameplaySettings.hapticsEnabled ? "On" : "Off",
+      action: "toggleHaptics",
     },
     {
       label: "Performance HUD",

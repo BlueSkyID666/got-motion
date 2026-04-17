@@ -9,6 +9,11 @@ export interface CameraRig {
   snapBehind(direction: THREE.Vector3): void;
   setEnabled(enabled: boolean): void;
   reset(): void;
+  // Hard-snap: reset angles/distance AND teleport camera to the desired chase
+  // position for `target`. Skips the smoothing lerp so there's no visible
+  // glide the next time update() runs. Used when the camera comes from an
+  // unrelated position (e.g. Forge flycam → play-mode chase cam).
+  snapToTarget(target: THREE.Vector3, direction?: THREE.Vector3): void;
   update(target: THREE.Vector3, velocity: THREE.Vector3, deltaSeconds: number): void;
   dispose(): void;
 }
@@ -138,6 +143,29 @@ export function createCameraRig(surface: HTMLElement): CameraRig {
       pitch = 0.62;
       distance = 15.5;
       dragging = false;
+    },
+    snapToTarget(target, direction) {
+      // Reset angles and distance like reset(), but also jump camera.position
+      // and focusPoint to their target-relative values immediately so update()
+      // on the next frame has nowhere to lerp to.
+      controlYaw = 0;
+      cameraYaw = 0;
+      pitch = 0.62;
+      distance = 15.5;
+      dragging = false;
+      if (direction && direction.lengthSq() > 0.0001) {
+        controlYaw = Math.atan2(-direction.x, direction.z);
+        cameraYaw = controlYaw;
+      }
+      offset.set(
+        Math.sin(cameraYaw) * Math.cos(pitch) * distance,
+        Math.sin(pitch) * distance + 1.6,
+        -Math.cos(cameraYaw) * Math.cos(pitch) * distance,
+      );
+      desiredPosition.copy(target).add(offset);
+      camera.position.copy(desiredPosition);
+      focusPoint.copy(target);
+      camera.lookAt(focusPoint);
     },
     update(target, velocity, deltaSeconds) {
       cameraYaw = controlYaw;

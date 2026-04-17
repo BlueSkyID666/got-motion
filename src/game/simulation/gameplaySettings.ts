@@ -7,6 +7,7 @@ export interface GameplaySettingsState {
   audioEnabled: boolean;
   musicEnabled: boolean;
   ghostEnabled: boolean;
+  hapticsEnabled: boolean;
   performanceEnabled: boolean;
   graphicsQuality: GraphicsQualityMode;
   hudScale: HudScaleMode;
@@ -20,6 +21,7 @@ export function getDefaultGameplaySettings(): GameplaySettingsState {
     audioEnabled: true,
     musicEnabled: true,
     ghostEnabled: true,
+    hapticsEnabled: true,
     performanceEnabled: false,
     graphicsQuality: "balanced",
     hudScale: "standard",
@@ -42,6 +44,7 @@ export function loadGameplaySettings(): GameplaySettingsState {
       audioEnabled: parsed.audioEnabled ?? true,
       musicEnabled: parsed.musicEnabled ?? true,
       ghostEnabled: parsed.ghostEnabled ?? true,
+      hapticsEnabled: parsed.hapticsEnabled ?? true,
       performanceEnabled: parsed.performanceEnabled ?? false,
       graphicsQuality:
         parsed.graphicsQuality === "performance" || parsed.graphicsQuality === "quality"

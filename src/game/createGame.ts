@@ -90,6 +90,7 @@ import type { WorldVisuals } from "../render/objects/createWorldVisuals";
 import { createCampaignOverlay } from "../ui/createCampaignOverlay";
 import { createHud } from "../ui/createHud";
 import { createArcadeAudio } from "../audio/createArcadeAudio";
+import { createHaptics } from "./input/createHaptics";
 import { createEmptySerializedLevel, deserializeSerializedLevel, validateSerializedLevelDefinition, type SerializedLevelDefinition } from "./content/level";
 import { createForgeSession, type ForgeSessionHandle, type RuntimeForgeHooks } from "../forge/createForgeSession";
 import { createForgeHub, type HubHandle } from "../forge/ui/hub";
@@ -323,9 +324,11 @@ export async function createGame(surface: HTMLElement): Promise<void> {
   let equippedTrailId = loadEquippedTrailId(progress, campaignLevels);
   let selectedTrailId = equippedTrailId;
   const ghostStore = loadGhostStore();
+  const haptics = createHaptics(gameplaySettings.hapticsEnabled);
   const audio = createArcadeAudio(
     gameplaySettings.audioEnabled,
     gameplaySettings.musicEnabled,
+    (event) => haptics.trigger(event),
   );
   const performanceStats: PerformanceStats = {
     fps: 60,
@@ -2540,7 +2543,21 @@ export async function createGame(surface: HTMLElement): Promise<void> {
         syncPlayerHandling(runtime);
       },
       snapCameraBehindMarble() {
-        cameraRig.reset();
+        // Forge flycam can leave the camera anywhere in the scene. A bare
+        // cameraRig.reset() resets the spherical orbit but leaves camera.position
+        // wherever flycam left it, producing a visible glide into place during
+        // the first few frames of play. Use snapToTarget so the camera hard-
+        // teleports behind the marble (aligned with its facing, if any) and
+        // update() has nowhere to lerp to on the next frame.
+        if (!currentRuntime) {
+          cameraRig.reset();
+          return;
+        }
+        const pos = currentRuntime.physics.playerBody.translation();
+        const vel = currentRuntime.physics.playerBody.linvel();
+        playerPositionVector.set(pos.x, pos.y, pos.z);
+        velocityVector.set(vel.x, 0, vel.z); // y-component ignored for chase alignment
+        cameraRig.snapToTarget(playerPositionVector, velocityVector);
       },
       setMarbleInputActive(active) {
         // Flip the input layer to "playing" (non-menu) mode so Space/Shift/E
@@ -3392,6 +3409,19 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     if (action === "toggleGhost") {
       gameplaySettings.ghostEnabled = !gameplaySettings.ghostEnabled;
       saveGameplaySettings(gameplaySettings);
+      updateOverlay();
+      updateHud();
+      return;
+    }
+
+    if (action === "toggleHaptics") {
+      gameplaySettings.hapticsEnabled = !gameplaySettings.hapticsEnabled;
+      saveGameplaySettings(gameplaySettings);
+      haptics.setEnabled(gameplaySettings.hapticsEnabled);
+      // On-enable confirmation pulse so the user knows it worked.
+      if (gameplaySettings.hapticsEnabled) {
+        haptics.trigger("checkpoint");
+      }
       updateOverlay();
       updateHud();
       return;

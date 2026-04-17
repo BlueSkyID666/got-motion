@@ -1,4 +1,4 @@
-type ArcadeAudioEvent =
+export type ArcadeAudioEvent =
   | "menuMove"
   | "menuConfirm"
   | "menuBack"
@@ -186,7 +186,11 @@ function getChapterAudioProfile(chapter: string): ChapterAudioProfile {
   };
 }
 
-export function createArcadeAudio(initialEnabled: boolean, initialMusicEnabled = true): ArcadeAudioController {
+export function createArcadeAudio(
+  initialEnabled: boolean,
+  initialMusicEnabled = true,
+  onTrigger?: (event: ArcadeAudioEvent) => void,
+): ArcadeAudioController {
   let enabled = initialEnabled;
   let musicEnabled = initialMusicEnabled;
   let context: AudioContext | null = null;
@@ -360,6 +364,9 @@ export function createArcadeAudio(initialEnabled: boolean, initialMusicEnabled =
 
   function trigger(event: ArcadeAudioEvent) {
     lastEvent = event;
+    // Fire out-of-band subscribers (e.g. haptics) before any audio work so they
+    // still run when audio is muted.
+    onTrigger?.(event);
     const nextContext = ensureContext();
     const profile = getChapterAudioProfile(chapter);
     const root = profile.root;
