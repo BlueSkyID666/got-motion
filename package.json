@@ -12,7 +12,8 @@
     "preview:game": "vite preview --host 127.0.0.1 --open /",
     "preview:editor": "vite preview --host 127.0.0.1 --open /editor.html",
     "test:smoke": "node tests/forge-smoke.mjs",
-    "test:smoke:community": "node tests/community-anonymous-smoke.mjs"
+    "test:smoke:community": "node tests/community-anonymous-smoke.mjs",
+    "verify:community": "node tests/community-setup-verify.mjs"
   },
   "devDependencies": {
     "@types/three": "^0.183.1",

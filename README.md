@@ -140,6 +140,16 @@ Got Motion's Community feature uses [Supabase](https://supabase.com) for the bac
    - Paste the resulting Client ID and Client Secret into Supabase
 7. **Authentication → URL Configuration**: add `http://localhost:5173/**` and `http://127.0.0.1:5173/**` to the redirect URLs.
 
+8. Verify the setup with:
+
+   ```bash
+   npm run verify:community
+   ```
+
+   This is a read-only check that your `.env`, tables, RLS, and RPC are wired up correctly. Nothing is written to your project. Re-run anytime you change the config.
+
+9. To avoid landing on an empty Community tab on first visit, sign in and publish one or two of your own Forge levels as seed content. (The `Publish` button appears on each entry in the Forge hub once you're signed in.) Two seed levels — one easy, one harder — is enough to make the tab feel alive.
+
 Restart `npm run game` and the Community tab should now show real published levels.
 
 If Community is not configured, the tab still loads but shows an "offline" banner instead of crashing. The rest of the game works normally without Supabase.
