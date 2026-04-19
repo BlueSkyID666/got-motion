@@ -9,7 +9,8 @@ import { deserializeSerializedLevel, cloneSerializedLevel, validateSerializedLev
 import type { WorldVisuals } from "../render/objects/createWorldVisuals";
 import { createFlycam, type FlycamInput } from "./flycam";
 import { createForgeHud } from "./ui/hud";
-import { createCommandStack, type CommandStackHandle, type ForgeCommand, createSetPropertyCommand, createDeleteCommand, createPlaceCommand, createCompositeCommand } from "./commands";
+import { createCommandStack, type CommandStackHandle, type ForgeCommand, createSetPropertyCommand, createDeleteCommand, createPlaceCommand, createCompositeCommand, createMoveMultipleCommand } from "./commands";
+import { computeAlign, computeDistribute, type AlignTarget } from "./tools/alignActions";
 import { createPlacement } from "./placement";
 import { createGhostPreview } from "./ghostPreview";
 import { createForgePalette } from "./ui/palette";
@@ -93,6 +94,13 @@ export interface ForgeSessionHandle {
   getActiveTool(): "none" | "measure";
   setActiveTool(id: "none" | "measure"): void;
   getMeasure(): { a: [number, number, number]; b: [number, number, number]; distance: number } | null;
+  getSelectedIds(): Array<{ collection: CollectionKey; id: string }>;
+  getSelectedEntries(): Array<{
+    collection: CollectionKey;
+    id: string;
+    position: [number, number, number];
+    size?: [number, number, number];
+  }>;
 }
 
 interface FlyInputState extends FlycamInput {}
@@ -168,8 +176,10 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     const entry = findEntry(selection.collection, selection.entry.id);
     if (!entry) {
       selection = null;
+      secondarySelections = [];
       inspector.setSelection(null);
       setGizmoTarget(null);
+      updateAlignVisibility();
       return;
     }
     selection = { collection: selection.collection, entry };
@@ -218,6 +228,15 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
       measureOverlay.setState(null);
     }
   });
+
+  // Wire align + distribute toolbar callbacks (registered after gatherAlignTargets
+  // and runAlign/runDistribute are defined later in this function — but since JS
+  // hoists function declarations, closures over them are fine even if the
+  // callbacks are set up before the helper definitions in source order).
+  // Note: runAlign and runDistribute are defined as function expressions below
+  // and referenced here as closures — they will be resolved at call time.
+  hud.onAlignClick((axis, mode) => runAlign(axis, mode));
+  hud.onDistributeClick((axis) => runDistribute(axis));
 
   // Build a ToolContext that raycasts from client coordinates into the scene.
   // Returns the first world-space hit point, or a point 20 units in front of
@@ -479,6 +498,61 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     refreshSelectionCountHud();
   }
 
+  function collectSelectedIds(): Array<{ collection: CollectionKey; id: string }> {
+    const out: Array<{ collection: CollectionKey; id: string }> = [];
+    if (selection) out.push({ collection: selection.collection, id: selection.entry.id });
+    for (const s of secondarySelections) {
+      out.push({ collection: s.collection, id: s.entry.id });
+    }
+    return out;
+  }
+
+  function gatherAlignTargets(): { primary: AlignTarget | null; all: AlignTarget[] } {
+    const level = commandStack.getLevel() as any;
+    function toTarget(sel: { collection: string; entry: { id: string } }): AlignTarget | null {
+      const arr = level[sel.collection] as any[];
+      const entry = arr.find((e) => e.id === sel.entry.id);
+      if (!entry) return null;
+      return {
+        collection: sel.collection as CollectionKey,
+        id: sel.entry.id,
+        position: [entry.position[0], entry.position[1], entry.position[2]],
+        size: Array.isArray(entry.size)
+          ? [entry.size[0], entry.size[1], entry.size[2]]
+          : undefined,
+      };
+    }
+    const primary = selection ? toTarget(selection) : null;
+    const all: AlignTarget[] = primary ? [primary] : [];
+    for (const s of secondarySelections) {
+      const t = toTarget(s);
+      if (t) all.push(t);
+    }
+    return { primary, all };
+  }
+
+  function runAlign(axis: 0 | 1 | 2, mode: "min" | "center" | "max"): void {
+    const { primary, all } = gatherAlignTargets();
+    if (!primary || all.length < 2) return;
+    const secondaries = all.slice(1);
+    const payload = computeAlign(primary, secondaries, axis, mode);
+    if (payload.moves.length === 0) return;
+    commandStack.apply(createMoveMultipleCommand(payload));
+  }
+
+  function runDistribute(axis: 0 | 1 | 2): void {
+    const { all } = gatherAlignTargets();
+    if (all.length < 3) return;
+    const payload = computeDistribute(all, axis);
+    if (payload.moves.length === 0) return;
+    commandStack.apply(createMoveMultipleCommand(payload));
+  }
+
+  function updateAlignVisibility(): void {
+    const count = (selection ? 1 : 0) + secondarySelections.length;
+    hud.setAlignToolbarVisible(count >= 2);
+  }
+
   function undo(): void {
     commandStack.undo();
   }
@@ -541,11 +615,13 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     if (secondarySelections.length === 0) return;
     secondarySelections = [];
     hud.setSelectionCount(1);
+    updateAlignVisibility();
   }
 
   function refreshSelectionCountHud(): void {
     const count = (selection ? 1 : 0) + secondarySelections.length;
     hud.setSelectionCount(count);
+    updateAlignVisibility();
   }
 
   function handleLeftClick(modifiers: { shiftKey?: boolean } = {}): void {
@@ -797,7 +873,9 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
         deps.worldVisuals.syncLevel(currentRuntime);
         commandStack.clear();
         selection = null;
+        secondarySelections = [];
         inspector.setSelection(null);
+        updateAlignVisibility();
         openEntryId = null;
         openEntryName = file.name.replace(/\.(level\.)?json$/i, "");
         hud.setMessage(`Loaded: ${file.name}`);
@@ -857,6 +935,24 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
 
     // Remaining keys only apply in build sub-state.
     if (subState !== "build") return false;
+
+    // Alt+X/Y/Z aligns center on that axis; Ctrl+Alt+X/Y/Z distributes.
+    // Guard against palette being open (same guard used by other hotkeys).
+    if (event.altKey && !event.shiftKey && !palette.isOpen()) {
+      const axisMap: Record<string, 0 | 1 | 2 | undefined> = {
+        KeyX: 0, KeyY: 1, KeyZ: 2,
+      };
+      const axis = axisMap[event.code];
+      if (axis !== undefined) {
+        event.preventDefault();
+        if (event.ctrlKey || event.metaKey) {
+          runDistribute(axis);
+        } else {
+          runAlign(axis, "center");
+        }
+        return true;
+      }
+    }
 
     switch (event.code) {
       case "KeyW": input.forward = true; return true;
@@ -1031,6 +1127,56 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
   };
   window.addEventListener("wheel", wheelHandler, { passive: false });
 
+  // Test fixture globals for smoke tests. Mirroring the pattern used by
+  // render_game_to_text, debug_camera_look, etc. which are also unconditionally
+  // exposed (the smoke test runs against the built dist).
+  if (typeof window !== "undefined") {
+    (window as any).__forgeTestPlaceAlignFixtures = () => {
+      const level = commandStack.getLevel() as any;
+      const n = (level.platforms as any[]).length;
+      const picks: Array<{ collection: string; id: string }> = [];
+      for (let i = 0; i < 3; i++) {
+        const id = `test-align-${n + i}-${Date.now().toString(36)}`;
+        commandStack.apply({
+          label: "Place object in platforms",
+          apply(lvl: any) {
+            const entry = {
+              id,
+              position: [i * 4, 2 + i * 1.5, 0],
+              size: [2, 0.5, 2],
+              color: "#6680ff",
+            };
+            return { ...lvl, platforms: [...lvl.platforms, entry] };
+          },
+          revert(lvl: any) {
+            return { ...lvl, platforms: (lvl.platforms as any[]).filter((e) => e.id !== id) };
+          },
+        });
+        picks.push({ collection: "platforms", id });
+      }
+      return picks;
+    };
+
+    (window as any).__forgeTestSelect = (picks: Array<{ collection: string; id: string }>) => {
+      if (picks.length === 0) return;
+      const level = commandStack.getLevel() as any;
+      const findLevelEntry = (collection: string, id: string) =>
+        (level[collection] as any[]).find((e) => e.id === id);
+      const [first, ...rest] = picks;
+      const firstEntry = findLevelEntry(first.collection, first.id);
+      if (!firstEntry) return;
+      selection = { collection: first.collection as CollectionKey, entry: firstEntry };
+      secondarySelections = rest
+        .map((p) => {
+          const e = findLevelEntry(p.collection, p.id);
+          return e ? { collection: p.collection as CollectionKey, entry: e } : null;
+        })
+        .filter((s): s is InspectorSelection => s !== null);
+      inspector.setSelection(selection);
+      refreshSelectionCountHud();
+    };
+  }
+
   return {
     update,
     handleKeyDown,
@@ -1058,6 +1204,10 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
       measureTool.dispose();
       flycam.dispose();
       hud.dispose();
+      if (typeof window !== "undefined") {
+        delete (window as any).__forgeTestPlaceAlignFixtures;
+        delete (window as any).__forgeTestSelect;
+      }
     },
     getSubState() {
       return subState;
@@ -1101,6 +1251,29 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
       hud.setMeasureChipActive(id === "measure");
     },
     getMeasure: () => measureState,
+    getSelectedIds: () => collectSelectedIds(),
+    getSelectedEntries: () => {
+      const level = commandStack.getLevel() as any;
+      const out: Array<{
+        collection: CollectionKey;
+        id: string;
+        position: [number, number, number];
+        size?: [number, number, number];
+      }> = [];
+      for (const { collection, id } of collectSelectedIds()) {
+        const entry = (level[collection] as any[]).find((e) => e.id === id);
+        if (!entry) continue;
+        out.push({
+          collection,
+          id,
+          position: [entry.position[0], entry.position[1], entry.position[2]],
+          size: Array.isArray(entry.size)
+            ? [entry.size[0], entry.size[1], entry.size[2]]
+            : undefined,
+        });
+      }
+      return out;
+    },
     handleForgePointerDown(event: MouseEvent): boolean {
       if (activeToolId === "measure") {
         measureTool.onPointerDown(makeToolContext(), event.clientX, event.clientY);

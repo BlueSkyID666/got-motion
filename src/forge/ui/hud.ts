@@ -12,6 +12,9 @@ export interface ForgeHudHandle {
   onHistoryChipClick(handler: () => void): void;
   onMeasureChipClick(handler: () => void): void;
   setMeasureChipActive(active: boolean): void;
+  onAlignClick(handler: (axis: 0 | 1 | 2, mode: "min" | "center" | "max") => void): void;
+  onDistributeClick(handler: (axis: 0 | 1 | 2) => void): void;
+  setAlignToolbarVisible(visible: boolean): void;
   dispose(): void;
 }
 
@@ -29,6 +32,26 @@ export function createForgeHud(host: HTMLElement): ForgeHudHandle {
       <button type="button" class="forge-hud__history-chip" data-forge-history-chip>History</button>
       <div class="forge-hud__meter" data-forge-selection hidden>Selected: 0</div>
       <div class="forge-hud__meter" data-forge-dirty hidden>Unsaved</div>
+    </div>
+    <div class="forge-hud__align" data-forge-align hidden>
+      <div class="forge-hud__align-row">
+        <span class="forge-hud__align-label">Align</span>
+        <button data-align="x,min">X Min</button>
+        <button data-align="x,center">X C</button>
+        <button data-align="x,max">X Max</button>
+        <button data-align="y,min">Y Min</button>
+        <button data-align="y,center">Y C</button>
+        <button data-align="y,max">Y Max</button>
+        <button data-align="z,min">Z Min</button>
+        <button data-align="z,center">Z C</button>
+        <button data-align="z,max">Z Max</button>
+      </div>
+      <div class="forge-hud__align-row">
+        <span class="forge-hud__align-label">Distribute</span>
+        <button data-distribute="x">X</button>
+        <button data-distribute="y">Y</button>
+        <button data-distribute="z">Z</button>
+      </div>
     </div>
   `;
   host.appendChild(root);
@@ -52,6 +75,27 @@ export function createForgeHud(host: HTMLElement): ForgeHudHandle {
   const measureChip = measureChipContainer.querySelector<HTMLButtonElement>("[data-forge-measure-chip]")!;
   let measureClick: (() => void) | null = null;
   measureChip.addEventListener("click", () => measureClick?.());
+
+  const alignEl = root.querySelector<HTMLElement>("[data-forge-align]")!;
+  let alignClick: ((axis: 0 | 1 | 2, mode: "min" | "center" | "max") => void) | null = null;
+  let distributeClick: ((axis: 0 | 1 | 2) => void) | null = null;
+
+  alignEl.addEventListener("click", (event) => {
+    const target = event.target as HTMLElement | null;
+    const alignBtn = target?.closest<HTMLElement>("[data-align]");
+    if (alignBtn) {
+      const [axisStr, mode] = alignBtn.dataset.align!.split(",") as ["x" | "y" | "z", "min" | "center" | "max"];
+      const axis = axisStr === "x" ? 0 : axisStr === "y" ? 1 : 2;
+      alignClick?.(axis as 0 | 1 | 2, mode);
+      return;
+    }
+    const distBtn = target?.closest<HTMLElement>("[data-distribute]");
+    if (distBtn) {
+      const axisStr = distBtn.dataset.distribute! as "x" | "y" | "z";
+      const axis = axisStr === "x" ? 0 : axisStr === "y" ? 1 : 2;
+      distributeClick?.(axis as 0 | 1 | 2);
+    }
+  });
 
   return {
     setSubState(subState) {
@@ -103,6 +147,9 @@ export function createForgeHud(host: HTMLElement): ForgeHudHandle {
     setMeasureChipActive(active) {
       measureChip.dataset.active = active ? "true" : "false";
     },
+    onAlignClick(handler) { alignClick = handler; },
+    onDistributeClick(handler) { distributeClick = handler; },
+    setAlignToolbarVisible(visible) { alignEl.hidden = !visible; },
     dispose() {
       root.remove();
       measureChipContainer.remove();

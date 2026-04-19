@@ -479,6 +479,30 @@ try {
     );
   });
 
+  await step("Align Y Center pulls secondary selections to primary's Y", async () => {
+    const ids = await page.evaluate(() => window.__forgeTestPlaceAlignFixtures?.());
+    if (!ids || ids.length !== 3) {
+      throw new Error(`expected 3 test fixtures, got ${JSON.stringify(ids)}`);
+    }
+    await page.evaluate((picks) => window.__forgeTestSelect?.(picks), ids);
+    await page.waitForFunction(
+      (expected) => JSON.parse(window.render_game_to_text()).forge.selectedIds.length === expected,
+      3,
+      { timeout: 2000 },
+    );
+    await page.keyboard.press("Alt+KeyY");
+    const entries = await page.evaluate(
+      () => JSON.parse(window.render_game_to_text()).forge.selectedEntries,
+    );
+    if (entries.length !== 3) throw new Error(`expected 3 entries, got ${entries.length}`);
+    const primaryY = entries[0].position[1];
+    for (const e of entries) {
+      if (Math.abs(e.position[1] - primaryY) > 0.001) {
+        throw new Error(`expected Y ${primaryY}, got ${e.position[1]} for ${e.id}`);
+      }
+    }
+  });
+
   await step("Forge writes an autosave snapshot after edits", async () => {
     // Wait past the Forge autosave debounce, then capture the raw snapshot so a
     // later hub test can recreate the "tutorial + autosave banner + rerender"

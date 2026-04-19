@@ -2278,6 +2278,8 @@ export async function createGame(surface: HTMLElement): Promise<void> {
           history: forgeSession.getHistory(),
           activeTool: forgeSession.getActiveTool(),
           measure: forgeSession.getMeasure(),
+          selectedIds: forgeSession.getSelectedIds(),
+          selectedEntries: forgeSession.getSelectedEntries(),
         };
       })(),
     });
