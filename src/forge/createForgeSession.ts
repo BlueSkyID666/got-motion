@@ -20,6 +20,9 @@ import { saveForgeAutosave, clearForgeAutosave } from "./autosave";
 import { validateForgeLevel, type ForgeValidationResult } from "./validation";
 import { createHistoryController } from "./history";
 import { createHistoryPanel } from "./ui/historyPanel";
+import { createMeasureTool, type MeasureToolHandle } from "./tools/measureTool";
+import { createMeasureOverlay, type MeasureOverlayHandle } from "./ui/measureOverlay";
+import type { ToolContext } from "./tools/types";
 
 export type ForgeSubState = "build" | "play";
 
@@ -65,6 +68,8 @@ export interface ForgeSessionHandle {
   handleMouseMove(dxPx: number, dyPx: number): void;
   handlePointerLockChange(locked: boolean): void;
   handleLeftClick(modifiers?: { shiftKey?: boolean }): void;
+  handleForgePointerDown(event: MouseEvent): boolean;
+  handleForgePointerMove(event: MouseEvent): void;
   dispose(): void;
   getSubState(): ForgeSubState;
   getFlycamPosition(): { x: number; y: number; z: number };
@@ -85,6 +90,9 @@ export interface ForgeSessionHandle {
   saveBorrowedToLibrary(): void;
   getObjectCount(): number;
   getHistory(): { undo: readonly { label: string }[]; redo: readonly { label: string }[] };
+  getActiveTool(): "none" | "measure";
+  setActiveTool(id: "none" | "measure"): void;
+  getMeasure(): { a: [number, number, number]; b: [number, number, number]; distance: number } | null;
 }
 
 interface FlyInputState extends FlycamInput {}
@@ -131,6 +139,9 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
 
   let selection: InspectorSelection | null = null;
   let dirty = false;
+
+  let activeToolId: "none" | "measure" = "none";
+  let measureState: { a: [number, number, number]; b: [number, number, number]; distance: number } | null = null;
 
   const beforeUnloadHandler = (event: BeforeUnloadEvent): string | void => {
     if (dirty) {
@@ -190,6 +201,51 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
   const historyController = createHistoryController(commandStack);
   const historyPanel = createHistoryPanel(deps.hudHost, historyController);
   hud.onHistoryChipClick(() => historyPanel.toggle());
+
+  const measureTool: MeasureToolHandle = createMeasureTool(deps.scene);
+  const measureOverlay: MeasureOverlayHandle = createMeasureOverlay(deps.hudHost);
+  const unsubscribeMeasure = measureTool.onChange((state) => {
+    measureState = state;
+    measureOverlay.setState(state);
+  });
+
+  hud.onMeasureChipClick(() => {
+    const next: "none" | "measure" = activeToolId === "measure" ? "none" : "measure";
+    activeToolId = next;
+    hud.setMeasureChipActive(next === "measure");
+    if (next === "none") {
+      measureState = null;
+      measureOverlay.setState(null);
+    }
+  });
+
+  // Build a ToolContext that raycasts from client coordinates into the scene.
+  // Returns the first world-space hit point, or a point 20 units in front of
+  // the camera if nothing is hit.
+  function makeToolContext(): ToolContext {
+    return {
+      raycast(clientX: number, clientY: number): Vector3 {
+        const canvas = deps.renderer.domElement;
+        const rect = canvas.getBoundingClientRect();
+        const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+        const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
+        const raycaster = new Raycaster();
+        raycaster.setFromCamera(new Vector2(ndcX, ndcY), deps.camera);
+        const hits = raycaster.intersectObject(deps.scene, true);
+        if (hits.length > 0) {
+          return hits[0].point.clone();
+        }
+        // Fallback: 20 units in front of camera along ray
+        return raycaster.ray.origin.clone().addScaledVector(raycaster.ray.direction, 20);
+      },
+      // Measure tool reads raw world coordinates — the expectation is you're
+      // measuring actual geometry, not snapped placement targets. Grid snap lives
+      // on ghostPreview for object placement; the ruler intentionally bypasses it.
+      snap(point: Vector3): Vector3 {
+        return point;
+      },
+    };
+  }
 
   const inspector: InspectorHandle = createForgeInspector(deps.hudHost, {
     onFieldCommit: (collection, entryId, path, previousValue, nextValue) => {
@@ -782,6 +838,11 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
       return false;
     }
 
+    // Dispatch to the active tool first so it can consume (e.g. Escape clears measure)
+    if (activeToolId === "measure" && measureTool.onKeyDown(event)) {
+      return true;
+    }
+
     // These keys are active in both sub-states.
     switch (event.code) {
       case "Tab":
@@ -992,6 +1053,9 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
       palette.dispose();
       historyPanel.dispose();
       historyController.dispose();
+      unsubscribeMeasure();
+      measureOverlay.dispose();
+      measureTool.dispose();
       flycam.dispose();
       hud.dispose();
     },
@@ -1030,5 +1094,24 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
       return n;
     },
     getHistory: () => commandStack.getHistory(),
+    getActiveTool: () => activeToolId,
+    setActiveTool: (id) => {
+      if (activeToolId === id) return;
+      activeToolId = id;
+      hud.setMeasureChipActive(id === "measure");
+    },
+    getMeasure: () => measureState,
+    handleForgePointerDown(event: MouseEvent): boolean {
+      if (activeToolId === "measure") {
+        measureTool.onPointerDown(makeToolContext(), event.clientX, event.clientY);
+        return true;
+      }
+      return false;
+    },
+    handleForgePointerMove(event: MouseEvent): void {
+      if (activeToolId === "measure") {
+        measureTool.onPointerMove(makeToolContext(), event.clientX, event.clientY);
+      }
+    },
   };
 }

@@ -509,6 +509,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  z-index: 65;
 }
 
 .forge-hud__meter {
@@ -768,3 +769,64 @@
   pointer-events: auto;
 }
 .forge-hud__history-chip:hover { border-color: #4058ff; color: #e8ecf6; }
+
+/* ── Measure overlay ──────────────────────────────────────────────────────── */
+
+.forge-measure-overlay {
+  position: absolute;
+  top: 80px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(18, 21, 29, 0.9);
+  border: 1px solid #2a2f3d;
+  border-radius: 8px;
+  padding: 8px 14px;
+  color: #e8ecf6;
+  font-size: 13px;
+  z-index: 70;
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+}
+.forge-measure-overlay__primary {
+  font-size: 15px;
+  font-weight: 600;
+  color: #9ac1ff;
+}
+.forge-measure-overlay__axes {
+  display: flex;
+  gap: 10px;
+  font-size: 11px;
+  color: #c0c7da;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Measure HUD chip ─────────────────────────────────────────────────────── */
+
+/* The container is mounted directly on the hud host (outside .forge-hud) so
+   it can sit at z-index 65, above the palette (z-index 60) which uses
+   display:flex and stays visually present even when [hidden]. */
+.forge-hud__measure-chip-container {
+  position: absolute;
+  top: 100px;
+  left: 16px;
+  z-index: 65;
+  pointer-events: none;
+}
+.forge-hud__measure-chip {
+  background: rgba(18, 21, 29, 0.8);
+  border: 1px solid #2a2f3d;
+  border-radius: 6px;
+  color: #9ac1ff;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  padding: 4px 10px;
+  pointer-events: auto;
+}
+.forge-hud__measure-chip:hover { border-color: #4058ff; color: #e8ecf6; }
+.forge-hud__measure-chip[data-active="true"] {
+  background: #4058ff;
+  color: #fff;
+  border-color: #4058ff;
+}

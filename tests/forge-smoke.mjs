@@ -444,6 +444,41 @@ try {
     await page.keyboard.press("KeyH");
   });
 
+  await step("Measure tool reports distance between two canvas clicks", async () => {
+    await page.waitForSelector("[data-forge-measure-chip]", { timeout: 2000 });
+    await page.click("[data-forge-measure-chip]");
+    await page.waitForFunction(
+      () => JSON.parse(window.render_game_to_text()).forge.activeTool === "measure",
+      null,
+      { timeout: 2000 },
+    );
+
+    const canvas = await page.$("canvas");
+    const box = await canvas.boundingBox();
+    const y = box.y + box.height * 0.65;
+    await page.mouse.click(box.x + box.width * 0.40, y);
+    await page.waitForTimeout(80);
+    await page.mouse.click(box.x + box.width * 0.60, y);
+    await page.waitForTimeout(80);
+
+    const measure = await page.evaluate(
+      () => JSON.parse(window.render_game_to_text()).forge.measure,
+    );
+    if (!measure || typeof measure.distance !== "number" || measure.distance <= 0) {
+      throw new Error(`expected a positive distance, got ${JSON.stringify(measure)}`);
+    }
+    const overlayText = await page.textContent(".forge-measure-overlay");
+    if (!overlayText || !/Δ\s+\d+\.\d+/.test(overlayText)) {
+      throw new Error(`expected measure overlay text, got '${overlayText}'`);
+    }
+    await page.click("[data-forge-measure-chip]");
+    await page.waitForFunction(
+      () => JSON.parse(window.render_game_to_text()).forge.activeTool === "none",
+      null,
+      { timeout: 2000 },
+    );
+  });
+
   await step("Forge writes an autosave snapshot after edits", async () => {
     // Wait past the Forge autosave debounce, then capture the raw snapshot so a
     // later hub test can recreate the "tutorial + autosave banner + rerender"

@@ -10,6 +10,8 @@ export interface ForgeHudHandle {
   setDirty(dirty: boolean): void;
   setSelectionCount(count: number): void;
   onHistoryChipClick(handler: () => void): void;
+  onMeasureChipClick(handler: () => void): void;
+  setMeasureChipActive(active: boolean): void;
   dispose(): void;
 }
 
@@ -31,6 +33,14 @@ export function createForgeHud(host: HTMLElement): ForgeHudHandle {
   `;
   host.appendChild(root);
 
+  // Measure chip is mounted directly on host (not inside .forge-hud) so it
+  // can have a z-index above the palette (z-index 60) without being clipped
+  // by the forge-hud stacking context (z-index 40).
+  const measureChipContainer = document.createElement("div");
+  measureChipContainer.className = "forge-hud__measure-chip-container";
+  measureChipContainer.innerHTML = `<button type="button" class="forge-hud__measure-chip" data-forge-measure-chip>Measure</button>`;
+  host.appendChild(measureChipContainer);
+
   const crosshairEl = root.querySelector<HTMLElement>("[data-forge-crosshair]")!;
   const modeEl = root.querySelector<HTMLElement>("[data-forge-mode]")!;
   const messageEl = root.querySelector<HTMLElement>("[data-forge-message]")!;
@@ -38,6 +48,10 @@ export function createForgeHud(host: HTMLElement): ForgeHudHandle {
   const historyChip = root.querySelector<HTMLButtonElement>("[data-forge-history-chip]")!;
   let historyClick: (() => void) | null = null;
   historyChip.addEventListener("click", () => historyClick?.());
+
+  const measureChip = measureChipContainer.querySelector<HTMLButtonElement>("[data-forge-measure-chip]")!;
+  let measureClick: (() => void) | null = null;
+  measureChip.addEventListener("click", () => measureClick?.());
 
   return {
     setSubState(subState) {
@@ -85,8 +99,13 @@ export function createForgeHud(host: HTMLElement): ForgeHudHandle {
       }
     },
     onHistoryChipClick(handler) { historyClick = handler; },
+    onMeasureChipClick(handler) { measureClick = handler; },
+    setMeasureChipActive(active) {
+      measureChip.dataset.active = active ? "true" : "false";
+    },
     dispose() {
       root.remove();
+      measureChipContainer.remove();
     },
   };
 }

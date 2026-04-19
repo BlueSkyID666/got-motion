@@ -2276,6 +2276,8 @@ export async function createGame(surface: HTMLElement): Promise<void> {
           },
           objectCount: forgeSession.getObjectCount(),
           history: forgeSession.getHistory(),
+          activeTool: forgeSession.getActiveTool(),
+          measure: forgeSession.getMeasure(),
         };
       })(),
     });
@@ -2430,6 +2432,9 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     const session = forgeSession;
     if (!session) return;
 
+    // Active tool (e.g. measure) intercepts clicks first.
+    if (session.handleForgePointerDown(event)) return;
+
     const isLocked =
       document.pointerLockElement === rendererBundle.renderer.domElement;
 
@@ -2461,6 +2466,11 @@ export async function createGame(surface: HTMLElement): Promise<void> {
       return;
     }
     session.handleLeftClick({ shiftKey: event.shiftKey });
+  }
+
+  function handleForgeCanvasMouseMove(event: MouseEvent): void {
+    if (mode !== "forge") return;
+    forgeSession?.handleForgePointerMove(event);
   }
 
   function tryRequestPointerLock(): void {
@@ -2673,6 +2683,7 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     });
     forgeHub.mount(hudRoot!);
     rendererBundle.renderer.domElement.addEventListener("click", handleForgeCanvasClick);
+    rendererBundle.renderer.domElement.addEventListener("mousemove", handleForgeCanvasMouseMove);
     updateOverlay();
     updateHud();
   }
@@ -2742,6 +2753,7 @@ export async function createGame(surface: HTMLElement): Promise<void> {
 
   function fullExitForgeMode(): void {
     rendererBundle.renderer.domElement.removeEventListener("click", handleForgeCanvasClick);
+    rendererBundle.renderer.domElement.removeEventListener("mousemove", handleForgeCanvasMouseMove);
     if (document.pointerLockElement) document.exitPointerLock();
     forgeSession?.dispose();
     forgeSession = null;
