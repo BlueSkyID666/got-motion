@@ -26,6 +26,7 @@ export interface InspectorEvents {
     nextValue: unknown,
   ) => void;
   onDelete: (collection: CollectionKey, entryId: string) => void;
+  onSavePrefab: () => void;
 }
 
 export function createForgeInspector(host: HTMLElement, events: InspectorEvents): InspectorHandle {
@@ -35,6 +36,7 @@ export function createForgeInspector(host: HTMLElement, events: InspectorEvents)
   root.innerHTML = `
     <header class="forge-inspector__header">
       <h2 data-inspector-title>Inspector</h2>
+      <button type="button" data-inspector-save-prefab hidden>Save as Prefab…</button>
       <button type="button" data-inspector-delete hidden>Delete</button>
     </header>
     <div class="forge-inspector__fields" data-inspector-fields></div>
@@ -46,6 +48,7 @@ export function createForgeInspector(host: HTMLElement, events: InspectorEvents)
   const fieldsEl = root.querySelector<HTMLElement>("[data-inspector-fields]")!;
   const emptyEl = root.querySelector<HTMLElement>("[data-inspector-empty]")!;
   const deleteBtn = root.querySelector<HTMLButtonElement>("[data-inspector-delete]")!;
+  const savePrefabBtn = root.querySelector<HTMLButtonElement>("[data-inspector-save-prefab]")!;
 
   let current: InspectorSelection | null = null;
   let open = false;
@@ -56,10 +59,12 @@ export function createForgeInspector(host: HTMLElement, events: InspectorEvents)
       fieldsEl.innerHTML = "";
       emptyEl.hidden = false;
       deleteBtn.hidden = true;
+      savePrefabBtn.hidden = true;
       return;
     }
     emptyEl.hidden = true;
     deleteBtn.hidden = false;
+    savePrefabBtn.hidden = false;
     const schema = collectionSchemas[current.collection];
     titleEl.textContent = `${schema.label} — ${schema.getTitle(current.entry, 0)}`;
     fieldsEl.innerHTML = "";
@@ -186,6 +191,8 @@ export function createForgeInspector(host: HTMLElement, events: InspectorEvents)
     if (current) events.onDelete(current.collection, current.entry.id);
   });
 
+  savePrefabBtn.addEventListener("click", () => events.onSavePrefab());
+
   function openInspector(): void {
     if (open) return;
     open = true;
@@ -201,6 +208,7 @@ export function createForgeInspector(host: HTMLElement, events: InspectorEvents)
   return {
     setSelection(next) {
       current = next;
+      savePrefabBtn.hidden = next === null;
       render();
     },
     open: openInspector,

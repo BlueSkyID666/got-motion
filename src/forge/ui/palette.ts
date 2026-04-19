@@ -7,10 +7,12 @@ export interface PaletteHandle {
   isOpen(): boolean;
   containsElement(target: EventTarget | null): boolean;
   dispose(): void;
+  refreshUserPrefabs(): void;
 }
 
 export interface PaletteEvents {
-  onPick: (collection: CollectionKey) => void;
+  onPickCollection: (collection: CollectionKey) => void;
+  onPickUserPrefab: (id: string) => void;
 }
 
 interface PaletteCategory {
@@ -35,7 +37,11 @@ for (const key of collectionOrder) {
   }
 }
 
-export function createForgePalette(host: HTMLElement, events: PaletteEvents): PaletteHandle {
+export function createForgePalette(
+  host: HTMLElement,
+  events: PaletteEvents,
+  getUserPrefabs: () => Array<{ id: string; name: string; subCategory: string }>,
+): PaletteHandle {
   const root = document.createElement("aside");
   root.className = "forge-palette";
   root.hidden = true;
@@ -76,17 +82,17 @@ export function createForgePalette(host: HTMLElement, events: PaletteEvents): Pa
     })),
   );
 
-  function pick(collection: CollectionKey): void {
-    events.onPick(collection);
-  }
-
   function renderList(query: string): void {
     const trimmed = query.trim().toLowerCase();
     const matches = trimmed
       ? allItems.filter((item) => item.label.toLowerCase().includes(trimmed))
       : allItems;
 
-    if (matches.length === 0) {
+    const prefabList = getUserPrefabs().filter((p) =>
+      trimmed === "" || p.name.toLowerCase().includes(trimmed),
+    );
+
+    if (matches.length === 0 && prefabList.length === 0) {
       listEl.innerHTML = `<p class="forge-palette__empty">No matches for "${escapeHtml(trimmed)}"</p>`;
       return;
     }
@@ -112,15 +118,34 @@ export function createForgePalette(host: HTMLElement, events: PaletteEvents): Pa
         `</section>`,
       );
     }
+    if (prefabList.length > 0) {
+      html.push(
+        `<section class="forge-palette__group">`,
+        `<h3 class="forge-palette__group-label">My Prefabs</h3>`,
+        `<ul class="forge-palette__items">`,
+        ...prefabList.map(
+          (p) =>
+            `<li><button type="button" class="forge-palette__item" data-user-prefab-id="${escapeHtml(p.id)}">${escapeHtml(p.name)}${p.subCategory ? ` <span class='forge-palette__sub'>${escapeHtml(p.subCategory)}</span>` : ""}</button></li>`,
+        ),
+        `</ul>`,
+        `</section>`,
+      );
+    }
     listEl.innerHTML = html.join("");
   }
 
   // Event delegation on the list so we don't rebind every render
   listEl.addEventListener("click", (event) => {
     const target = event.target as HTMLElement | null;
-    const button = target?.closest<HTMLElement>("[data-collection]");
-    if (!button) return;
-    pick(button.dataset.collection as CollectionKey);
+    const collectionBtn = target?.closest<HTMLElement>("[data-collection]");
+    if (collectionBtn) {
+      events.onPickCollection(collectionBtn.dataset.collection as CollectionKey);
+      return;
+    }
+    const prefabBtn = target?.closest<HTMLElement>("[data-user-prefab-id]");
+    if (prefabBtn) {
+      events.onPickUserPrefab(prefabBtn.dataset.userPrefabId!);
+    }
   });
 
   searchEl.addEventListener("input", () => renderList(searchEl.value));
@@ -128,10 +153,22 @@ export function createForgePalette(host: HTMLElement, events: PaletteEvents): Pa
   // Enter on the search input picks the first visible match
   searchEl.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
-      const first = listEl.querySelector<HTMLElement>("[data-collection]");
+      const firstCollection = listEl.querySelector<HTMLElement>("[data-collection]");
+      const firstPrefab = listEl.querySelector<HTMLElement>("[data-user-prefab-id]");
+      // Pick the FIRST visible, prioritizing whichever appears earliest in source order.
+      const first =
+        firstCollection && firstPrefab
+          ? (firstCollection.compareDocumentPosition(firstPrefab) & Node.DOCUMENT_POSITION_FOLLOWING
+              ? firstCollection
+              : firstPrefab)
+          : (firstCollection ?? firstPrefab);
       if (first) {
         event.preventDefault();
-        pick(first.dataset.collection as CollectionKey);
+        if (first.dataset.collection) {
+          events.onPickCollection(first.dataset.collection as CollectionKey);
+        } else if (first.dataset.userPrefabId) {
+          events.onPickUserPrefab(first.dataset.userPrefabId);
+        }
       }
     }
   });
@@ -171,6 +208,9 @@ export function createForgePalette(host: HTMLElement, events: PaletteEvents): Pa
       return target instanceof Node && root.contains(target);
     },
     dispose: () => root.remove(),
+    refreshUserPrefabs() {
+      renderList(searchEl.value);
+    },
   };
 }
 

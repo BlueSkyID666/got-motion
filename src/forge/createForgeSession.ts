@@ -9,7 +9,7 @@ import { deserializeSerializedLevel, cloneSerializedLevel, validateSerializedLev
 import type { WorldVisuals } from "../render/objects/createWorldVisuals";
 import { createFlycam, type FlycamInput } from "./flycam";
 import { createForgeHud } from "./ui/hud";
-import { createCommandStack, type CommandStackHandle, type ForgeCommand, createSetPropertyCommand, createDeleteCommand, createPlaceCommand, createCompositeCommand, createMoveMultipleCommand } from "./commands";
+import { createCommandStack, type CommandStackHandle, type ForgeCommand, createSetPropertyCommand, createDeleteCommand, createPlaceCommand, createCompositeCommand, createMoveMultipleCommand, createPlaceMultipleCommand } from "./commands";
 import { computeAlign, computeDistribute, type AlignTarget } from "./tools/alignActions";
 import { createPlacement } from "./placement";
 import { createGhostPreview } from "./ghostPreview";
@@ -24,6 +24,13 @@ import { createHistoryPanel } from "./ui/historyPanel";
 import { createMeasureTool, type MeasureToolHandle } from "./tools/measureTool";
 import { createMeasureOverlay, type MeasureOverlayHandle } from "./ui/measureOverlay";
 import type { ToolContext } from "./tools/types";
+import {
+  createUserPrefabLibrary,
+  buildPrefabFromSelection,
+  instantiatePrefab,
+  type SelectionSlice,
+} from "./prefabs/userLibrary";
+import { showSavePrefabDialog } from "./ui/savePrefabDialog";
 
 export type ForgeSubState = "build" | "play";
 
@@ -101,6 +108,7 @@ export interface ForgeSessionHandle {
     position: [number, number, number];
     size?: [number, number, number];
   }>;
+  getUserPrefabs(): Array<{ id: string; name: string; subCategory: string; entryCount: number }>;
 }
 
 interface FlyInputState extends FlycamInput {}
@@ -134,6 +142,7 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
   const flycam = createFlycam(deps.camera);
   const hud = createForgeHud(deps.hudHost);
   const library = createForgeLibrary();
+  const userPrefabLibrary = createUserPrefabLibrary();
 
   let subState: ForgeSubState = "build";
   let openEntryId: string | null = deps.openEntryId ?? null;
@@ -227,6 +236,10 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
       measureState = null;
       measureOverlay.setState(null);
     }
+    if (next === "measure" && armedUserPrefabId) {
+      armedUserPrefabId = null;
+      hud.setMessage(null);
+    }
   });
 
   // Wire align + distribute toolbar callbacks (registered after gatherAlignTargets
@@ -273,6 +286,7 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
       );
       // refreshSelectionFromLevel is called by commandStack onChange above
     },
+    onSavePrefab: () => openSavePrefabDialog(),
     onDelete: (collection, entryId) => {
       // Build the full list of entries to delete: the primary + every secondary
       // selection that still resolves to a real entry. One composite command so
@@ -307,8 +321,55 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
 
   const placement = createPlacement();
   const ghostPreview = createGhostPreview(deps.scene);
+
+  let armedUserPrefabId: string | null = null;
+
+  function armUserPrefabPlacement(id: string): void {
+    if (activeToolId === "measure") {
+      activeToolId = "none";
+      hud.setMeasureChipActive(false);
+    }
+    armedUserPrefabId = id;
+    palette.close();
+    hud.setMessage("Click in the world to place prefab");
+  }
+
+  function openSavePrefabDialog(): void {
+    const slices: SelectionSlice[] = [];
+    if (selection) slices.push({ collection: selection.collection as CollectionKey, entry: selection.entry });
+    for (const s of secondarySelections) {
+      slices.push({ collection: s.collection as CollectionKey, entry: s.entry });
+    }
+    if (slices.length === 0) return;
+
+    // Dry-run to surface the teleporter-link-drop warning.
+    const preview = buildPrefabFromSelection(slices, {
+      id: "__preview__",
+      name: "__preview__",
+      subCategory: "",
+      description: "",
+    });
+
+    showSavePrefabDialog(deps.hudHost, {
+      defaultName: `Prefab ${userPrefabLibrary.listIndex().length + 1}`,
+      entryCount: slices.length,
+      droppedTeleporterLinks: preview.droppedTeleporterLinks,
+      onCancel: () => { /* no-op */ },
+      onSubmit: ({ name, subCategory, description }) => {
+        const { prefab } = buildPrefabFromSelection(slices, {
+          id: `pfb-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+          name,
+          subCategory,
+          description,
+        });
+        userPrefabLibrary.save(prefab);
+        palette.refreshUserPrefabs();
+      },
+    });
+  }
+
   const palette = createForgePalette(deps.hudHost, {
-    onPick: (collection) => {
+    onPickCollection: (collection) => {
       placement.armPlacement({ collection });
       ghostPreview.setIntent(collection, currentSerialized);
       palette.close();
@@ -317,7 +378,8 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
         `${collection} · Click place · Wheel push/pull · G snap · F recenter · Esc cancel`,
       );
     },
-  });
+    onPickUserPrefab: (id) => armUserPrefabPlacement(id),
+  }, () => userPrefabLibrary.listIndex());
 
   // 3D transform gizmo. Attaches to the selected object's scene mesh. Mutates
   // the mesh directly during a drag; on drag-end the mesh's final transform
@@ -1048,6 +1110,11 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
         }
         return false;
       case "Escape":
+        if (armedUserPrefabId) {
+          armedUserPrefabId = null;
+          hud.setMessage(null);
+          return true;
+        }
         if (palette.isOpen()) {
           palette.close();
           return true;
@@ -1172,6 +1239,7 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
           return e ? { collection: p.collection as CollectionKey, entry: e } : null;
         })
         .filter((s): s is InspectorSelection => s !== null);
+      inspector.open();
       inspector.setSelection(selection);
       refreshSelectionCountHud();
     };
@@ -1274,9 +1342,31 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
       }
       return out;
     },
+    getUserPrefabs: () => userPrefabLibrary.listIndex(),
     handleForgePointerDown(event: MouseEvent): boolean {
       if (activeToolId === "measure") {
         measureTool.onPointerDown(makeToolContext(), event.clientX, event.clientY);
+        return true;
+      }
+      if (armedUserPrefabId) {
+        const prefab = userPrefabLibrary.load(armedUserPrefabId);
+        if (!prefab) { armedUserPrefabId = null; return false; }
+        const hit = makeToolContext().raycast(event.clientX, event.clientY);
+        const anchor: [number, number, number] = [hit.x, hit.y, hit.z];
+        const level = commandStack.getLevel() as any;
+        const lengths = {} as Record<CollectionKey, number>;
+        for (const k of FORGE_COLLECTION_KEYS) {
+          lengths[k as CollectionKey] = Array.isArray(level[k]) ? (level[k] as unknown[]).length : 0;
+        }
+        const { entries } = instantiatePrefab(prefab, anchor, lengths);
+        commandStack.apply(
+          createPlaceMultipleCommand({
+            label: `Place prefab ${prefab.name}`,
+            entries,
+          }),
+        );
+        armedUserPrefabId = null;
+        hud.setMessage(null);
         return true;
       }
       return false;

@@ -873,3 +873,77 @@
   border-color: #4058ff;
   color: #e8ecf6;
 }
+
+.forge-save-prefab-dialog {
+  position: fixed;
+  inset: 0;
+  background: rgba(4, 6, 10, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2000;
+  backdrop-filter: blur(4px);
+  pointer-events: auto;
+}
+.forge-save-prefab-dialog__card {
+  width: min(420px, calc(100% - 48px));
+  background: #12151d;
+  border: 1px solid #2a2f3d;
+  border-radius: 12px;
+  padding: 20px;
+  color: #e8ecf6;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.forge-save-prefab-dialog__card h2 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  letter-spacing: 0.05em;
+}
+.forge-save-prefab-dialog__card label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: #9ac1ff;
+}
+.forge-save-prefab-dialog__card input,
+.forge-save-prefab-dialog__card textarea {
+  background: #1a1e29;
+  border: 1px solid #2a2f3d;
+  border-radius: 5px;
+  color: #e8ecf6;
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 8px;
+  resize: vertical;
+}
+.forge-save-prefab-dialog__meta {
+  font-size: 11px;
+  color: #c0c7da;
+  margin: 0;
+}
+.forge-save-prefab-dialog__warn { color: #ffb347; }
+.forge-save-prefab-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.forge-save-prefab-dialog__ghost {
+  background: transparent;
+  border: 1px solid #2a2f3d;
+  color: #7a8098;
+  border-radius: 5px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+.forge-save-prefab-dialog__primary {
+  background: #4058ff;
+  border: 1px solid #4058ff;
+  color: #fff;
+  border-radius: 5px;
+  padding: 6px 14px;
+  cursor: pointer;
+  font-weight: 600;
+}

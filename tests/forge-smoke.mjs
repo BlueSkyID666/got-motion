@@ -503,6 +503,46 @@ try {
     }
   });
 
+  await step("Save selection as user prefab, then place it from the palette", async () => {
+    const ids = await page.evaluate(() =>
+      window.__forgeTestPlaceAlignFixtures?.().slice(0, 2),
+    );
+    if (!ids || ids.length !== 2) throw new Error("need 2 fixtures for prefab test");
+    await page.evaluate((picks) => window.__forgeTestSelect?.(picks), ids);
+
+    await page.waitForSelector("[data-inspector-save-prefab]", { timeout: 2000 });
+    await page.click("[data-inspector-save-prefab]");
+
+    await page.waitForSelector(".forge-save-prefab-dialog", { timeout: 2000 });
+    await page.fill(".forge-save-prefab-dialog input[name='name']", "smoke-L-pair");
+    await page.click(".forge-save-prefab-dialog [data-save-prefab-submit]");
+
+    await page.waitForFunction(
+      () => JSON.parse(window.render_game_to_text()).forge.userPrefabs.length === 1,
+      null,
+      { timeout: 2000 },
+    );
+
+    const beforeCount = await page.evaluate(
+      () => JSON.parse(window.render_game_to_text()).forge.objectCount,
+    );
+    await page.keyboard.press("KeyQ");
+    await page.waitForSelector(".forge-palette:not([hidden])", { timeout: 2000 });
+    await page.fill(".forge-palette__search", "smoke-L-pair");
+    await page.keyboard.press("Enter");
+    const canvas = await page.$("canvas");
+    const box = await canvas.boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await page.waitForTimeout(120);
+
+    const afterCount = await page.evaluate(
+      () => JSON.parse(window.render_game_to_text()).forge.objectCount,
+    );
+    if (afterCount !== beforeCount + 2) {
+      throw new Error(`expected placement of 2 prefab entries, count went ${beforeCount} → ${afterCount}`);
+    }
+  });
+
   await step("Forge writes an autosave snapshot after edits", async () => {
     // Wait past the Forge autosave debounce, then capture the raw snapshot so a
     // later hub test can recreate the "tutorial + autosave banner + rerender"
