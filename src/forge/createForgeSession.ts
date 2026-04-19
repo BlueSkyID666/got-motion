@@ -18,6 +18,8 @@ import type { CollectionKey } from "../shared/objectSchema";
 import { createForgeLibrary, captureThumbnailFromCanvas } from "./library";
 import { saveForgeAutosave, clearForgeAutosave } from "./autosave";
 import { validateForgeLevel, type ForgeValidationResult } from "./validation";
+import { createHistoryController } from "./history";
+import { createHistoryPanel } from "./ui/historyPanel";
 
 export type ForgeSubState = "build" | "play";
 
@@ -48,6 +50,14 @@ export interface ForgeSessionDeps {
   borrowedFromCommunity?: boolean;
 }
 
+export const FORGE_COLLECTION_KEYS = [
+  "platforms", "movingPlatforms", "pickups", "powerups", "timeBonuses",
+  "bumpers", "trapdoors", "fans", "pulseBeacons", "teleporters",
+  "boostPads", "flowVolumes", "hazards", "movingHazards", "checkpoints",
+  "eggs", "magnets",
+] as const;
+export type ForgeCollectionKey = typeof FORGE_COLLECTION_KEYS[number];
+
 export interface ForgeSessionHandle {
   update(deltaSeconds: number): void;
   handleKeyDown(event: KeyboardEvent): boolean;
@@ -73,6 +83,8 @@ export interface ForgeSessionHandle {
   hasArmedPlacement(): boolean;
   isBorrowedFromCommunity(): boolean;
   saveBorrowedToLibrary(): void;
+  getObjectCount(): number;
+  getHistory(): { undo: readonly { label: string }[]; redo: readonly { label: string }[] };
 }
 
 interface FlyInputState extends FlycamInput {}
@@ -171,8 +183,13 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
       hud.setComplexity(computeComplexity(nextSerialized));
       hud.setUndoDepth(commandStack.undoDepth(), commandStack.redoDepth());
       hud.setDirty(dirty);
+      historyController.emit();
     },
   );
+
+  const historyController = createHistoryController(commandStack);
+  const historyPanel = createHistoryPanel(deps.hudHost, historyController);
+  hud.onHistoryChipClick(() => historyPanel.toggle());
 
   const inspector: InspectorHandle = createForgeInspector(deps.hudHost, {
     onFieldCommit: (collection, entryId, path, previousValue, nextValue) => {
@@ -840,6 +857,10 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
         if (inspector.isOpen()) inspector.close();
         else inspector.open();
         return true;
+      case "KeyH":
+        if (palette.isOpen()) return false;
+        historyPanel.toggle();
+        return true;
       case "Digit1":
         gizmo.setMode("translate" satisfies TransformMode);
         return true;
@@ -969,6 +990,8 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
       gizmo.dispose();
       inspector.dispose();
       palette.dispose();
+      historyPanel.dispose();
+      historyController.dispose();
       flycam.dispose();
       hud.dispose();
     },
@@ -997,5 +1020,15 @@ export function createForgeSession(deps: ForgeSessionDeps): ForgeSessionHandle {
     hasArmedPlacement: () => placement.getIntent() !== null,
     isBorrowedFromCommunity: () => isBorrowed,
     saveBorrowedToLibrary,
+    getObjectCount: () => {
+      const level = commandStack.getLevel() as any;
+      let n = 0;
+      for (const key of FORGE_COLLECTION_KEYS) {
+        const arr = level[key];
+        if (Array.isArray(arr)) n += arr.length;
+      }
+      return n;
+    },
+    getHistory: () => commandStack.getHistory(),
   };
 }

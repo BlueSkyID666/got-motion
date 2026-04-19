@@ -9,6 +9,7 @@ export interface ForgeHudHandle {
   setUndoDepth(undo: number, redo: number): void;
   setDirty(dirty: boolean): void;
   setSelectionCount(count: number): void;
+  onHistoryChipClick(handler: () => void): void;
   dispose(): void;
 }
 
@@ -23,6 +24,7 @@ export function createForgeHud(host: HTMLElement): ForgeHudHandle {
     <div class="forge-hud__meters">
       <div class="forge-hud__meter" data-forge-complexity>0 objects</div>
       <div class="forge-hud__meter" data-forge-undo>Undo: 0</div>
+      <button type="button" class="forge-hud__history-chip" data-forge-history-chip>History</button>
       <div class="forge-hud__meter" data-forge-selection hidden>Selected: 0</div>
       <div class="forge-hud__meter" data-forge-dirty hidden>Unsaved</div>
     </div>
@@ -33,6 +35,9 @@ export function createForgeHud(host: HTMLElement): ForgeHudHandle {
   const modeEl = root.querySelector<HTMLElement>("[data-forge-mode]")!;
   const messageEl = root.querySelector<HTMLElement>("[data-forge-message]")!;
   const warningEl = root.querySelector<HTMLElement>("[data-forge-warning]")!;
+  const historyChip = root.querySelector<HTMLButtonElement>("[data-forge-history-chip]")!;
+  let historyClick: (() => void) | null = null;
+  historyChip.addEventListener("click", () => historyClick?.());
 
   return {
     setSubState(subState) {
@@ -79,6 +84,7 @@ export function createForgeHud(host: HTMLElement): ForgeHudHandle {
         el.hidden = true;
       }
     },
+    onHistoryChipClick(handler) { historyClick = handler; },
     dispose() {
       root.remove();
     },

@@ -2274,6 +2274,8 @@ export async function createGame(surface: HTMLElement): Promise<void> {
           library: {
             entryCount: createForgeLibrary().listEntries().length,
           },
+          objectCount: forgeSession.getObjectCount(),
+          history: forgeSession.getHistory(),
         };
       })(),
     });

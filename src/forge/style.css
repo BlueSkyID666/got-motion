@@ -668,3 +668,103 @@
   background: #5a70ff !important;
   border-color: #5a70ff !important;
 }
+
+/* ── History scrubber panel ───────────────────────────────────────────────── */
+
+.forge-history {
+  position: absolute;
+  top: 80px;
+  right: 16px;
+  width: 260px;
+  max-height: calc(100vh - 160px);
+  background: rgba(18, 21, 29, 0.92);
+  border: 1px solid #2a2f3d;
+  border-radius: 10px;
+  color: #e8ecf6;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  z-index: 70;
+  backdrop-filter: blur(4px);
+  pointer-events: auto;
+}
+.forge-history[hidden] { display: none; }
+.forge-history__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-bottom: 1px solid #22252f;
+}
+.forge-history__header h2 {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #9ac1ff;
+}
+.forge-history__close {
+  background: none;
+  border: none;
+  color: #7a8098;
+  cursor: pointer;
+  font-size: 16px;
+}
+.forge-history__rows {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+.forge-history__row {
+  background: transparent;
+  border: none;
+  color: #c0c7da;
+  text-align: left;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.forge-history__row[data-side="redo"] { color: #7a8098; }
+.forge-history__row:hover { background: rgba(64, 88, 255, 0.15); color: #e8ecf6; }
+.forge-history__current {
+  padding: 4px 12px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: #4058ff;
+  text-align: center;
+  border-top: 1px dashed #2a2f3d;
+  border-bottom: 1px dashed #2a2f3d;
+  margin: 2px 0;
+}
+.forge-history__footer {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 12px;
+  border-top: 1px solid #22252f;
+  font-size: 10px;
+  color: #7a8098;
+}
+.forge-history__footer kbd {
+  background: #1a1e29;
+  border: 1px solid #2a2f3d;
+  border-radius: 3px;
+  padding: 1px 4px;
+}
+
+/* ── History HUD chip ─────────────────────────────────────────────────────── */
+
+.forge-hud__history-chip {
+  background: rgba(18, 21, 29, 0.8);
+  border: 1px solid #2a2f3d;
+  border-radius: 6px;
+  color: #9ac1ff;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  padding: 4px 10px;
+  pointer-events: auto;
+}
+.forge-hud__history-chip:hover { border-color: #4058ff; color: #e8ecf6; }

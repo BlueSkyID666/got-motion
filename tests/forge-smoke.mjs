@@ -368,6 +368,82 @@ try {
     );
   });
 
+  await step("History scrubber jumps to earlier and later states", async () => {
+    // Ensure build mode. If we're in play (from the previous step), Tab back.
+    const mode = await page.evaluate(
+      () => JSON.parse(window.render_game_to_text()).forge.subState,
+    );
+    if (mode === "play") await page.keyboard.press("Tab");
+    await page.waitForFunction(
+      () => JSON.parse(window.render_game_to_text()).forge.subState === "build",
+      null,
+      { timeout: 3000 },
+    );
+
+    const before = await page.evaluate(
+      () => JSON.parse(window.render_game_to_text()).forge.objectCount,
+    );
+
+    // Place three platforms via the palette's Enter-picks-first flow.
+    for (let i = 0; i < 3; i++) {
+      await page.keyboard.press("KeyQ");
+      await page.waitForSelector(".forge-palette:not([hidden])", { timeout: 2000 });
+      await page.keyboard.type("platform");
+      await page.keyboard.press("Enter");
+      // Ghost preview arms; a canvas click places the object.
+      const canvas = await page.$("canvas");
+      const box = await canvas.boundingBox();
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      // Small wait for the command to flush.
+      await page.waitForTimeout(80);
+    }
+
+    const afterPlace = await page.evaluate(
+      () => JSON.parse(window.render_game_to_text()).forge.objectCount,
+    );
+    if (afterPlace !== before + 3) {
+      throw new Error(`expected ${before + 3} after placing 3 platforms, got ${afterPlace}`);
+    }
+
+    // Open the scrubber with H.
+    await page.keyboard.press("KeyH");
+    await page.waitForSelector(".forge-history", { timeout: 2000 });
+
+
+    // Click the row 3 steps back (the first of the 3 platforms placed above).
+    await page.evaluate(() => {
+      const rows = Array.from(document.querySelectorAll(".forge-history__row"));
+      // undoRows are rendered most-recent-first: [0]=offset-1, [1]=offset-2, [2]=offset-3, ...
+      // We placed exactly 3 platforms in this step, so offset=-3 jumps to `before`.
+      const undoRows = rows.filter((r) => r.dataset.side === "undo");
+      const threeBack = undoRows.find((r) => r.dataset.offset === "-3");
+      (threeBack ?? undoRows[undoRows.length - 1]).click();
+    });
+
+    await page.waitForFunction(
+      (expected) => JSON.parse(window.render_game_to_text()).forge.objectCount === expected,
+      before,
+      { timeout: 2000 },
+    );
+
+    // Click the tail redo row — restore all three.
+    await page.evaluate(() => {
+      const rows = Array.from(document.querySelectorAll(".forge-history__row"));
+      const redoRows = rows.filter((r) => r.dataset.side === "redo");
+      const newest = redoRows[redoRows.length - 1];
+      newest.click();
+    });
+
+    await page.waitForFunction(
+      (expected) => JSON.parse(window.render_game_to_text()).forge.objectCount === expected,
+      before + 3,
+      { timeout: 2000 },
+    );
+
+    // Close the scrubber.
+    await page.keyboard.press("KeyH");
+  });
+
   await step("Forge writes an autosave snapshot after edits", async () => {
     // Wait past the Forge autosave debounce, then capture the raw snapshot so a
     // later hub test can recreate the "tutorial + autosave banner + rerender"
