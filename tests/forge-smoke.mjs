@@ -559,8 +559,14 @@ try {
   await step("Ctrl+S persists the current session to the forge library", async () => {
     // Forge auto-prompts for a name via window.prompt() on first save. Stub it
     // so the test is non-interactive and the save goes through deterministically.
+    // Also blur any focused input (the prefab step may have left the palette
+    // search input focused) so the Ctrl+S shortcut reaches the session handler
+    // instead of being swallowed by the input.
     await page.evaluate(() => {
       window.prompt = () => "smoke-test-saved-level";
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
     });
     const before = await page.evaluate(
       () => JSON.parse(window.render_game_to_text()).forge.library.entryCount,

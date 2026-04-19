@@ -39,7 +39,7 @@
 
 .forge-hud__message {
   position: absolute;
-  bottom: 24px;
+  bottom: 96px;
   left: 50%;
   transform: translateX(-50%);
   padding: 8px 16px;
