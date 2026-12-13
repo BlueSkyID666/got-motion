@@ -1,5 +1,5 @@
 name: Open Source Health Check
-description: Checks a repository for 13 open-source essentials, such as a license, contributing guide, CI and security policy, and suggests free tools for each gap.
+description: Checks a repository for 14 open-source essentials, such as a license, contributing guide, CI, code scanning and security policy, and suggests free tools for each gap.
 author: jhando95
 branding:
   icon: check-circle
