@@ -5,7 +5,7 @@ Notable changes to the directory and its tooling. Individual entries added or re
 ## Unreleased
 
 ### Added
-- The Open Source Toolkit directory: 85 open-source tools in 12 categories, from licensing and documentation to security, releases and funding.
+- The Open Source Toolkit directory: 78 open-source tools in 12 categories, from licensing and documentation to security, releases and funding.
 - Data in `data/*.yml`, validated in CI, generating the README list and `site/data.json`.
 - A searchable website for GitHub Pages, with category filters, sorting and star counts.
 - A weekly check of every entry against the GitHub API, reported in an issue.

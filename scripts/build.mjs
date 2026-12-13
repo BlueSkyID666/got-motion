@@ -46,10 +46,11 @@ export function replaceSection(readme, generated) {
 export function renderData(directory) {
   return {
     categories: directory.categories,
-    entries: listEntries(directory).map(({ name, repo, url, description, category }) => ({
+    entries: listEntries(directory).map(({ name, repo, url, license, description, category }) => ({
       name,
       repo,
       ...(url ? { url } : {}),
+      ...(license ? { license } : {}),
       description,
       category,
     })),

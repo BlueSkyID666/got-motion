@@ -6,7 +6,7 @@
   url: https://aider.chat
   description: AI pair programming in the terminal that edits files in your git repository and commits the changes.
 - name: OpenHands
-  repo: All-Hands-AI/OpenHands
+  repo: OpenHands/OpenHands
   description: An open platform for AI software development agents that can modify code, run commands and browse.
 - name: Continue
   repo: continuedev/continue

@@ -9,7 +9,7 @@ By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 A tool belongs in the directory when **all** of these are true:
 
 1. **It helps people make or maintain open-source software.** Libraries used *inside* a product (a web framework, a database) don't belong; tools that help run a project do (docs, CI, licensing, releases, security, community, funding).
-2. **It is open source.** It has an [OSI-approved license](https://opensource.org/licenses) and its source is on GitHub. Free hosted services count when the service itself is open source (for example Read the Docs).
+2. **It is open source.** It has an [OSI-approved license](https://opensource.org/licenses) (or a public-domain dedication such as CC0) and its source is on GitHub. Free hosted services count when the service itself is open source (for example Read the Docs).
 3. **It is maintained.** Commits in the last two years, not archived, and it works today.
 4. **It is useful beyond one project.** Others can adopt it without special access.
 
@@ -26,6 +26,8 @@ Preference goes to tools that are free for open-source projects, well documented
      url: https://example.org                # optional: the project's own website, if it has one
      description: Drafts release notes from merged pull requests as they land.
    ```
+
+   Add `license: <SPDX id>` only when GitHub shows no license for the repository (for example when it has several license files) and you have read the license yourself.
 
 3. Write the description as **one sentence that says what the tool does**: 20–140 characters, starting with a capital letter and ending with a period. Leave out praise ("best", "awesome", "blazing").
 4. Run `npm install` once, then `npm run build`. It checks your entry and regenerates the list in `README.md`. Commit both files.

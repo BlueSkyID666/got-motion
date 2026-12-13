@@ -23,7 +23,3 @@
 - name: markdownlint
   repo: DavidAnson/markdownlint
   description: A linter for Markdown files, with rules for consistent style.
-- name: EditorConfig
-  repo: editorconfig/editorconfig
-  url: https://editorconfig.org
-  description: A file format that keeps indentation and line endings consistent across editors.

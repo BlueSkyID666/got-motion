@@ -28,16 +28,16 @@ Starting an open-source project means choosing a license, writing docs, setting 
 
 ## Contents
 
-- [Getting started](#getting-started) (4)
-- [Licensing and compliance](#licensing-and-compliance) (7)
+- [Getting started](#getting-started) (2)
+- [Licensing and compliance](#licensing-and-compliance) (6)
 - [Documentation](#documentation) (12)
-- [Community and contributors](#community-and-contributors) (8)
+- [Community and contributors](#community-and-contributors) (7)
 - [CI and automation](#ci-and-automation) (7)
-- [Code quality](#code-quality) (8)
+- [Code quality](#code-quality) (7)
 - [Testing](#testing) (6)
 - [Releases and versioning](#releases-and-versioning) (8)
-- [Security and supply chain](#security-and-supply-chain) (14)
-- [Project health and metrics](#project-health-and-metrics) (5)
+- [Security and supply chain](#security-and-supply-chain) (13)
+- [Project health and metrics](#project-health-and-metrics) (4)
 - [Funding and sustainability](#funding-and-sustainability) (2)
 - [AI coding assistants](#ai-coding-assistants) (4)
 
@@ -47,15 +47,12 @@ Guides and starting points for people new to open source, as maintainers or cont
 
 - [Open Source Guides](https://opensource.guide) ([source](https://github.com/github/opensource.guide)): Community-written guides on starting, growing, funding and leading an open-source project.
 - [First Contributions](https://github.com/firstcontributions/first-contributions): A hands-on walkthrough for making a first pull request, with a repository to practice on.
-- [Awesome for Beginners](https://github.com/MunGell/awesome-for-beginners): Projects that welcome new contributors, grouped by language, with links to beginner-friendly issues.
-- [Repolinter](https://github.com/todogroup/repolinter): Checks a repository for the files and settings a healthy open-source project should have.
 
 ## Licensing and compliance
 
 Choose a license, label files with it, and check what your dependencies allow.
 
 - [choosealicense.com](https://choosealicense.com) ([source](https://github.com/github/choosealicense.com)): Plain-language help for picking an open-source license, with the full text of each one.
-- [SPDX License List Data](https://github.com/spdx/license-list-data): The official SPDX license list in machine-readable formats, for tools that need license identifiers.
 - [REUSE](https://github.com/fsfe/reuse-tool): Adds and checks copyright and license information in every file, following the REUSE specification.
 - [Licensee](https://github.com/licensee/licensee): Detects which license a project uses from its files; the engine behind GitHub's license detection.
 - [ScanCode Toolkit](https://github.com/aboutcode-org/scancode-toolkit): Scans code for licenses, copyrights and package information, and reports what it finds.
@@ -66,7 +63,7 @@ Choose a license, label files with it, and check what your dependencies allow.
 
 Build docs sites, API references and books, and keep the writing consistent.
 
-- [Docusaurus](https://docusaurus.io) ([source](https://github.com/facebook/docusaurus)): Builds documentation websites from Markdown and React, with versioning, search and translations.
+- [Docusaurus](https://docusaurus.io) ([source](https://github.com/meta/docusaurus)): Builds documentation websites from Markdown and React, with versioning, search and translations.
 - [MkDocs](https://www.mkdocs.org) ([source](https://github.com/mkdocs/mkdocs)): A static site generator for project documentation written in Markdown.
 - [Material for MkDocs](https://github.com/squidfunk/mkdocs-material): A full-featured documentation theme for MkDocs, with search, navigation and many extensions.
 - [Sphinx](https://www.sphinx-doc.org) ([source](https://github.com/sphinx-doc/sphinx)): The documentation generator used by Python and many other projects, with cross-references and API docs.
@@ -77,14 +74,13 @@ Build docs sites, API references and books, and keep the writing consistent.
 - [Jekyll](https://jekyllrb.com) ([source](https://github.com/jekyll/jekyll)): The static site generator behind GitHub Pages.
 - [Read the Docs](https://about.readthedocs.com) ([source](https://github.com/readthedocs/readthedocs.org)): Builds, versions and hosts documentation for every commit; free for open-source projects.
 - [TypeDoc](https://typedoc.org) ([source](https://github.com/TypeStrong/typedoc)): Generates API reference documentation from TypeScript source and comments.
-- [Vale](https://vale.sh) ([source](https://github.com/errata-ai/vale)): A prose linter that checks documentation against a style guide you choose or write.
+- [Vale](https://vale.sh) ([source](https://github.com/vale-cli/vale)): A prose linter that checks documentation against a style guide you choose or write.
 
 ## Community and contributors
 
 Welcome contributors, credit them, and keep issues and discussions healthy.
 
-- [All Contributors](https://allcontributors.org) ([source](https://github.com/all-contributors/all-contributors)): A specification and bot for crediting every kind of contribution, not only code.
-- [Contributor Covenant](https://www.contributor-covenant.org) ([source](https://github.com/EthicalSource/contributor_covenant)): The most widely used code of conduct for open-source communities.
+- [All Contributors](https://allcontributors.org) ([source](https://github.com/all-contributors/allcontributors.org)): A specification and bot for crediting every kind of contribution, not only code.
 - [Probot](https://probot.github.io) ([source](https://github.com/probot/probot)): A framework for building GitHub Apps that automate and improve your workflow.
 - [Stale](https://github.com/actions/stale): A GitHub Action that labels and closes inactive issues and pull requests.
 - [Labeler](https://github.com/actions/labeler): A GitHub Action that labels pull requests based on the files they change.
@@ -115,7 +111,6 @@ Linters, formatters and spell checkers that catch problems before review.
 - [Ruff](https://docs.astral.sh/ruff) ([source](https://github.com/astral-sh/ruff)): A very fast Python linter and formatter.
 - [codespell](https://github.com/codespell-project/codespell): Finds common misspellings in source code and documentation.
 - [markdownlint](https://github.com/DavidAnson/markdownlint): A linter for Markdown files, with rules for consistent style.
-- [EditorConfig](https://editorconfig.org) ([source](https://github.com/editorconfig/editorconfig)): A file format that keeps indentation and line endings consistent across editors.
 
 ## Testing
 
@@ -155,7 +150,6 @@ Find vulnerabilities and leaked secrets, sign releases, and show users how the p
 - [TruffleHog](https://github.com/trufflesecurity/trufflehog): Finds leaked credentials and checks whether they are still live.
 - [Harden-Runner](https://github.com/step-security/harden-runner): Monitors and restricts network and file activity in GitHub Actions runners.
 - [Sigstore Cosign](https://www.sigstore.dev) ([source](https://github.com/sigstore/cosign)): Signs and verifies release artifacts and container images, without managing your own keys.
-- [SLSA GitHub Generator](https://slsa.dev) ([source](https://github.com/slsa-framework/slsa-github-generator)): Produces signed SLSA provenance for artifacts built in GitHub Actions.
 - [in-toto](https://in-toto.io) ([source](https://github.com/in-toto/in-toto)): A framework for securing every step of the software supply chain, from source to release.
 - [Syft](https://github.com/anchore/syft): Generates a software bill of materials (SBOM) from container images and file systems.
 - [Grype](https://github.com/anchore/grype): A vulnerability scanner for container images, file systems and SBOMs.
@@ -165,7 +159,6 @@ Find vulnerabilities and leaked secrets, sign releases, and show users how the p
 Measure how a project and its community are doing, and show it.
 
 - [Shields.io](https://shields.io) ([source](https://github.com/badges/shields)): Badges for READMEs showing build status, versions, downloads and much more.
-- [CHAOSS Augur](https://github.com/chaoss/augur): Collects and analyzes data about open-source communities to measure their health.
 - [GrimoireLab](https://chaoss.github.io/grimoirelab) ([source](https://github.com/chaoss/grimoirelab)): A toolset for software development analytics across git, issues, mailing lists and chat.
 - [Criticality Score](https://github.com/ossf/criticality_score): Estimates how critical an open-source project is to the ecosystem, to help focus support.
 - [Libraries.io](https://libraries.io) ([source](https://github.com/librariesio/libraries.io)): Tracks open-source packages across many package managers, and who depends on them.
@@ -183,7 +176,7 @@ Open-source agents and assistants that help write, review and maintain code.
 
 - [Codex CLI](https://github.com/openai/codex): OpenAI's open-source coding agent that runs in your terminal.
 - [Aider](https://aider.chat) ([source](https://github.com/Aider-AI/aider)): AI pair programming in the terminal that edits files in your git repository and commits the changes.
-- [OpenHands](https://github.com/All-Hands-AI/OpenHands): An open platform for AI software development agents that can modify code, run commands and browse.
+- [OpenHands](https://github.com/OpenHands/OpenHands): An open platform for AI software development agents that can modify code, run commands and browse.
 - [Continue](https://continue.dev) ([source](https://github.com/continuedev/continue)): Open-source AI code assistance in VS Code and JetBrains, with the models you choose.
 
 <!-- directory:end -->

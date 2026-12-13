@@ -5,9 +5,3 @@
 - name: First Contributions
   repo: firstcontributions/first-contributions
   description: A hands-on walkthrough for making a first pull request, with a repository to practice on.
-- name: Awesome for Beginners
-  repo: MunGell/awesome-for-beginners
-  description: Projects that welcome new contributors, grouped by language, with links to beginner-friendly issues.
-- name: Repolinter
-  repo: todogroup/repolinter
-  description: Checks a repository for the files and settings a healthy open-source project should have.

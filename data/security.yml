@@ -35,12 +35,9 @@
   repo: sigstore/cosign
   url: https://www.sigstore.dev
   description: Signs and verifies release artifacts and container images, without managing your own keys.
-- name: SLSA GitHub Generator
-  repo: slsa-framework/slsa-github-generator
-  url: https://slsa.dev
-  description: Produces signed SLSA provenance for artifacts built in GitHub Actions.
 - name: in-toto
   repo: in-toto/in-toto
+  license: Apache-2.0
   url: https://in-toto.io
   description: A framework for securing every step of the software supply chain, from source to release.
 - name: Syft

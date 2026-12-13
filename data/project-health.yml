@@ -2,9 +2,6 @@
   repo: badges/shields
   url: https://shields.io
   description: Badges for READMEs showing build status, versions, downloads and much more.
-- name: CHAOSS Augur
-  repo: chaoss/augur
-  description: Collects and analyzes data about open-source communities to measure their health.
 - name: GrimoireLab
   repo: chaoss/grimoirelab
   url: https://chaoss.github.io/grimoirelab

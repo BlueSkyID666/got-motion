@@ -25,20 +25,26 @@ export function classify(entry, repo, now = new Date()) {
   if (repo.full_name.toLowerCase() !== entry.repo.toLowerCase()) {
     findings.push({ level: "warning", message: `repository moved to ${repo.full_name}` });
   }
-  const license = repo.license?.spdx_id;
-  if (!license || license === "NOASSERTION") {
-    findings.push({ level: "warning", message: "GitHub detects no open-source license" });
+  // Some projects have licenses GitHub can't classify (several license files,
+  // or extra text). Entries can then state the license they checked by hand.
+  if (!detectedLicense(repo) && !entry.license) {
+    findings.push({ level: "warning", message: "GitHub detects no open-source license; add `license:` if you have checked it" });
   }
   const days = Math.floor((now.getTime() - new Date(repo.pushed_at).getTime()) / 86_400_000);
   if (days > STALE_AFTER_DAYS) findings.push({ level: "warning", message: `no commits for ${days} days` });
   return findings;
 }
 
-export function statsFor(repo) {
+function detectedLicense(repo) {
+  const id = repo.license?.spdx_id;
+  return id && id !== "NOASSERTION" ? id : null;
+}
+
+export function statsFor(repo, entry = {}) {
   return {
     stars: repo.stargazers_count,
     pushedAt: repo.pushed_at,
-    license: repo.license?.spdx_id ?? null,
+    license: detectedLicense(repo) ?? entry.license ?? null,
     archived: repo.archived,
   };
 }
@@ -100,7 +106,7 @@ async function main() {
     try {
       const repo = await fetchRepo(entry.repo, token);
       results.push({ entry, findings: classify(entry, repo) });
-      if (repo) stats[entry.repo] = statsFor(repo);
+      if (repo) stats[entry.repo] = statsFor(repo, entry);
     } catch (error) {
       // Rate limits and outages: report it, keep checking the rest.
       results.push({ entry, findings: [{ level: "error", message: `could not check: ${error.message}` }] });

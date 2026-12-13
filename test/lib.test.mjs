@@ -19,6 +19,7 @@ function directory(overrides = {}) {
 test("a well-formed entry and directory have no problems", () => {
   assert.deepEqual(validateEntry(good), []);
   assert.deepEqual(validateEntry({ ...good, url: "https://example.org" }), []);
+  assert.deepEqual(validateEntry({ ...good, license: "Apache-2.0 AND CC-BY-4.0" }), []);
   assert.deepEqual(validateDirectory(directory()), []);
 });
 
@@ -28,6 +29,7 @@ test("entry fields are checked with messages a contributor can act on", () => {
     [{ ...good, repo: "https://github.com/a/b" }, /owner\/name/],
     [{ ...good, url: "http://example.org" }, /https/],
     [{ ...good, url: "https://github.com/a/b" }, /leave it out/],
+    [{ ...good, license: "MIT license" }, /SPDX/],
     [{ ...good, description: "Too short." }, /20–140 characters/],
     [{ ...good, description: "drafts release notes from merged pull requests." }, /capital/],
     [{ ...good, description: "Drafts release notes from merged pull requests" }, /period/],

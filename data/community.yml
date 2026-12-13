@@ -1,11 +1,7 @@
 - name: All Contributors
-  repo: all-contributors/all-contributors
+  repo: all-contributors/allcontributors.org
   url: https://allcontributors.org
   description: A specification and bot for crediting every kind of contribution, not only code.
-- name: Contributor Covenant
-  repo: EthicalSource/contributor_covenant
-  url: https://www.contributor-covenant.org
-  description: The most widely used code of conduct for open-source communities.
 - name: Probot
   repo: probot/probot
   url: https://probot.github.io

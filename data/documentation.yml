@@ -1,5 +1,5 @@
 - name: Docusaurus
-  repo: facebook/docusaurus
+  repo: meta/docusaurus
   url: https://docusaurus.io
   description: Builds documentation websites from Markdown and React, with versioning, search and translations.
 - name: MkDocs
@@ -11,6 +11,7 @@
   description: A full-featured documentation theme for MkDocs, with search, navigation and many extensions.
 - name: Sphinx
   repo: sphinx-doc/sphinx
+  license: BSD-2-Clause
   url: https://www.sphinx-doc.org
   description: The documentation generator used by Python and many other projects, with cross-references and API docs.
 - name: mdBook
@@ -41,6 +42,6 @@
   url: https://typedoc.org
   description: Generates API reference documentation from TypeScript source and comments.
 - name: Vale
-  repo: errata-ai/vale
+  repo: vale-cli/vale
   url: https://vale.sh
   description: A prose linter that checks documentation against a style guide you choose or write.

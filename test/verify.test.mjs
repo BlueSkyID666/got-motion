@@ -28,13 +28,14 @@ test("each problem is reported", () => {
   assert.deepEqual(messages, [
     "repository is archived",
     "repository moved to new-owner/tool",
-    "GitHub detects no open-source license",
+    "GitHub detects no open-source license; add `license:` if you have checked it",
     `no commits for ${STALE_AFTER_DAYS + 10} days`,
   ]);
   assert.deepEqual(
     classify(entry, { ...healthy, license: null }, now).map((finding) => finding.message),
-    ["GitHub detects no open-source license"],
+    ["GitHub detects no open-source license; add `license:` if you have checked it"],
   );
+  assert.deepEqual(classify({ ...entry, license: "BSD-2-Clause" }, { ...healthy, license: { spdx_id: "NOASSERTION" } }, now), []);
 });
 
 test("the report lists only entries with findings", () => {
@@ -55,4 +56,5 @@ test("the report lists only entries with findings", () => {
 
 test("stats keep what the website shows", () => {
   assert.deepEqual(statsFor(healthy), { stars: 1234, pushedAt: "2026-05-01T00:00:00Z", license: "MIT", archived: false });
+  assert.equal(statsFor({ ...healthy, license: null }, { license: "CC0-1.0" }).license, "CC0-1.0");
 });

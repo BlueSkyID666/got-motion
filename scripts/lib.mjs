@@ -3,7 +3,8 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { parse } from "yaml";
 
-const ENTRY_KEYS = new Set(["name", "repo", "url", "description"]);
+const ENTRY_KEYS = new Set(["name", "repo", "url", "license", "description"]);
+const LICENSE_PATTERN = /^[A-Za-z0-9.+-]+( (AND|OR|WITH) [A-Za-z0-9.+-]+)*$/;
 const CATEGORY_KEYS = new Set(["id", "title", "description"]);
 const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -111,6 +112,10 @@ export function validateEntry(entry) {
     }
     if (url && url.protocol !== "https:") problems.push("url must start with https://");
     if (url && url.hostname === "github.com") problems.push("url is for a project website; leave it out when it would be the GitHub repo");
+  }
+
+  if (entry.license !== undefined && (typeof entry.license !== "string" || !LICENSE_PATTERN.test(entry.license))) {
+    problems.push('license must be an SPDX identifier, like "Apache-2.0" or "GPL-3.0-or-later"');
   }
 
   const description = entry.description;
