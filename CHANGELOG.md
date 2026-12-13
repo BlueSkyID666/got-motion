@@ -26,7 +26,7 @@ This is the first versioned release. It includes a 12-route campaign with medals
 
 ### Fixed
 - The Forge palette now really closes. `.forge-palette` set `display: flex`, which overrides the `hidden` attribute, so after closing it a 288 px panel stayed over the top-left of the level. A smoke step now fails if any `[hidden]` element is still on screen.
-- The Forge smoke test waits for each result (palette closed, object placed, measurement taken, autosave written) instead of sleeping fixed times, and `SMOKE_CPU_THROTTLE=10` runs it on a slowed-down CPU. GitHub runners render Forge at about 400 ms a frame in software, which had made it fail intermittently.
+- The Forge smoke test waits for each result (palette closed, object placed, measurement taken, autosave written) instead of sleeping fixed times, and `SMOKE_SLOW_FRAME_MS=600` (or `SMOKE_CPU_THROTTLE=10`) reproduces a slow runner locally. GitHub runners render Forge at 400–600 ms a frame in software, which had made it fail intermittently; it now passes with 1.2 s frames.
 - The title menu fits on 1280×720 and 1366×768 screens. The layout reserved 11rem for a banner that is hidden while the menu is open, which pushed Settings and Quit off-screen. A smoke step now checks every menu entry is visible at 720p.
 - `window.advanceTime` now simulates Forge's Play mode too, using the same rule as real-time frames. Before, Forge Play froze when driven by tests.
 - Smoke tests wait for the game to report `ready` before interacting, and the real-time Forge marble step waits for movement instead of sleeping a fixed 400 ms. Both had made CI fail intermittently on slow runners.

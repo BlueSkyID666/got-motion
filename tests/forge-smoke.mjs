@@ -17,7 +17,7 @@ const URL = `http://127.0.0.1:${PORT}/`;
 // Deadline for things that happen on the next animation frame, such as the
 // palette focusing its search box. It only guards against hangs: software
 // WebGL on CI runners can take most of a second per frame in Forge.
-const FRAME_WAIT_MS = 5000;
+const FRAME_WAIT_MS = 15_000;
 
 const results = [];
 async function step(name, fn) {
@@ -54,6 +54,23 @@ try {
   const page = await context.newPage();
   // SMOKE_CPU_THROTTLE=6 slows the page down like a small CI runner, to
   // check that no step depends on how fast frames arrive.
+  // SMOKE_SLOW_FRAME_MS=600 makes every animation frame take that long, like
+  // software WebGL on a GitHub runner, which CPU throttling alone can't reach.
+  const slowFrameMs = Number(process.env.SMOKE_SLOW_FRAME_MS ?? 0);
+  if (slowFrameMs > 0) {
+    await page.addInitScript((ms) => {
+      const raf = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (callback) =>
+        raf((time) => {
+          const end = performance.now() + ms;
+          while (performance.now() < end) {
+            // Busy-wait to stretch the frame.
+          }
+          callback(time);
+        });
+    }, slowFrameMs);
+    console.log(`(frames slowed to ${slowFrameMs} ms)`);
+  }
   const throttle = Number(process.env.SMOKE_CPU_THROTTLE ?? 0);
   if (throttle > 1) {
     const cdp = await context.newCDPSession(page);
@@ -335,18 +352,20 @@ try {
       const s = JSON.parse(window.render_game_to_text());
       return { x: s.player.x, y: s.player.y, z: s.player.z };
     });
-    // Hold W until the marble has clearly moved. This step runs in real time,
-    // and on slow CI machines frames can be long enough that a fixed 400 ms
-    // hold covers very little game time, so wait on the result instead.
+    // Hold W until the marble has moved. This step runs in real time, and the
+    // game clamps each frame's time step, so on a slow CI machine (~600 ms a
+    // frame) 10 s of wall time is only about 1 s of game time. Any clear
+    // movement proves the input path works; exact distances are checked
+    // deterministically in the advanceTime step below.
     await page.keyboard.down("KeyW");
     try {
       await page.waitForFunction(
         (start) => {
           const p = JSON.parse(window.render_game_to_text()).player;
-          return Math.hypot(p.x - start.x, p.z - start.z) > 0.5;
+          return Math.hypot(p.x - start.x, p.z - start.z) > 0.1;
         },
         before,
-        { timeout: 10_000 },
+        { timeout: 15_000 },
       );
     } catch {
       const after = await readState();
