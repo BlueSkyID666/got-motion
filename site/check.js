@@ -1,6 +1,7 @@
 // The "Check your project" page: gathers signals from the GitHub API, runs the
 // checks in health.js and shows which tools from the directory close each gap.
-import { evaluate, needsOwnerDefaults, parseRepo, pathsFrom, recommend, renderReport } from "./health.js";
+import { evaluate, parseRepo, recommend, renderReport } from "./health.js";
+import { gatherSignals } from "./signals.js";
 
 const API = "https://api.github.com";
 const SITE = new URL("./", location.href).href;
@@ -24,42 +25,6 @@ async function github(path, { optional = false } = {}) {
     throw new CheckError(`GitHub's limit for checks from your network is used up. Try again after ${reset.toLocaleTimeString()}.`);
   }
   throw new CheckError(`GitHub answered ${response.status}. Try again in a moment.`);
-}
-
-/**
- * Lowercase paths at the root of a repository, in .github/ (recursive) and in
- * docs/: up to three requests. Null if the repository or ref doesn't exist.
- */
-async function repoPaths(name, ref) {
-  const root = await github(`/repos/${name}/git/trees/${encodeURIComponent(ref)}`, { optional: true });
-  if (!root) return null;
-  const subtree = (dir) => root.tree.find((entry) => entry.type === "tree" && entry.path.toLowerCase() === dir);
-  const dotGithub = subtree(".github");
-  const docs = subtree("docs");
-  const [githubTree, docsTree] = await Promise.all([
-    dotGithub ? github(`/repos/${name}/git/trees/${dotGithub.sha}?recursive=1`, { optional: true }) : null,
-    docs ? github(`/repos/${name}/git/trees/${docs.sha}`, { optional: true }) : null,
-  ]);
-  return new Set([
-    ...pathsFrom(root.tree),
-    ...pathsFrom(githubTree?.tree ?? [], ".github/"),
-    ...pathsFrom(docsTree?.tree ?? [], "docs/"),
-  ]);
-}
-
-async function gatherSignals(fullName) {
-  const repo = await github(`/repos/${fullName}`);
-  const [paths, releases] = await Promise.all([
-    repoPaths(repo.full_name, repo.default_branch),
-    github(`/repos/${repo.full_name}/releases?per_page=1`, { optional: true }),
-  ]);
-  const signals = { repo, paths: paths ?? new Set(), releases: releases?.length ?? 0 };
-  // Community health files can come from the owner's .github repository.
-  if (needsOwnerDefaults(signals)) {
-    const ownerPaths = await repoPaths(`${repo.owner.login}/.github`, "HEAD");
-    if (ownerPaths) signals.ownerPaths = ownerPaths;
-  }
-  return signals;
 }
 
 function el(tag, props = {}, ...children) {
@@ -169,7 +134,7 @@ async function run(input) {
   els.status.textContent = `Checking ${fullName}…`;
   els.report.replaceChildren();
   try {
-    const [signals, data] = await Promise.all([gatherSignals(fullName), dataPromise]);
+    const [signals, data] = await Promise.all([gatherSignals(github, fullName), dataPromise]);
     const evaluation = evaluate(signals);
     render(signals, evaluation, data.entries);
     els.status.textContent = "";
