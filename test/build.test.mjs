@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { anchor, END, renderData, renderMarkdown, replaceSection, START } from "../scripts/build.mjs";
+import { anchor, END, renderData, renderMarkdown, replaceSection, START, toLf } from "../scripts/build.mjs";
 
 const directory = {
   categories: [{ id: "docs", title: "Documentation & guides", description: "Write docs." }],
@@ -41,6 +41,12 @@ test("replaces only the generated section and is stable", () => {
   assert.equal(once, `# Title\n\nIntro\n\n${START}\n\nNEW\n\n${END}\n\nOutro\n`);
   assert.equal(replaceSection(once, "NEW"), once);
   assert.throws(() => replaceSection("# No markers", "NEW"), /markers/);
+});
+
+test("a README checked out with CRLF line endings still matches", () => {
+  const lf = replaceSection(`# Title\n\n${START}\n${END}\n`, "NEW");
+  const crlf = lf.replace(/\n/g, "\r\n");
+  assert.equal(replaceSection(toLf(crlf), "NEW"), lf);
 });
 
 test("data.json lists entries with their category", () => {

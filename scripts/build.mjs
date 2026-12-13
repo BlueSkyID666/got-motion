@@ -34,6 +34,16 @@ export function anchor(title) {
     .replace(/ /g, "-");
 }
 
+/**
+ * Git on Windows can check files out with CRLF line endings. Compare and write
+ * with LF only, so the check gives the same answer on every platform.
+ */
+export const toLf = (text) => text.replace(/\r\n/g, "\n");
+
+export async function readReadme(readmePath) {
+  return toLf(await readFile(readmePath, "utf8"));
+}
+
 export function replaceSection(readme, generated) {
   const start = readme.indexOf(START);
   const end = readme.indexOf(END);
@@ -68,7 +78,7 @@ async function main() {
   }
 
   const readmePath = path.join(root, "README.md");
-  const readme = await readFile(readmePath, "utf8");
+  const readme = await readReadme(readmePath);
   const updated = replaceSection(readme, renderMarkdown(directory));
   const total = listEntries(directory).length;
 
