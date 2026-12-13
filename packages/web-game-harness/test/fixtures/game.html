@@ -1,0 +1,74 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Harness fixture game</title>
+    <link rel="icon" href="data:," />
+    <style>
+      body { margin: 0; background: #111; }
+      canvas { display: block; width: 400px; height: 300px; }
+    </style>
+  </head>
+  <body>
+    <canvas width="400" height="300"></canvas>
+    <script type="module">
+      import { createFixedStepLoop, installGameHooks } from "/dist/index.js";
+
+      // A dot that moves 120 px/s with arrow keys or WASD, jumps with Space,
+      // and remembers where the canvas was last clicked. Origin is the canvas
+      // top-left; +x is right and +y is down.
+      const canvas = document.querySelector("canvas");
+      const ctx = canvas.getContext("2d");
+      const held = new Set();
+      const state = { mode: "playing", player: { x: 100, y: 150, vy: 0, grounded: true }, lastClick: null, ticks: 0 };
+
+      window.addEventListener("keydown", (event) => {
+        held.add(event.code);
+        if (event.code === "KeyX") console.error("fixture: X pressed");
+        if (event.code === "KeyP") state.mode = state.mode === "playing" ? "paused" : "playing";
+      });
+      window.addEventListener("keyup", (event) => held.delete(event.code));
+      canvas.addEventListener("mousedown", (event) => {
+        const rect = canvas.getBoundingClientRect();
+        state.lastClick = { x: Math.round(event.clientX - rect.left), y: Math.round(event.clientY - rect.top) };
+      });
+
+      const loop = createFixedStepLoop({
+        manual: new URLSearchParams(location.search).has("test"),
+        update(dt) {
+          if (state.mode !== "playing") return;
+          state.ticks += 1;
+          const p = state.player;
+          const dir = (held.has("ArrowRight") || held.has("KeyD") ? 1 : 0) - (held.has("ArrowLeft") || held.has("KeyA") ? 1 : 0);
+          p.x += dir * 120 * dt;
+          if (held.has("Space") && p.grounded) { p.vy = -300; p.grounded = false; }
+          if (!p.grounded) {
+            p.vy += 900 * dt;
+            p.y += p.vy * dt;
+            if (p.y >= 150) { p.y = 150; p.vy = 0; p.grounded = true; }
+          }
+        },
+        render() {
+          ctx.fillStyle = "#223";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.fillStyle = "#4cf";
+          ctx.beginPath();
+          ctx.arc(state.player.x, state.player.y, 10, 0, Math.PI * 2);
+          ctx.fill();
+        },
+      });
+
+      installGameHooks({
+        loop,
+        getState: () => ({
+          coordinates: "origin top-left, +x right, +y down, pixels",
+          mode: state.mode,
+          player: { x: +state.player.x.toFixed(3), y: +state.player.y.toFixed(3), grounded: state.player.grounded },
+          lastClick: state.lastClick,
+          ticks: state.ticks,
+        }),
+      });
+      loop.start();
+    </script>
+  </body>
+</html>

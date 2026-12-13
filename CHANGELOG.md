@@ -9,6 +9,8 @@ For the detailed day-by-day history, see [docs/DEVLOG.md](./docs/DEVLOG.md).
 This is the first versioned release. It includes a 12-route campaign with medals, ghosts, skins, and power-ups, the Forge in-game editor and the standalone level editor, optional Supabase-backed community levels, and a PWA deployment to GitHub Pages. It also includes the repository cleanup below.
 
 ### Added
+- **`web-game-harness`** (`packages/web-game-harness`), a reusable, separately published library for deterministic browser-game testing. It ships browser hooks, a fixed-step loop, a Playwright API, and a CLI compatible with Codex's former `develop-web-game` client. It has its own test suite of 39 tests, which use a real browser.
+- The game's smoke tests now use `web-game-harness` for server startup, browser launch, state reads and pointer-lock handling.
 - MIT license, contributing guide, code of conduct, security policy, and issue/PR templates.
 - CI workflow that type-checks, builds, and runs the browser smoke tests on every push and pull request.
 - Dependabot updates for npm packages and GitHub Actions.

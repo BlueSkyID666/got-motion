@@ -12,6 +12,10 @@ Built with [Three.js](https://threejs.org/) for rendering, [Rapier](https://rapi
 
 ![Gameplay screenshot of the Bounce Foundry route](./docs/images/gameplay.png)
 
+## Packages
+
+This repository also publishes **[`web-game-harness`](./packages/web-game-harness)**, a library for deterministic, agent-friendly testing of browser games. It grew out of Got Motion's test suite. It supports the `render_game_to_text()` / `advanceTime(ms)` convention used by Codex's former `develop-web-game` skill, and the game's own smoke tests run on it.
+
 ## Features
 
 - **12-route campaign** across difficulty chapters, with bronze/silver/gold medal targets, unlocks, and a practice mode with checkpoint reloads.
@@ -65,7 +69,8 @@ The standalone level editor runs with `npm run editor` (http://127.0.0.1:5173/ed
 | `npm run typecheck` | Type-check with `tsc` |
 | `npm run build` | Type-check and produce a production build in `dist/` |
 | `npm run preview:game` | Serve the production build locally |
-| `npm test` | Run the browser smoke tests (needs `npm run build` first) |
+| `npm test` | Build and test `web-game-harness`, then run the game's browser smoke tests (needs `npm run build` first) |
+| `npm run test:harness` | Test the `web-game-harness` package only |
 | `npm run verify:community` | Read-only check of your Supabase setup |
 
 ### Tests
@@ -80,7 +85,7 @@ npm test
 
 To use a Chromium that's already installed, set `CHROMIUM_PATH=/path/to/chromium`.
 
-The game exposes `window.render_game_to_text()` (a JSON snapshot of game state) and `window.advanceTime(ms)` (deterministic stepping), which make scripted browser testing straightforward.
+The game exposes `window.render_game_to_text()` (a JSON snapshot of game state) and `window.advanceTime(ms)` (deterministic stepping). The tests drive these hooks through [`web-game-harness`](./packages/web-game-harness), which also handles server startup and browser launch.
 
 ## Project Structure
 
@@ -97,6 +102,8 @@ src/
   shared/             Code shared by both editors
   community/          Optional Supabase-backed level sharing
   audio/              Procedural audio
+packages/
+  web-game-harness/   Reusable game-testing library (published to npm separately)
 supabase/migrations/  Database schema for Community
 tests/                Playwright smoke tests
 docs/                 Design specs, implementation plans, and the development log

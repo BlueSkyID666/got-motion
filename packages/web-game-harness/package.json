@@ -1,0 +1,80 @@
+{
+  "name": "web-game-harness",
+  "version": "0.1.0",
+  "description": "Deterministic, agent-friendly testing for browser games: expose render_game_to_text/advanceTime from your game and drive it from Playwright or the CLI.",
+  "license": "MIT",
+  "author": "Jeff Handorff",
+  "homepage": "https://github.com/jhando95/got-motion/tree/main/packages/web-game-harness#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jhando95/got-motion.git",
+    "directory": "packages/web-game-harness"
+  },
+  "bugs": {
+    "url": "https://github.com/jhando95/got-motion/issues"
+  },
+  "keywords": [
+    "game",
+    "testing",
+    "playwright",
+    "deterministic",
+    "e2e",
+    "canvas",
+    "webgl",
+    "ai-agents",
+    "codex",
+    "render_game_to_text",
+    "advanceTime"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./actions": {
+      "types": "./dist/actions.d.ts",
+      "default": "./dist/actions.js"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "default": "./dist/server.js"
+    },
+    "./playwright": {
+      "types": "./dist/playwright.d.ts",
+      "default": "./dist/playwright.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "web-game-harness": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node -e \"require('fs').chmodSync('dist/cli.js',0o755)\"",
+    "test": "node --test --test-concurrency=1 \"test/*.test.mjs\"",
+    "prepublishOnly": "npm run build && npm test"
+  },
+  "peerDependencies": {
+    "playwright": ">=1.40.0"
+  },
+  "peerDependenciesMeta": {
+    "playwright": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "playwright": "^1.59.1",
+    "typescript": "~6.0.2"
+  }
+}

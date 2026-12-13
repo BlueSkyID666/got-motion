@@ -2004,3 +2004,11 @@ Level editor roadmap
 - Final polish commit `fix(forge): lift status-message chip above align toolbar + blur focused input before Ctrl+S smoke` (`aadcb26`) — addresses the two items flagged in the final review that blocked push. Message chip moved from `bottom: 24px` to `bottom: 96px` to clear the align toolbar's footprint. Smoke test now explicitly blurs any focused input before Ctrl+S so the shortcut reaches the session handler instead of being swallowed by a stuck palette search input.
 - Verification at HEAD (`aadcb26`): `npx tsc --noEmit` clean; `npm run test:smoke` 21/21 PASS (original 17 steps + 4 new steps: history scrubber, measure, align, prefab).
 - Still on local `main`, 8 commits ahead of `origin/main`. User decision pending on push (will auto-deploy the PWA).
+
+2026-12-13
+- Prepared the repository for open source: MIT license, contributing guide, code of conduct, security policy, issue/PR templates, Dependabot, and a CI workflow that builds and runs the browser smoke tests.
+- Fixed two smoke-test problems that only showed up outside a dev machine. The Forge Measure step failed when an earlier canvas click left the pointer locked. Server readiness never matched in CI because forced colour output split the text `Local:` apart.
+- Extracted the testing approach into a reusable package, `packages/web-game-harness`. It implements the `render_game_to_text` / `advanceTime` convention from Codex's former `develop-web-game` skill: browser hooks, a fixed-step loop with a manual start mode, a Playwright API, and a CLI that accepts the original client's flags but can press any key. It has 39 tests (unit plus real-browser tests against a fixture game). The game's smoke tests now run on it.
+- Found while dogfooding the CLI on Got Motion: `stop()` didn't end servers started through a shell (the CLI hung), which is now fixed and tested. Also found: real-time frames could run between a key press and the first `advanceTime`, which led to the `manual` start mode.
+- Game quirk worth fixing later: title-menu confirms only take effect after the overlay re-renders on real-time frames, so menu navigation driven purely by `advanceTime` doesn't progress. Gameplay itself is deterministic.
+

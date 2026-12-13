@@ -8,6 +8,7 @@ Thanks for your interest in improving Got Motion! Bug reports, level designs, ga
 - **Suggest a feature or level idea:** open a feature request issue.
 - **Submit a level:** build a route in Forge or the standalone editor, export it as `.level.json`, and open a pull request that adds it to `src/game/content/serialized/levels/`.
 - **Send code:** for anything bigger than a small fix, open an issue first so we can agree on the approach.
+- **Improve `web-game-harness`:** the testing library in `packages/web-game-harness` is useful beyond this game. Bug reports from other games are especially welcome.
 
 ## Development setup
 
@@ -28,7 +29,7 @@ npx playwright install chromium   # first time only
 npm test           # browser smoke tests against the build
 ```
 
-CI runs the same checks on every pull request.
+`npm test` builds and tests the `web-game-harness` package first, then runs the game's smoke tests. CI runs the same checks on every pull request.
 
 ## Guidelines
 

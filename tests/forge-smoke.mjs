@@ -6,53 +6,13 @@
 //
 // Run: `npm run test:smoke`
 // Requires: `npm run build` to have produced dist/, and Playwright chromium
-// installed (`npx playwright install chromium`).
+// installed (`npx playwright install chromium`). Server startup and browser
+// launch come from the web-game-harness package in packages/.
 
-import { chromium } from "playwright";
-import { spawn } from "node:child_process";
+import { connectGame, launchBrowser, startServer } from "web-game-harness/playwright";
 
 const PORT = process.env.SMOKE_PORT ? Number(process.env.SMOKE_PORT) : 4185;
 const URL = `http://127.0.0.1:${PORT}/`;
-
-function startPreviewServer() {
-  return new Promise((resolve, reject) => {
-    const proc = spawn(
-      "npx",
-      ["vite", "preview", "--port", String(PORT), "--host", "127.0.0.1", "--strictPort"],
-      { stdio: ["ignore", "pipe", "pipe"] },
-    );
-
-    let resolved = false;
-    let buf = "";
-    const timeout = setTimeout(() => {
-      if (resolved) return;
-      resolved = true;
-      proc.kill();
-      reject(new Error(`preview server didn't become ready within 15s. Last output:\n${buf}`));
-    }, 15000);
-
-    const onData = (chunk) => {
-      // Strip ANSI color codes: CI forces colored output, which splits
-      // "Local:" into separately styled pieces.
-      buf += String(chunk).replace(/\x1b\[[0-9;]*m/g, "");
-      if (resolved) return;
-      // Vite preview prints "Local:   http://..." once it is serving.
-      if (buf.includes("Local:") || buf.includes("ready in")) {
-        resolved = true;
-        clearTimeout(timeout);
-        resolve(proc);
-      }
-    };
-    proc.stdout.on("data", onData);
-    proc.stderr.on("data", onData);
-    proc.on("exit", (code) => {
-      if (resolved) return;
-      resolved = true;
-      clearTimeout(timeout);
-      reject(new Error(`preview server exited early with code ${code}. Output:\n${buf}`));
-    });
-  });
-}
 
 const results = [];
 async function step(name, fn) {
@@ -75,18 +35,19 @@ let exitCode = 0;
 let capturedForgeAutosave = null;
 try {
   console.log("Starting preview server...");
-  server = await startPreviewServer();
+  server = await startServer({
+    command: "npx",
+    args: ["vite", "preview", "--port", String(PORT), "--host", "127.0.0.1", "--strictPort"],
+    url: URL,
+  });
   console.log(`  preview ready at ${URL}`);
 
   console.log("Launching headless chromium...");
-  // CHROMIUM_PATH lets CI or sandboxed environments point at a preinstalled
-  // browser instead of the one Playwright downloads.
-  browser = await chromium.launch({
-    headless: true,
-    ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
-  });
+  // Honours CHROMIUM_PATH and enables software WebGL for headless runs.
+  browser = await launchBrowser();
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await context.newPage();
+  const game = connectGame(page);
 
   const consoleErrors = [];
   page.on("console", (msg) => {
@@ -98,7 +59,7 @@ try {
 
   // renderGameToText() returns a JSON string. This helper parses the latest
   // snapshot so test steps can read fields directly.
-  const readState = () => page.evaluate(() => JSON.parse(window.render_game_to_text()));
+  const readState = () => game.readState();
 
   await step("page loads + render_game_to_text exposed", async () => {
     await page.goto(URL, { waitUntil: "domcontentloaded" });
@@ -456,8 +417,7 @@ try {
     // Earlier canvas clicks can leave the canvas in pointer lock (fly-cam
     // mouse look), which routes every click to the canvas. A player would
     // press Esc first; release the lock directly so HUD chips are clickable.
-    await page.evaluate(() => document.exitPointerLock());
-    await page.waitForFunction(() => document.pointerLockElement === null, null, { timeout: 2000 });
+    await game.releasePointerLock();
     await page.click("[data-forge-measure-chip]");
     await page.waitForFunction(
       () => JSON.parse(window.render_game_to_text()).forge.activeTool === "measure",
@@ -687,11 +647,7 @@ try {
   }
 } finally {
   if (browser) await browser.close().catch(() => {});
-  if (server) {
-    server.kill();
-    // Give the process a moment to exit cleanly
-    await new Promise((resolve) => setTimeout(resolve, 200));
-  }
+  if (server) await server.stop();
 }
 
 console.log(`\n${results.filter((r) => r.ok).length}/${results.length} steps passed`);

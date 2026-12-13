@@ -1,0 +1,213 @@
+# web-game-harness
+
+Deterministic, agent-friendly testing for browser games.
+
+Your game exposes two small hooks: `render_game_to_text()`, which returns its state as JSON, and `advanceTime(ms)`, which steps it forward. `web-game-harness` then drives the game from Playwright or the command line, so you can read state and step frames exactly instead of guessing from screenshots and sleeping.
+
+```ts
+const game = await openGame(page, "http://localhost:5173/?test");
+await game.runActions({ steps: [{ buttons: ["d"], frames: 30 }] }); // hold D for 30 frames
+const state = await game.readState<{ player: { x: number } }>();
+expect(state.player.x).toBe(160); // the same on every run
+```
+
+## Why
+
+Canvas and WebGL games are hard to test. There is no DOM to query, real-time frame timing makes runs differ, and screenshots are expensive to compare. AI coding agents have the same problem: they can only check whether a change worked if they can read the game's state.
+
+The `render_game_to_text` / `advanceTime` convention solves this. It was popularised by the `develop-web-game` skill for OpenAI Codex, which was removed from [openai/skills](https://github.com/openai/skills) in April 2026. Games built with that skill still follow the convention but no longer have maintained tooling. This package gives them:
+
+- **The same action format and CLI flags**, so existing scripts keep working.
+- **Any keyboard key.** The original client only knew arrows, Enter, Space, A and B, so WASD, Shift and E were impossible to press.
+- **A typed Playwright API** for real test suites, not just one-off runs.
+- **Browser helpers** that make a game deterministic in the first place.
+- **Fixes for problems found in real use**, described under [Gotchas](#gotchas).
+
+It is used by [Got Motion](https://github.com/jhando95/got-motion), a Three.js + Rapier marble platformer whose smoke tests run on it.
+
+## Install
+
+```bash
+npm install -D web-game-harness playwright
+npx playwright install chromium
+```
+
+Requires Node.js 22 or newer. `playwright` is only needed for the testing side; the browser helpers have no dependencies.
+
+## 1. Make your game testable
+
+```ts
+import { createFixedStepLoop, installGameHooks } from "web-game-harness";
+
+const loop = createFixedStepLoop({
+  update: (dt) => world.step(dt), // always a fixed dt (1/60 s by default)
+  render: () => renderer.draw(world),
+  manual: new URLSearchParams(location.search).has("test"), // see "Exact reproducibility"
+});
+
+installGameHooks({
+  loop,
+  getState: () => ({
+    coordinates: "origin top-left, +x right, +y down",
+    mode: world.mode, // "menu" | "playing" | "won" ...
+    player: { x: world.player.x, y: world.player.y, grounded: world.player.grounded },
+    enemies: world.enemies.map((e) => ({ x: e.x, y: e.y, hp: e.hp })),
+    score: world.score,
+  }),
+});
+
+loop.start();
+```
+
+`createFixedStepLoop` runs real-time play and test stepping through the **same** update code, always with the same step size. When a test calls `advanceTime`, the loop switches to manual mode: animation frames keep rendering but stop updating, so the test controls time.
+
+Already have your own loop? Pass `advance` instead of `loop`:
+
+```ts
+installGameHooks({
+  getState: () => world.snapshot(),
+  advance: (ms) => {
+    for (let i = 0; i < Math.max(1, Math.round(ms / 16.67)); i++) world.step(1 / 60);
+    renderer.draw(world);
+  },
+});
+```
+
+**What to put in the state:** keep it short and about what a player can see and act on: modes, positions, velocities, timers, score, and nearby entities. Say which way the axes point. It doesn't need to be complete; it needs to be enough to check behaviour without looking at pixels.
+
+## 2. Test it with Playwright
+
+```ts
+import { test, expect } from "@playwright/test";
+import { openGame } from "web-game-harness/playwright";
+
+type State = { player: { x: number; y: number; grounded: boolean } };
+
+test("jumping lands back on the ground", async ({ page }) => {
+  const game = await openGame(page, "http://localhost:5173/?test");
+
+  await game.runActions([{ buttons: ["space"], frames: 1 }]);
+  expect((await game.readState<State>()).player.grounded).toBe(false);
+
+  // Step game time (not wall-clock time) until the condition holds.
+  const landed = await game.waitForState<State>((s) => s.player.grounded, { advanceMs: 50 });
+  expect(landed.player.y).toBe(150);
+
+  expect(game.problems()).toEqual([]); // no console errors or exceptions
+});
+```
+
+It works with any runner. Use `launchBrowser()` to get a browser outside `@playwright/test`:
+
+```ts
+import { launchBrowser, openGame, startServer } from "web-game-harness/playwright";
+
+const server = await startServer({ command: "npx", args: ["vite", "--port", "5173"] });
+const browser = await launchBrowser(); // software WebGL on; honours CHROMIUM_PATH
+const game = await openGame(await browser.newPage(), `${server.url}?test`);
+// ...
+await browser.close();
+await server.stop();
+```
+
+## 3. Or use the CLI
+
+```bash
+npx web-game-harness \
+  --url "http://localhost:5173/?test" \
+  --actions-json '{"steps":[{"buttons":["d"],"frames":30},{"buttons":["space"],"frames":4}]}' \
+  --iterations 3
+```
+
+After each pass it writes `shot-N.png`, `state-N.json` and, if the page logged errors, `errors-N.json`, all into `output/web-game/`. It also writes a `summary.json`. It exits `2` when the page logs errors, so it can gate CI or an agent's loop.
+
+| Option | Description |
+| --- | --- |
+| `--url <url>` | Page to open (required) |
+| `--actions-file <file>` / `--actions-json <json>` / `--click <x,y>` | The input to play (one is required) |
+| `--serve <command>` | Start a server first and wait for `--url` to answer |
+| `--click-selector <css>` | Click an element once before the first pass (e.g. a Start button) |
+| `--iterations <n>` | Number of passes (default 3) |
+| `--pause-ms <ms>` | Real-time pause after each pass (default 250) |
+| `--screenshot-dir <dir>` | Output folder (default `output/web-game`) |
+| `--viewport <WxH>` | Browser size (default `1280x720`) |
+| `--headless <true\|false>` | Default `true` |
+| `--chromium-path <path>` | Chromium binary (default `$CHROMIUM_PATH`, then Playwright's) |
+| `--no-fail-on-error` | Exit 0 even when the page logged errors |
+
+The flags of the original `web_game_playwright_client.js` are all accepted, so you can swap `node "$WEB_GAME_CLIENT" ...` for `npx web-game-harness ...`.
+
+## Action scripts
+
+```json
+{
+  "steps": [
+    { "buttons": ["d", "shift"], "frames": 20 },
+    { "buttons": [], "frames": 10 },
+    { "buttons": ["left_mouse_button"], "frames": 2, "mouse_x": 120, "mouse_y": 80 }
+  ]
+}
+```
+
+Each step holds its `buttons` for `frames` frames (default 1, at 1000/60 ms each), then releases them. An empty `buttons` list is a pause. A bare array of steps works too.
+
+| You write | Pressed |
+| --- | --- |
+| `up` `down` `left` `right` | Arrow keys |
+| `space` `enter` `escape`/`esc` `tab` `shift` `ctrl` `alt` `meta` `backspace` | That key |
+| `w`, `D`, `7` | `KeyW`, `KeyD`, `Digit7` |
+| `KeyW`, `ShiftLeft`, `F5`, ... | Any [Playwright key name](https://playwright.dev/docs/api/class-keyboard#keyboard-down), unchanged |
+| `left_mouse_button` `right_mouse_button` `middle_mouse_button` | Mouse button at `mouse_x`, `mouse_y` (canvas-relative, default centre) |
+
+For a chord like Ctrl+Z, put both keys in one step: `{ "buttons": ["ctrl", "z"] }`. Invalid scripts fail with the exact location, e.g. `steps[3].frames: expected a positive integer, got 0`.
+
+## Gotchas
+
+These came from testing a real game, and the harness handles or documents each one.
+
+- **Exact reproducibility needs a manual start.** If the game is running in real time, an animation frame can run between "press D" and the first `advanceTime`, so a key is held for one extra step. Start the loop with `manual: true` under test (for example when the URL has `?test`), and runs become identical down to the last tick.
+- **Coloured server output breaks readiness checks.** CI sets `FORCE_COLOR`, so Vite prints `Local:` with colour codes in the middle, and a check for the plain text `"Local:"` never matches. `startServer` strips ANSI codes before matching, and can poll a URL instead.
+- **Pointer lock swallows clicks.** Games with mouse-look lock the pointer on click. While it is locked, every click goes to the canvas, so HUD buttons can't be clicked. Call `game.releasePointerLock()` first.
+- **`favicon.ico` 404s count as console errors.** Add `<link rel="icon" href="data:,">` to a page with no icon, or expect that error.
+- **WebGL in headless Chromium** needs software rendering. `launchBrowser()` turns on SwiftShader.
+
+## API
+
+### `web-game-harness` (browser)
+
+- `installGameHooks({ getState, advance? | loop?, target? }) → uninstall()`
+- `createFixedStepLoop({ update, render?, stepMs?, maxFrameMs?, manual? }) → { start, stop, advance, resume, manual, steps, elapsedMs }`
+- `parseActionScript(input)`, `resolveButton(name)`, `ActionScriptError`, `BUTTON_ALIASES`
+- Types: `GameTestHooks`, `ActionScript`, `ActionStep`, `NormalizedStep`
+
+### `web-game-harness/playwright` (Node)
+
+- `openGame(page, url, options?) → GameHarness`
+- `connectGame(page, { canvasSelector?, frameMs? }) → GameHarness`. Call it before `page.goto` to capture errors during load.
+  - `waitForHooks()`, `hasAdvanceTime()`
+  - `readState<T>()`, `readStateText()`
+  - `advance(ms)`, `advanceFrames(n)`
+  - `waitForState(predicate, { timeoutMs?, intervalMs?, advanceMs? })`
+  - `runActions(script)`
+  - `releasePointerLock()`
+  - `canvas()`, `screenshot(path?)`
+  - `problems()`, `takeProblems()`
+- `launchBrowser({ chromiumPath?, ...playwrightLaunchOptions })`
+- `startServer({ command, args?, url?, readyPattern?, timeoutMs?, cwd?, env?, shell? }) → { url, output(), stop() }`
+- `stripAnsi(text)`, `SOFTWARE_WEBGL_ARGS`
+
+`web-game-harness/actions` and `web-game-harness/server` export those parts on their own.
+
+## Contributing
+
+Issues and pull requests are welcome at [jhando95/got-motion](https://github.com/jhando95/got-motion/issues). The package lives in `packages/web-game-harness`:
+
+```bash
+npm install
+npm run build -w web-game-harness
+npm test -w web-game-harness   # unit tests plus real-browser tests against a fixture game
+```
+
+## License
+
+[MIT](./LICENSE)

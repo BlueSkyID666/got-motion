@@ -29,6 +29,9 @@
   "engines": {
     "node": ">=22.12.0"
   },
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "dev": "vite",
     "game": "vite --host 127.0.0.1 --open /",
@@ -41,13 +44,16 @@
     "test:smoke:community": "node tests/community-anonymous-smoke.mjs",
     "verify:community": "node tests/community-setup-verify.mjs",
     "typecheck": "tsc",
-    "test": "npm run test:smoke && npm run test:smoke:community"
+    "test": "npm run build:harness && npm run test:harness && npm run test:smoke && npm run test:smoke:community",
+    "build:harness": "npm run build -w web-game-harness",
+    "test:harness": "npm test -w web-game-harness"
   },
   "devDependencies": {
     "@types/three": "^0.183.1",
     "playwright": "^1.59.1",
     "typescript": "~6.0.2",
-    "vite": "^8.0.4"
+    "vite": "^8.0.4",
+    "web-game-harness": "^0.1.0"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.19.3",

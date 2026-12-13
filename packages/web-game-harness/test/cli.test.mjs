@@ -1,0 +1,67 @@
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import { packageRoot, serveFixtures } from "./helpers.mjs";
+
+const run = promisify(execFile);
+const cli = join(packageRoot, "dist/cli.js");
+let fixtures;
+let outDir;
+
+before(async () => {
+  fixtures = await serveFixtures();
+  outDir = await mkdtemp(join(tmpdir(), "wgh-cli-"));
+});
+
+after(async () => {
+  await fixtures?.close();
+  await rm(outDir, { recursive: true, force: true });
+});
+
+test("plays the script, saving screenshots, state and a summary", async () => {
+  const dir = join(outDir, "ok");
+  const { stdout } = await run(process.execPath, [
+    cli,
+    "--url", fixtures.url("/test/fixtures/game.html?test"),
+    "--actions-json", JSON.stringify({ steps: [{ buttons: ["d"], frames: 30 }] }),
+    "--iterations", "2",
+    "--pause-ms", "0",
+    "--screenshot-dir", dir,
+  ]);
+  assert.match(stdout, /Pass 2\/2/);
+  const files = (await readdir(dir)).sort();
+  assert.deepEqual(files, ["shot-0.png", "shot-1.png", "state-0.json", "state-1.json", "summary.json"]);
+  const second = JSON.parse(await readFile(join(dir, "state-1.json"), "utf8"));
+  assert.equal(second.player.x, 220);
+  const summary = JSON.parse(await readFile(join(dir, "summary.json"), "utf8"));
+  assert.equal(summary.deterministic, true);
+  assert.equal(summary.errorCount, 0);
+});
+
+test("stops and exits 2 when the page logs an error", async () => {
+  const dir = join(outDir, "errors");
+  await assert.rejects(
+    run(process.execPath, [
+      cli,
+      "--url", fixtures.url("/test/fixtures/game.html"),
+      "--actions-json", '[{"buttons":["x"]}]',
+      "--pause-ms", "50",
+      "--screenshot-dir", dir,
+    ]),
+    (error) => error.code === 2 && /logged 1 error/.test(error.stderr),
+  );
+  const errors = JSON.parse(await readFile(join(dir, "errors-0.json"), "utf8"));
+  assert.match(errors[0].text, /fixture: X pressed/);
+  assert.equal((await readdir(dir)).includes("shot-1.png"), false);
+});
+
+test("bad usage exits 1 and prints help", async () => {
+  await assert.rejects(
+    run(process.execPath, [cli, "--url", "http://x"]),
+    (error) => error.code === 1 && /Pass one of/.test(error.stderr) && /Usage:/.test(error.stderr),
+  );
+});

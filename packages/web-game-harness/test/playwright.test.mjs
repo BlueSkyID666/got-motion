@@ -1,0 +1,119 @@
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { connectGame, launchBrowser, openGame } from "../dist/playwright.js";
+import { serveFixtures } from "./helpers.mjs";
+
+let fixtures;
+let browser;
+
+before(async () => {
+  fixtures = await serveFixtures();
+  browser = await launchBrowser();
+});
+
+after(async () => {
+  await browser?.close();
+  await fixtures?.close();
+});
+
+async function open(query = "") {
+  const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
+  const game = await openGame(page, fixtures.url(`/test/fixtures/game.html${query}`));
+  return { page, game };
+}
+
+test("reads state and detects advanceTime", async () => {
+  const { page, game } = await open();
+  assert.equal(await game.hasAdvanceTime(), true);
+  const state = await game.readState();
+  assert.equal(state.mode, "playing");
+  assert.deepEqual(state.player, { x: 100, y: 150, grounded: true });
+  await page.close();
+});
+
+test("input is deterministic: 30 frames of 'd' moves exactly 60 px", async () => {
+  const results = [];
+  for (let run = 0; run < 2; run += 1) {
+    const { page, game } = await open("?test");
+    await game.runActions({ steps: [{ buttons: ["d"], frames: 30 }] });
+    results.push(await game.readState());
+    await page.close();
+  }
+  assert.equal(results[0].player.x, 160);
+  assert.equal(results[0].ticks, 30);
+  assert.deepEqual(results[0], results[1]);
+});
+
+test("without manual start, real-time frames can sneak in before the first step", async () => {
+  // A frame can run between the key press and the first advanceTime() call,
+  // so only lower bounds hold here. Manual start (above) makes it exact.
+  const { page, game } = await open();
+  await game.runActions([{ buttons: ["d"], frames: 30 }]);
+  const state = await game.readState();
+  assert.ok(state.player.x >= 160, `x was ${state.player.x}`);
+  assert.ok(state.ticks >= 30, `ticks was ${state.ticks}`);
+  await page.close();
+});
+
+test("legacy names and held chords work", async () => {
+  const { page, game } = await open("?test");
+  await game.runActions([{ buttons: ["left"], frames: 15 }, { buttons: ["right", "space"], frames: 6 }]);
+  const state = await game.readState();
+  assert.equal(state.player.x, 70 + 12);
+  assert.equal(state.player.grounded, false);
+  await page.close();
+});
+
+test("waitForState can advance game time until a condition holds", async () => {
+  const { page, game } = await open("?test");
+  await game.runActions([{ buttons: ["space"], frames: 1 }]);
+  const landed = await game.waitForState((s) => s.player.grounded, { advanceMs: 50, timeoutMs: 5000 });
+  assert.equal(landed.player.y, 150);
+  await page.close();
+});
+
+test("waitForState times out with the last state in the message", async () => {
+  const { page, game } = await open();
+  await assert.rejects(
+    game.waitForState((s) => s.mode === "won", { timeoutMs: 200 }),
+    /condition not met within 200 ms\. Last state: .*"mode":"playing"/,
+  );
+  await page.close();
+});
+
+test("mouse steps click relative to the canvas", async () => {
+  const { page, game } = await open();
+  await game.runActions([{ buttons: ["left_mouse_button"], mouse_x: 40, mouse_y: 25 }]);
+  assert.deepEqual((await game.readState()).lastClick, { x: 40, y: 25 });
+  await page.close();
+});
+
+test("collects console errors and hands each one out once", async () => {
+  const { page, game } = await open();
+  await game.runActions([{ buttons: ["x"] }]);
+  await page.waitForTimeout(50);
+  const problems = game.takeProblems();
+  assert.equal(problems.length, 1);
+  assert.equal(problems[0].type, "console.error");
+  assert.match(problems[0].text, /fixture: X pressed/);
+  assert.deepEqual(game.takeProblems(), []);
+  assert.equal(game.problems().length, 1);
+  await page.close();
+});
+
+test("screenshot captures the canvas", async () => {
+  const { page, game } = await open();
+  const png = await game.screenshot();
+  assert.equal(png.subarray(1, 4).toString(), "PNG");
+  assert.equal(png.readUInt32BE(16), 400);
+  await page.close();
+});
+
+test("clear errors when the page has no hooks", async () => {
+  const page = await browser.newPage();
+  const game = connectGame(page);
+  await page.setContent("<p>not a game</p>");
+  assert.equal(await game.hasAdvanceTime(), false);
+  await assert.rejects(game.readState(), /render_game_to_text is not defined/);
+  await page.close();
+});
