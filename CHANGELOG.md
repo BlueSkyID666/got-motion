@@ -4,6 +4,8 @@ Notable changes to the directory and its tooling. Individual entries added or re
 
 ## Unreleased
 
+## 1.1.0 - 2026-12-13
+
 ### Added
 - A code-scanning check: workflows named for CodeQL, OpenSSF Scorecard, Semgrep or Trivy. Contributed by rishav-raj-genx in #19, closing #12.
 - CodeQL code scanning and an OpenSSF Scorecard workflow for this repository, with a Scorecard badge in the README.
@@ -11,6 +13,9 @@ Notable changes to the directory and its tooling. Individual entries added or re
 - A health check page that looks at any public GitHub repository for 14 open-source essentials and suggests tools from the directory for each gap.
 - Social preview tags, a sitemap and robots.txt for the website.
 - 39 more tools, for 117 in all, mostly in the thinnest categories: getting started, funding, project health and AI coding assistants.
+
+### Changed
+- Every GitHub Action in the workflows is pinned to a commit SHA, and `main` is protected: changes go through pull requests that pass CI and CodeQL.
 
 ## 1.0.0 - 2026-12-13
 
