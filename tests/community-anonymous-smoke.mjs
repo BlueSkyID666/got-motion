@@ -24,7 +24,9 @@ function startPreviewServer() {
       reject(new Error(`preview server didn't become ready within 15s. Last output:\n${buf}`));
     }, 15000);
     const onData = (chunk) => {
-      buf += String(chunk);
+      // Strip ANSI color codes: CI forces colored output, which splits
+      // "Local:" into separately styled pieces.
+      buf += String(chunk).replace(/\x1b\[[0-9;]*m/g, "");
       if (resolved) return;
       if (buf.includes("Local:") || buf.includes("ready in")) {
         resolved = true;
@@ -136,6 +138,9 @@ try {
   });
 } catch (error) {
   exitCode = 1;
+  if (!results.some((r) => !r.ok)) {
+    console.error(`\nSmoke run aborted: ${error?.message ?? error}`);
+  }
 } finally {
   if (browser) await browser.close().catch(() => {});
   if (server) {

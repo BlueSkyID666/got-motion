@@ -32,7 +32,9 @@ function startPreviewServer() {
     }, 15000);
 
     const onData = (chunk) => {
-      buf += String(chunk);
+      // Strip ANSI color codes: CI forces colored output, which splits
+      // "Local:" into separately styled pieces.
+      buf += String(chunk).replace(/\x1b\[[0-9;]*m/g, "");
       if (resolved) return;
       // Vite preview prints "Local:   http://..." once it is serving.
       if (buf.includes("Local:") || buf.includes("ready in")) {
