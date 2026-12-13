@@ -4,9 +4,17 @@
 - name: Changesets
   repo: changesets/changesets
   description: Manages versions and changelogs from small change files, especially in monorepos.
+- name: towncrier
+  repo: twisted/towncrier
+  url: https://towncrier.readthedocs.io
+  description: Builds a changelog from small news fragments added with each change, instead of from git history.
 - name: Release Please
   repo: googleapis/release-please
   description: Keeps a release pull request up to date from conventional commits; merging it cuts the release.
+- name: release-plz
+  repo: release-plz/release-plz
+  url: https://release-plz.dev
+  description: Releases Rust crates from CI through a release pull request, with changelogs, version bumps and publishing.
 - name: Release Drafter
   repo: release-drafter/release-drafter
   description: Drafts release notes from merged pull requests as they land.
@@ -17,10 +25,18 @@
   repo: orhun/git-cliff
   url: https://git-cliff.org
   description: Generates changelogs from git history, with templates you can customize.
+- name: Keep a Changelog
+  repo: olivierlacan/keep-a-changelog
+  url: https://keepachangelog.com
+  description: A guide and standard format for changelogs written for people rather than copied from git logs.
 - name: commitlint
   repo: conventional-changelog/commitlint
   url: https://commitlint.js.org
   description: Checks that commit messages follow a convention such as Conventional Commits.
+- name: Conventional Commits
+  repo: conventional-commits/conventionalcommits.org
+  url: https://www.conventionalcommits.org
+  description: A specification for commit messages that tools can read to work out versions and changelogs.
 - name: GoReleaser
   repo: goreleaser/goreleaser
   url: https://goreleaser.com

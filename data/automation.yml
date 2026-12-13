@@ -9,6 +9,9 @@
   repo: pre-commit/pre-commit
   url: https://pre-commit.com
   description: Runs checks before each commit, with a large catalog of ready-made hooks.
+- name: Danger JS
+  repo: danger/danger-js
+  description: Runs after CI to check pull requests against a team's code review conventions.
 - name: act
   repo: nektos/act
   description: Runs GitHub Actions workflows on your own machine for faster testing.

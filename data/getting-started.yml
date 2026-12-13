@@ -5,3 +5,22 @@
 - name: First Contributions
   repo: firstcontributions/first-contributions
   description: A hands-on walkthrough for making a first pull request, with a repository to practice on.
+- name: Good First Issue
+  repo: DeepSourceCorp/good-first-issue
+  url: https://goodfirstissue.dev
+  description: Collects easy issues from popular open-source projects so first-time contributors can find somewhere to start.
+- name: Up For Grabs
+  repo: up-for-grabs/up-for-grabs.net
+  license: MIT AND CC-BY-SA-4.0
+  url: https://up-for-grabs.net
+  description: A list of projects with tasks set aside for new contributors, where maintainers can list their own project.
+- name: Cookiecutter
+  repo: cookiecutter/cookiecutter
+  description: A command-line tool that creates new projects from project templates, such as Python packages or C projects.
+- name: Copier
+  repo: copier-org/copier
+  url: https://copier.readthedocs.io
+  description: Creates projects from templates in local folders or Git repositories, and updates them when the template changes.
+- name: gitignore
+  repo: github/gitignore
+  description: GitHub's collection of .gitignore templates for many languages and tools, offered when you create a repository.
