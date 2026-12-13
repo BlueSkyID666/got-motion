@@ -9,7 +9,7 @@ By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 A tool belongs in the directory when **all** of these are true:
 
 1. **It helps people make or maintain open-source software.** Libraries used *inside* a product (a web framework, a database) don't belong; tools that help run a project do (docs, CI, licensing, releases, security, community, funding).
-2. **It is open source.** It has an [OSI-approved license](https://opensource.org/licenses) (or a public-domain dedication such as CC0) and its source is on GitHub. Free hosted services count when the service itself is open source (for example Read the Docs).
+2. **It is open source.** It has an [OSI-approved license](https://opensource.org/licenses) (or a public-domain dedication such as CC0) and its source is on GitHub. Guides, specifications and curated lists, whose content is writing rather than code, may instead use a Creative Commons license that allows sharing and changes, such as CC BY or CC BY-SA, as long as any code in them is under an OSI-approved license. Free hosted services count when the service itself is open source (for example Read the Docs).
 3. **It is maintained.** Commits in the last two years, not archived, and it works today.
 4. **It is useful beyond one project.** Others can adopt it without special access.
 
