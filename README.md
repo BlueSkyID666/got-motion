@@ -12,7 +12,7 @@ Starting an open-source project means choosing a license, writing docs, setting 
 
 **Browse and search it at [jhando95.github.io/got-motion](https://jhando95.github.io/got-motion/)**, or read the list below.
 
-**Check your own project:** the [health check](https://jhando95.github.io/got-motion/check.html) looks at any public GitHub repository for 13 open-source essentials, such as a license, contributing guide, CI, security policy, dependency updates and releases, and suggests tools from this list for each gap. It runs in your browser, and you can copy the result as Markdown into an issue.
+**Check your own project:** the [health check](https://jhando95.github.io/got-motion/check.html) looks at any public GitHub repository for 13 open-source essentials, such as a license, contributing guide, CI, security policy, dependency updates and releases, and suggests tools from this list for each gap. It runs in your browser, and you can copy the result as Markdown into an issue, or copy a badge for your README.
 
 ## What makes this list different
 
@@ -47,7 +47,7 @@ jobs:
 | `token` | `GITHUB_TOKEN` | A token that can read the repository. |
 | `min-score` | `0` | Fail the step if the score (0 to 100) is below this. |
 
-Outputs: `score`, `passed`, `total`, `missing` (comma-separated check ids, such as `security-policy,funding`) and `report` (the Markdown report). It needs no checkout and no `npm install`, and makes 3 to 8 read-only API requests.
+Outputs: `score`, `passed`, `total`, `missing` (comma-separated check ids, such as `security-policy,funding`), `report` (the Markdown report) and `badge` (Markdown for a README badge with this run's result, also shown in the job summary). It needs no checkout and no `npm install`, and makes 3 to 8 read-only API requests.
 
 ## Who it is for
 

@@ -1,6 +1,6 @@
 // The "Check your project" page: gathers signals from the GitHub API, runs the
 // checks in health.js and shows which tools from the directory close each gap.
-import { evaluate, parseRepo, recommend, renderReport } from "./health.js";
+import { badgeMarkdown, badgeUrl, evaluate, parseRepo, recommend, renderReport } from "./health.js";
 import { gatherSignals } from "./signals.js";
 
 const API = "https://api.github.com";
@@ -37,6 +37,21 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
+/** A button that copies `text`, and shows it to select by hand if the clipboard is unavailable. */
+function copyButton(label, text) {
+  const button = el("button", { type: "button", className: "button button--quiet" }, label);
+  button.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      button.textContent = "Copied";
+    } catch {
+      button.textContent = "Copy failed: select the text below";
+      els.report.append(el("pre", { className: "markdown" }, text));
+    }
+  });
+  return button;
+}
+
 function toolLink(entry) {
   return el("a", { href: entry.url ?? `https://github.com/${entry.repo}` }, entry.name);
 }
@@ -47,16 +62,23 @@ function render(signals, evaluation, entries) {
   const done = evaluation.results.filter((result) => result.passed);
   const markdown = renderReport(repo.full_name, evaluation, entries, SITE);
 
-  const copy = el("button", { type: "button", className: "button button--quiet" }, "Copy report as Markdown");
-  copy.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(markdown);
-      copy.textContent = "Copied";
-    } catch {
-      copy.textContent = "Copy failed: select the text below";
-      els.report.append(el("pre", { className: "markdown" }, markdown));
-    }
-  });
+  const copy = copyButton("Copy report as Markdown", markdown);
+  const badge = badgeMarkdown(repo.full_name, evaluation, SITE);
+  const badgeSection = el(
+    "section",
+    { className: "badge-snippet" },
+    el("h2", {}, "Add a badge to your README"),
+    el("p", {}, el("img", { src: badgeUrl(evaluation), alt: `Open-source health: ${evaluation.passed} of ${evaluation.total}`, height: "20" })),
+    el("pre", { className: "markdown" }, badge),
+    el("p", { className: "actions" }, copyButton("Copy badge Markdown", badge)),
+    el(
+      "p",
+      { className: "note" },
+      "The badge shows today's result and does not update by itself. Check again and replace it after you close a gap, or run the ",
+      el("a", { href: "https://github.com/jhando95/got-motion#run-the-health-check-in-your-ci" }, "GitHub Action"),
+      ", which outputs the same badge on every run.",
+    ),
+  );
 
   const summary = el(
     "section",
@@ -121,6 +143,7 @@ function render(signals, evaluation, entries) {
     gaps.length ? gapList : null,
     done.length ? el("h2", {}, `Already in place (${done.length})`) : null,
     done.length ? doneList : null,
+    badgeSection,
   );
 }
 

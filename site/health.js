@@ -217,6 +217,34 @@ export function pathsFrom(treeEntries, prefix = "") {
   return treeEntries.map((entry) => `${prefix}${entry.path}${entry.type === "tree" ? "/" : ""}`.toLowerCase());
 }
 
+/** A shields.io colour for a score: green when most checks pass, red when few do. */
+export function badgeColor(score) {
+  if (score >= 90) return "brightgreen";
+  if (score >= 75) return "green";
+  if (score >= 50) return "yellow";
+  if (score >= 25) return "orange";
+  return "red";
+}
+
+/** Text for a shields.io static badge path: dashes and underscores doubled, then URL-encoded. */
+function shieldsText(text) {
+  return encodeURIComponent(String(text).replace(/-/g, "--").replace(/_/g, "__"));
+}
+
+/** A static shields.io badge image URL, such as "open-source health | 12/14". */
+export function badgeUrl(evaluation) {
+  return `https://img.shields.io/badge/${shieldsText("open-source health")}-${shieldsText(`${evaluation.passed}/${evaluation.total}`)}-${badgeColor(evaluation.score)}`;
+}
+
+/**
+ * Markdown for a README badge that links to this repository's check. The
+ * badge is static: it shows the score at the time of the check.
+ */
+export function badgeMarkdown(fullName, evaluation, siteUrl) {
+  const alt = `Open-source health: ${evaluation.passed} of ${evaluation.total} checks pass`;
+  return `[![${alt}](${badgeUrl(evaluation)})](${siteUrl}check.html?repo=${encodeURIComponent(fullName)})`;
+}
+
 /** A Markdown report to paste into an issue or pull request. */
 export function renderReport(fullName, evaluation, entries, siteUrl) {
   const lines = [

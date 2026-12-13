@@ -56,6 +56,7 @@ test("checks a repository through the API, including the owner's defaults", asyn
   assert.deepEqual(result.outputs.missing.split(","), ["issue-templates", "pr-template", "funding"]);
   assert.equal(result.outputs.total, String(CHECKS.length));
   assert.equal(result.outputs.passed, String(CHECKS.length - 3));
+  assert.match(result.outputs.badge, /^\[!\[Open-source health: \d+ of \d+ checks pass\]\(https:\/\/img\.shields\.io\/badge\/.+\)\]\(https:\/\/example\.org\/check\.html\?repo=/);
   assert.equal(result.belowMinimum, false);
   assert.match(result.report, /\| Code of conduct \| ✅ \(from the owner's `\.github` repository\) \|/);
   assert.match(result.report, /\| Releases with notes \| ✅ \|/);

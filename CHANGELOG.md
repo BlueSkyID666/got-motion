@@ -5,6 +5,7 @@ Notable changes to the directory and its tooling. Individual entries added or re
 ## Unreleased
 
 ### Added
+- A README badge for the health check: the check page shows the badge with Markdown to copy, and the GitHub Action has a `badge` output and adds it to the job summary. The badge is static and says so. Closes #15.
 - A Translation and localization category with 7 tools: Weblate (moved from Community), Pontoon, Accent, Translate Toolkit, i18next, Lingui and Fluent. Closes #16.
 - CodeQL code scanning and an OpenSSF Scorecard workflow for this repository, with a Scorecard badge in the README.
 - The health check as a GitHub Action (`uses: jhando95/got-motion@v1`), with a job summary report, outputs and an optional minimum score. This repository runs it on itself in CI.
