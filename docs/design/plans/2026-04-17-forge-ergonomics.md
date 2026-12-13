@@ -12,7 +12,7 @@
 
 ## Reference context for every task
 
-- Spec: `docs/superpowers/specs/2026-04-17-forge-ergonomics-design.md`
+- Spec: `docs/design/specs/2026-04-17-forge-ergonomics-design.md`
 - Typecheck: `npx tsc --noEmit` (expected: zero output)
 - Smoke: `npm run test:smoke` (expected: `N/N steps passed`)
 - Debug surface: `window.render_game_to_text()` returns a JSON blob. Under `forge.*` we extend with new fields per phase.

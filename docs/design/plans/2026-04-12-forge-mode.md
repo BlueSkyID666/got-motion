@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Ship an in-game Forge authoring mode with a flycam build ↔ live play toggle, a localStorage-backed "My Levels" library with thumbnails, and file import/export, matching `docs/superpowers/specs/2026-04-12-forge-mode-design.md`.
+**Goal:** Ship an in-game Forge authoring mode with a flycam build ↔ live play toggle, a localStorage-backed "My Levels" library with thumbnails, and file import/export, matching `docs/design/specs/2026-04-12-forge-mode-design.md`.
 
 **Architecture:** Forge is a new runtime mode inside `index.html`'s existing Three.js + Rapier game app — not a second entrypoint. A new `src/forge/` folder owns all Forge-specific logic. Object families, inspector descriptors, and prefabs move from `src/editor/` to `src/shared/` so the external editor and Forge both import from one place. `createWorldVisuals.ts` gains a `syncLevel(nextLevel)` diff method so edit mutations reconcile the real game's render + physics state. Everything else in `src/game/`, `src/render/`, `src/physics/`, `src/ui/`, `src/audio/` stays untouched.
 
@@ -37,7 +37,7 @@ The harness scripts live outside the repo (gitignored) but the plan tells you ex
 16. Validation warnings + save/play gates
 17. Unsaved-changes guard (beforeunload + navigation prompts)
 18. Complexity meter + final HUD polish
-19. End-to-end verification harness + progress.md entry
+19. End-to-end verification harness + docs/DEVLOG.md entry
 
 Each task ends with a commit. Tasks are dependency-ordered so every commit leaves `main` in a runnable state.
 
@@ -4071,13 +4071,13 @@ git commit -m "feat: add forge complexity meter and HUD undo/dirty indicators"
 
 ---
 
-## Task 19: End-to-end verification harness and progress.md entry
+## Task 19: End-to-end verification harness and docs/DEVLOG.md entry
 
-**Why:** The spec calls for deterministic browser verification following the project's existing conventions. This task builds a harness script that drives the core Forge loop end-to-end and writes a summary to `output/forge-e2e-verify/`, plus adds a `progress.md` entry documenting the ship.
+**Why:** The spec calls for deterministic browser verification following the project's existing conventions. This task builds a harness script that drives the core Forge loop end-to-end and writes a summary to `output/forge-e2e-verify/`, plus adds a `docs/DEVLOG.md` entry documenting the ship.
 
 **Files:**
 - Create: `output/forge-e2e-verify/playtest.mjs` (gitignored — local only)
-- Modify: `progress.md` — add a `2026-04-12 - Forge Mode Ship` entry
+- Modify: `docs/DEVLOG.md` — add a `2026-04-12 - Forge Mode Ship` entry
 - Modify: `src/game/createGame.ts` — ensure `render_game_to_text` exposes the Forge telemetry the harness needs
 
 - [ ] **Step 19.1: Confirm telemetry shape**
@@ -4234,16 +4234,16 @@ node output/forge-e2e-verify/playtest.mjs
 
 Expected: all steps print `PASS`. `output/forge-e2e-verify/summary.json` contains step-by-step telemetry, `final.png` shows the hub screen after exiting Forge.
 
-- [ ] **Step 19.5: Add a `progress.md` entry**
+- [ ] **Step 19.5: Add a `docs/DEVLOG.md` entry**
 
-Append to `progress.md`:
+Append to `docs/DEVLOG.md`:
 
 ```markdown
 ## 2026-04-12 - Forge Mode Ship (single-player authoring)
 
 - Scope:
-  - built the in-game Forge authoring mode described in `docs/superpowers/specs/2026-04-12-forge-mode-design.md`
-  - followed the bite-sized task plan in `docs/superpowers/plans/2026-04-12-forge-mode.md`
+  - built the in-game Forge authoring mode described in `docs/design/specs/2026-04-12-forge-mode-design.md`
+  - followed the bite-sized task plan in `docs/design/plans/2026-04-12-forge-mode.md`
   - deferred community hosting and multiplayer lobbies to their own future specs
 - Major changes:
   - new `src/forge/` folder with flycam, placement, palette, inspector, command stack, library, autosave, validation, hub, hud
@@ -4264,7 +4264,7 @@ Append to `progress.md`:
 - [ ] **Step 19.6: Commit**
 
 ```bash
-git add progress.md src/game/createGame.ts src/ui/createCampaignOverlay.ts src/forge/ui/palette.ts
+git add docs/DEVLOG.md src/game/createGame.ts src/ui/createCampaignOverlay.ts src/forge/ui/palette.ts
 git commit -m "chore: document forge mode ship with e2e verification"
 ```
 
@@ -4272,7 +4272,7 @@ git commit -m "chore: document forge mode ship with e2e verification"
 
 ## Self-review and spec coverage
 
-Running the plan against each section of `docs/superpowers/specs/2026-04-12-forge-mode-design.md`:
+Running the plan against each section of `docs/design/specs/2026-04-12-forge-mode-design.md`:
 
 | Spec section | Covered by |
 |---|---|

@@ -115,7 +115,7 @@ You're done with operational setup. The implementer can now work through Tasks 1
 14. Implement the report flow (button on community cards + INSERT)
 15. Add the "Save to my library" button on borrowed sessions
 16. Anonymous community smoke test
-17. README setup section + progress.md ship entry
+17. README setup section + docs/DEVLOG.md ship entry
 
 Each task ends with a commit. Tasks are dependency-ordered so every commit leaves `main` in a runnable state.
 
@@ -2623,13 +2623,13 @@ git commit -m "test: add headless smoke for community tab anonymous browse"
 
 ---
 
-## Task 15: README setup section + progress.md ship entry
+## Task 15: README setup section + docs/DEVLOG.md ship entry
 
-**Why:** Document the operational setup (so Codex or you in a future session knows how to re-set-up Supabase) and capture the ship in progress.md following project convention.
+**Why:** Document the operational setup (so Codex or you in a future session knows how to re-set-up Supabase) and capture the ship in docs/DEVLOG.md following project convention.
 
 **Files:**
 - Modify: `README.md`
-- Modify: `progress.md`
+- Modify: `docs/DEVLOG.md`
 
 - [ ] **Step 15.1: Append a Community Setup section to README**
 
@@ -2661,16 +2661,16 @@ Restart `npm run game` and the Community tab should now show real published leve
 If Community is not configured, the tab still loads but shows an "offline" banner instead of crashing. The rest of the game works normally without Supabase.
 ```
 
-- [ ] **Step 15.2: Append a ship entry to progress.md**
+- [ ] **Step 15.2: Append a ship entry to docs/DEVLOG.md**
 
-At the end of `progress.md`, append:
+At the end of `docs/DEVLOG.md`, append:
 
 ```markdown
 
 ## 2026-04-14 - Community Hosting Phase 1 Ship
 
 - Scope:
-  - Phase 1 of the community/multiplayer arc described in `docs/superpowers/specs/2026-04-13-community-and-multiplayer-architecture.md` and `docs/superpowers/specs/2026-04-14-community-hosting-design.md`
+  - Phase 1 of the community/multiplayer arc described in `docs/design/specs/2026-04-13-community-and-multiplayer-architecture.md` and `docs/design/specs/2026-04-14-community-hosting-design.md`
   - Multiplayer lobbies (Phase 2) deferred to a separate spec/plan cycle
 - Major changes:
   - new `src/community/` folder containing `supabase.ts`, `auth.ts`, `library.ts`, `publishStatus.ts`, plus `ui/` submodules (`tab.ts`, `card.ts`, `signInModal.ts`, `publishButton.ts`, `quotaBadge.ts`)
@@ -2721,7 +2721,7 @@ Expected: passes (no source code changed, but smoke-checking the doc commits).
 - [ ] **Step 15.4: Commit**
 
 ```bash
-git add README.md progress.md
+git add README.md docs/DEVLOG.md
 git commit -m "docs: document community hosting setup and ship entry"
 ```
 
@@ -2729,7 +2729,7 @@ git commit -m "docs: document community hosting setup and ship entry"
 
 ## Self-review
 
-Running the plan against each section of `docs/superpowers/specs/2026-04-14-community-hosting-design.md`:
+Running the plan against each section of `docs/design/specs/2026-04-14-community-hosting-design.md`:
 
 | Spec section | Covered by |
 |---|---|
@@ -2744,7 +2744,7 @@ Running the plan against each section of `docs/superpowers/specs/2026-04-14-comm
 | Subsystem 7 — Error handling | Distributed across all relevant tasks (each library API call has try/catch with surfaced error messages) |
 | Subsystem 8 — Testing | Task 14 |
 | Operational setup | Prerequisites section |
-| README + progress.md | Task 15 |
+| README + docs/DEVLOG.md | Task 15 |
 
 Every spec section has at least one implementing task. Task 12 covers reporting (which is part of Subsystem 3 — listed but not separately enumerated). Task 13 covers save-to-library which is also Subsystem 3.
 

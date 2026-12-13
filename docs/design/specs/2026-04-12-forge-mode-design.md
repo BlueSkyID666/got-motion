@@ -240,7 +240,7 @@ The external editor updates its imports to `src/shared/...`; its behavior is oth
 - **Harness script C — stress:** place and delete 200 objects in a tight loop, check no Rapier bodies leak and no meshes are orphaned.
 - **Command round-trip tests** for `commands.ts`: every command type round-trips apply/revert with no state drift, and the stack cap evicts oldest entries correctly.
 
-Each implementation-plan step closes with a deterministic `render_game_to_text`-based check written to `output/forge-<step>/summary.json` plus a screenshot — the same pattern every existing entry in `progress.md` uses.
+Each implementation-plan step closes with a deterministic `render_game_to_text`-based check written to `output/forge-<step>/summary.json` plus a screenshot — the same pattern every existing entry in `docs/DEVLOG.md` uses.
 
 **Shipping order inside the implementation plan.** Every step leaves the game in a runnable state:
 

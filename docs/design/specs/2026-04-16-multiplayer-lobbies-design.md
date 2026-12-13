@@ -4,7 +4,7 @@
 **Date:** 2026-04-16
 **Scope:** Phase 2 of the community/multiplayer arc. Up to 4 players race the same custom level in real time, hosted peer-to-peer from one player's browser, with signaling over Supabase Realtime and state sync over WebRTC data channels. Chat, matchmaking, and ranked play are out of scope.
 
-**Architecture is locked** by `docs/superpowers/specs/2026-04-13-community-and-multiplayer-architecture.md`: host-authoritative P2P WebRTC, Supabase Realtime for signaling, Google STUN, no TURN, no dedicated game server. This document refines the lobby lifecycle, network protocol, reconciliation model, UX, data schema, and failure modes that sit on top of that stack.
+**Architecture is locked** by `docs/design/specs/2026-04-13-community-and-multiplayer-architecture.md`: host-authoritative P2P WebRTC, Supabase Realtime for signaling, Google STUN, no TURN, no dedicated game server. This document refines the lobby lifecycle, network protocol, reconciliation model, UX, data schema, and failure modes that sit on top of that stack.
 
 ## Goal
 
@@ -287,7 +287,7 @@ Target: 10/10 steps pass headless in under 30 s.
 
 ### Manual testing
 
-Manual tests require two real browser tabs (or two devices). Document a checklist in `progress.md` at ship time covering:
+Manual tests require two real browser tabs (or two devices). Document a checklist in `docs/DEVLOG.md` at ship time covering:
 
 - Host + join on same machine (LAN loopback via STUN)
 - Host + join across machines (WAN, STUN hole-punching)
@@ -328,7 +328,7 @@ The implementation plan should land in this order so each step is independently 
 7. **In-race overlay.** Peer marble rendering, nametags, ping indicator.
 8. **Results stripe + rematch.**
 9. **Smoke test harness.**
-10. **Manual QA pass + progress.md entry.**
+10. **Manual QA pass + docs/DEVLOG.md entry.**
 
 Each step is a separate commit following the existing subagent-driven-development pattern.
 

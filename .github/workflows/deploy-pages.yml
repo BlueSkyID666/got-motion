@@ -4,10 +4,8 @@ name: Deploy to GitHub Pages
 # to main. The build sets VITE_BASE_PATH so asset URLs resolve under the
 # /got-motion/ subpath that Pages serves from.
 #
-# Before this workflow will succeed you must enable Pages in the repo:
-#   Settings → Pages → Source: "GitHub Actions"
-# After that, the first push to main triggers a deploy; subsequent pushes
-# auto-update the live site at https://<owner>.github.io/got-motion/
+# The configure-pages step enables Pages on its first run, so no manual
+# setup is needed. The site is served at https://<owner>.github.io/got-motion/
 
 on:
   push:
@@ -33,7 +31,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: "22.15.0"
+          node-version-file: .nvmrc
           cache: "npm"
 
       - name: Install dependencies

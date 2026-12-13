@@ -198,9 +198,9 @@ These are UX details, not architectural blockers. They'll be answered during Pha
 
 2. **User creates Supabase project.** Only needed when Phase 1 implementation starts. Can be done later.
 
-3. **Next session: Phase 1 spec brainstorming.** A brainstorm session using the `superpowers:brainstorming` skill produces `docs/superpowers/specs/<date>-community-hosting-design.md` with all the UX details (auth flow, publish UX, browse UI, quota display, etc.) resolved.
+3. **Next session: Phase 1 spec brainstorming.** A brainstorm session using the `superpowers:brainstorming` skill produces `docs/design/specs/<date>-community-hosting-design.md` with all the UX details (auth flow, publish UX, browse UI, quota display, etc.) resolved.
 
-4. **After spec approval: Phase 1 implementation plan.** `superpowers:writing-plans` produces `docs/superpowers/plans/<date>-community-hosting.md` with bite-sized tasks each landing as its own commit.
+4. **After spec approval: Phase 1 implementation plan.** `superpowers:writing-plans` produces `docs/design/plans/<date>-community-hosting.md` with bite-sized tasks each landing as its own commit.
 
 5. **After Phase 1 ships: Phase 2 brainstorming + spec + plan + implementation.** Separate arc, separate sessions.
 

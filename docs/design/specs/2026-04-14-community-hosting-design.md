@@ -4,7 +4,7 @@
 **Date:** 2026-04-14
 **Scope:** Phase 1 of the community/multiplayer arc. Players sign in, publish up to 2 of their Forge levels to a shared community library, browse and play other players' levels, and report problematic content. Multiplayer lobbies (Phase 2) are out of scope.
 
-**Architecture is locked** by `docs/superpowers/specs/2026-04-13-community-and-multiplayer-architecture.md`: Supabase backend (Postgres + Auth + Realtime), free-tier hosted, $0/month for hobby scale. This document refines the UX, data model, and code organization that sit on top of that stack.
+**Architecture is locked** by `docs/design/specs/2026-04-13-community-and-multiplayer-architecture.md`: Supabase backend (Postgres + Auth + Realtime), free-tier hosted, $0/month for hobby scale. This document refines the UX, data model, and code organization that sit on top of that stack.
 
 ## Goal
 
@@ -497,6 +497,6 @@ None. All five questions flagged in the architecture decision doc are resolved a
 ## Next steps
 
 1. **User reviews this spec** (the spec self-review pass has already run).
-2. If approved → invoke `superpowers:writing-plans` to produce the bite-sized implementation plan at `docs/superpowers/plans/<date>-community-hosting.md`.
+2. If approved → invoke `superpowers:writing-plans` to produce the bite-sized implementation plan at `docs/design/plans/<date>-community-hosting.md`.
 3. The implementation plan will start with a "Before you begin: set up Supabase" task that walks the user through operational setup, then proceeds with code tasks each landing as their own commit, just like the original Forge implementation.
 4. Phase 2 (multiplayer lobbies) is started after Phase 1 ships. Separate spec, separate plan, separate execution.

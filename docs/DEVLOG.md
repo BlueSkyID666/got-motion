@@ -1,4 +1,12 @@
-Original prompt: I want to make a game very similiar to how the xbox 360 arcarde game marble blast ultra was but more modern and fun
+# Got Motion Development Log
+
+A chronological record of design decisions, tuning passes, and verification runs. Newest entries are at the bottom.
+
+Links to `output/` point at local verification captures that are not committed.
+
+## Project brief
+
+Build a modern, more fun take on the arcade marble-platformer genre (rolling physics, timed routes, power-ups, medals).
 
 2026-04-10
 - Scaffolded a Three.js + Rapier browser prototype with modular `game/`, `render/`, `physics/`, and `ui/` boundaries.
@@ -40,13 +48,13 @@ Original prompt: I want to make a game very similiar to how the xbox 360 arcarde
 - Verified the new launch + time-travel pass in-browser. The fresh direct Playwright run confirms `startCountdownLabel: "3"` with `timeMs: 0` at launch, then a straight Neon Ascent line collects `first-clock`, reports `timeBonusesSavedMs: 2000`, and logs the message `Time Travel +2s clocked. 0:02.00 off the board.`.
 
 2026-04-11
-- Rebuilt the title shell around a stronger console-style split layout in [src/ui/createCampaignOverlay.ts](/C:/Got%20Motion/src/ui/createCampaignOverlay.ts): a left navigation rail for `Campaign / Multiplayer / Customization / Settings / Quit` and a right featured stage for the highlighted route and current marble identity, instead of the old equal-weight tile dashboard.
-- Hid the extra app-level banner whenever the cabinet overlay owns the screen by toggling `has-cabinet-overlay` in [src/game/createGame.ts](/C:/Got%20Motion/src/game/createGame.ts) and styling it in [src/style.css](/C:/Got%20Motion/src/style.css), so title/menu flow no longer duplicates the game name in two different headers.
+- Rebuilt the title shell around a stronger console-style split layout in [src/ui/createCampaignOverlay.ts](../src/ui/createCampaignOverlay.ts): a left navigation rail for `Campaign / Multiplayer / Customization / Settings / Quit` and a right featured stage for the highlighted route and current marble identity, instead of the old equal-weight tile dashboard.
+- Hid the extra app-level banner whenever the cabinet overlay owns the screen by toggling `has-cabinet-overlay` in [src/game/createGame.ts](../src/game/createGame.ts) and styling it in [src/style.css](../src/style.css), so title/menu flow no longer duplicates the game name in two different headers.
 - Tightened the route browser cards into a shorter chapter-filtered shortlist so campaign navigation stays readable after the menu split instead of returning to the original large-detail card dump.
-- Expanded the cosmetic model in [src/game/simulation/skins.ts](/C:/Got%20Motion/src/game/simulation/skins.ts) and [src/game/simulation/types.ts](/C:/Got%20Motion/src/game/simulation/types.ts) with collection, rarity, finish, pattern, effect flavor, selection state, and explicit unlock-progress copy. The current garage is still palette-driven in runtime, but the UI now presents cosmetics as marble identity, which is much closer to Marble Blast Ultra's main-menu customization framing.
-- Changed skin selection in [src/game/createGame.ts](/C:/Got%20Motion/src/game/createGame.ts) so locked skins can be inspected without equipping them, while unlocked skins still equip immediately and update the live sphere. This removed the dead-card behavior from the garage.
-- Rebuilt the garage in [src/ui/createCampaignOverlay.ts](/C:/Got%20Motion/src/ui/createCampaignOverlay.ts) and [src/style.css](/C:/Got%20Motion/src/style.css) into a showcase bay: large marble preview, finish/pattern/effect facts, unlock-pressure card, and grouped shell collections (`Stock`, `Clear`, `Medal`, `Archive`, `Mastery`) instead of a flat grid.
-- Verified the shell and garage in-browser at `http://127.0.0.1:4186/` with fresh captures in [output/menu-garage-client](/C:/Got%20Motion/output/menu-garage-client) and [output/menu-garage-verify](/C:/Got%20Motion/output/menu-garage-verify). The key artifacts are [main-menu.png](/C:/Got%20Motion/output/menu-garage-verify/main-menu.png), [garage-default.png](/C:/Got%20Motion/output/menu-garage-verify/garage-default.png), [garage-locked.png](/C:/Got%20Motion/output/menu-garage-verify/garage-locked.png), [routes.png](/C:/Got%20Motion/output/menu-garage-verify/routes.png), and [summary.json](/C:/Got%20Motion/output/menu-garage-verify/summary.json). `npm run build` also still passes.
+- Expanded the cosmetic model in [src/game/simulation/skins.ts](../src/game/simulation/skins.ts) and [src/game/simulation/types.ts](../src/game/simulation/types.ts) with collection, rarity, finish, pattern, effect flavor, selection state, and explicit unlock-progress copy. The current garage is still palette-driven in runtime, but the UI now presents cosmetics as marble identity, which is much closer to Marble Blast Ultra's main-menu customization framing.
+- Changed skin selection in [src/game/createGame.ts](../src/game/createGame.ts) so locked skins can be inspected without equipping them, while unlocked skins still equip immediately and update the live sphere. This removed the dead-card behavior from the garage.
+- Rebuilt the garage in [src/ui/createCampaignOverlay.ts](../src/ui/createCampaignOverlay.ts) and [src/style.css](../src/style.css) into a showcase bay: large marble preview, finish/pattern/effect facts, unlock-pressure card, and grouped shell collections (`Stock`, `Clear`, `Medal`, `Archive`, `Mastery`) instead of a flat grid.
+- Verified the shell and garage in-browser at `http://127.0.0.1:4186/` with fresh captures in [output/menu-garage-client](../output/menu-garage-client) and [output/menu-garage-verify](../output/menu-garage-verify). The key artifacts are [main-menu.png](../output/menu-garage-verify/main-menu.png), [garage-default.png](../output/menu-garage-verify/garage-default.png), [garage-locked.png](../output/menu-garage-verify/garage-locked.png), [routes.png](../output/menu-garage-verify/routes.png), and [summary.json](../output/menu-garage-verify/summary.json). `npm run build` also still passes.
 - Reference basis for this pass: Marble Blast Ultra's documented main-menu customization model (patterns, pictures, and effects from the main menu) from [Wikipedia](https://en.wikipedia.org/wiki/Marble_Blast_Ultra), plus a layout inference from the available MBU-era/web-port/menu imagery: stronger primary action hierarchy, larger featured route space, and customization centered on the marble rather than on utility cards.
 - Next useful pass: make customization deeper than shell metadata by adding a second cosmetic channel (trail/effect or finish modifier) and, if the layout still feels too prototype-like, bring the campaign route browser under the same `left rail + featured stage` structure instead of the current header + strip + list composition.
 - Added a procedural arcade-audio layer with a settings toggle. Countdown ticks, GO, jumps, surge, pickups, time bonuses, checkpoints, boosts, flow-volume entries, hazards, and clears now fire synthesized browser-side cues, and `render_game_to_text` exposes `audio.enabled` plus `audio.lastEvent` for QA.
@@ -1899,8 +1907,8 @@ Level editor roadmap
 ## 2026-04-12 - Forge Mode Ship (In-Game Authoring + Library)
 
 - Scope:
-  - built the in-game Forge authoring mode described in `docs/superpowers/specs/2026-04-12-forge-mode-design.md`
-  - executed the 19-task plan in `docs/superpowers/plans/2026-04-12-forge-mode.md` via subagent-driven development
+  - built the in-game Forge authoring mode described in `docs/design/specs/2026-04-12-forge-mode-design.md`
+  - executed the 19-task plan in `docs/design/plans/2026-04-12-forge-mode.md` via subagent-driven development
   - community hosting and multiplayer lobbies are deferred to their own future specs
 - Major changes:
   - new `src/forge/` folder containing `createForgeSession.ts`, `flycam.ts`, `placement.ts`, `commands.ts`, `library.ts`, `autosave.ts`, `validation.ts`, `templates.ts`, plus `ui/` submodules (`hub.ts`, `palette.ts`, `inspector.ts`, `hud.ts`) and `style.css`
@@ -1939,7 +1947,7 @@ Level editor roadmap
 ## 2026-04-14 - Community Hosting Phase 1 Ship
 
 - Scope:
-  - Phase 1 of the community/multiplayer arc described in `docs/superpowers/specs/2026-04-13-community-and-multiplayer-architecture.md` and `docs/superpowers/specs/2026-04-14-community-hosting-design.md`
+  - Phase 1 of the community/multiplayer arc described in `docs/design/specs/2026-04-13-community-and-multiplayer-architecture.md` and `docs/design/specs/2026-04-14-community-hosting-design.md`
   - multiplayer lobbies (Phase 2) deferred to a separate spec/plan cycle
 - Major changes:
   - new `src/community/` folder: `supabase.ts` (shared client factory), `auth.ts` (current-user store), `library.ts` (CRUD over community_levels and community_reports), `publishStatus.ts` (publish/update/unpublish orchestrator), plus `ui/` submodules (`tab.ts`, `card.ts`, `signInModal.ts`, `publishButton.ts`, `quotaBadge.ts`) and `style.css`

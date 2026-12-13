@@ -77,7 +77,12 @@ try {
   console.log(`  preview ready at ${URL}`);
 
   console.log("Launching headless chromium...");
-  browser = await chromium.launch({ headless: true });
+  // CHROMIUM_PATH lets CI or sandboxed environments point at a preinstalled
+  // browser instead of the one Playwright downloads.
+  browser = await chromium.launch({
+    headless: true,
+    ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
+  });
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await context.newPage();
 
@@ -446,6 +451,11 @@ try {
 
   await step("Measure tool reports distance between two canvas clicks", async () => {
     await page.waitForSelector("[data-forge-measure-chip]", { timeout: 2000 });
+    // Earlier canvas clicks can leave the canvas in pointer lock (fly-cam
+    // mouse look), which routes every click to the canvas. A player would
+    // press Esc first; release the lock directly so HUD chips are clickable.
+    await page.evaluate(() => document.exitPointerLock());
+    await page.waitForFunction(() => document.pointerLockElement === null, null, { timeout: 2000 });
     await page.click("[data-forge-measure-chip]");
     await page.waitForFunction(
       () => JSON.parse(window.render_game_to_text()).forge.activeTool === "measure",
@@ -668,6 +678,11 @@ try {
   });
 } catch (error) {
   exitCode = 1;
+  // Failures inside step() are already reported; surface anything else
+  // (server startup, browser launch) so the run never fails silently.
+  if (!results.some((r) => !r.ok)) {
+    console.error(`\nSmoke run aborted: ${error?.message ?? error}`);
+  }
 } finally {
   if (browser) await browser.close().catch(() => {});
   if (server) {
