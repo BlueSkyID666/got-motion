@@ -14,6 +14,10 @@
   repo: pytest-dev/pytest
   url: https://pytest.org
   description: The most widely used Python test framework, with a large plugin ecosystem.
+- name: Coverage.py
+  repo: coveragepy/coveragepy
+  url: https://coverage.readthedocs.io
+  description: Measures code coverage of Python programs, showing which lines the tests ran.
 - name: Stryker
   repo: stryker-mutator/stryker-js
   url: https://stryker-mutator.io
@@ -21,3 +25,7 @@
 - name: Codecov Action
   repo: codecov/codecov-action
   description: Uploads coverage reports from GitHub Actions to Codecov, which is free for open-source projects.
+- name: Allure Report
+  repo: allure-framework/allure2
+  url: https://allurereport.org
+  description: Turns test results from many languages and frameworks into graphical reports.

@@ -1,6 +1,9 @@
 - name: Super-Linter
   repo: super-linter/super-linter
   description: Runs many linters for many languages in one GitHub Action.
+- name: reviewdog
+  repo: reviewdog/reviewdog
+  description: Posts the results of any linter or code analysis tool as review comments on pull requests.
 - name: ESLint
   repo: eslint/eslint
   url: https://eslint.org
@@ -17,9 +20,16 @@
   repo: astral-sh/ruff
   url: https://docs.astral.sh/ruff
   description: A very fast Python linter and formatter.
+- name: ShellCheck
+  repo: koalaman/shellcheck
+  url: https://www.shellcheck.net
+  description: A static analysis tool that finds bugs and pitfalls in shell scripts.
 - name: codespell
   repo: codespell-project/codespell
   description: Finds common misspellings in source code and documentation.
+- name: typos
+  repo: crate-ci/typos
+  description: A spell checker for source code with few false positives, fast enough to run on every pull request.
 - name: markdownlint
   repo: DavidAnson/markdownlint
   description: A linter for Markdown files, with rules for consistent style.

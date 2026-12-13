@@ -5,6 +5,9 @@
 - name: Scorecard Action
   repo: ossf/scorecard-action
   description: Runs OpenSSF Scorecard in GitHub Actions and publishes a badge.
+- name: Allstar
+  repo: ossf/allstar
+  description: Checks GitHub organizations and repositories against security policies, opening issues or fixing settings that break them.
 - name: CodeQL
   repo: github/codeql
   url: https://codeql.github.com
@@ -13,10 +16,17 @@
   repo: semgrep/semgrep
   url: https://semgrep.dev
   description: A fast static analysis tool with rules that read like the code they match.
+- name: OSS-Fuzz
+  repo: google/oss-fuzz
+  url: https://google.github.io/oss-fuzz
+  description: Continuous fuzzing for open-source software, run by Google, that finds security and stability bugs.
 - name: OSV-Scanner
   repo: google/osv-scanner
   url: https://google.github.io/osv-scanner
   description: Finds known vulnerabilities in your dependencies using the open OSV database.
+- name: Dependency Review Action
+  repo: actions/dependency-review-action
+  description: A GitHub Action that flags vulnerable dependencies and disallowed licenses added in pull requests.
 - name: Trivy
   repo: aquasecurity/trivy
   url: https://trivy.dev
@@ -31,6 +41,10 @@
 - name: Harden-Runner
   repo: step-security/harden-runner
   description: Monitors and restricts network and file activity in GitHub Actions runners.
+- name: zizmor
+  repo: zizmorcore/zizmor
+  url: https://docs.zizmor.sh
+  description: Finds and fixes security issues in GitHub Actions workflows, such as template injection and leaked credentials.
 - name: Sigstore Cosign
   repo: sigstore/cosign
   url: https://www.sigstore.dev

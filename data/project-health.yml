@@ -2,10 +2,28 @@
   repo: badges/shields
   url: https://shields.io
   description: Badges for READMEs showing build status, versions, downloads and much more.
+- name: OpenSSF Best Practices Badge
+  repo: ossf/best-practices-badge
+  url: https://www.bestpractices.dev
+  description: A self-assessment of open-source project practices that awards a badge to projects that meet its criteria.
+- name: Star History
+  repo: star-history/star-history
+  url: https://www.star-history.com
+  description: Charts a repository's GitHub stars over time, as a live graph you can embed in a README.
 - name: GrimoireLab
   repo: chaoss/grimoirelab
   url: https://chaoss.github.io/grimoirelab
   description: A toolset for software development analytics across git, issues, mailing lists and chat.
+- name: Issue Metrics
+  repo: github-community-projects/issue-metrics
+  description: A GitHub Action that reports metrics on issues, pull requests and discussions, such as time to first response.
+- name: Contributors Action
+  repo: github-community-projects/contributors
+  description: A GitHub Action that reports who contributed to an organization or repository over a chosen time period.
+- name: LFX Insights
+  repo: linuxfoundation/insights
+  url: https://insights.linuxfoundation.org
+  description: Evaluates the health of open-source projects from their contributors, popularity, development activity and security practices.
 - name: Criticality Score
   repo: ossf/criticality_score
   description: Estimates how critical an open-source project is to the ecosystem, to help focus support.

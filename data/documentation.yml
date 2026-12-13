@@ -17,6 +17,10 @@
 - name: mdBook
   repo: rust-lang/mdBook
   description: Turns Markdown files into an online book; used for many Rust project guides.
+- name: Docsify
+  repo: docsifyjs/docsify
+  url: https://docsify.js.org
+  description: Turns Markdown files into a documentation website, with no build step.
 - name: VitePress
   repo: vuejs/vitepress
   url: https://vitepress.dev
@@ -41,6 +45,10 @@
   repo: TypeStrong/typedoc
   url: https://typedoc.org
   description: Generates API reference documentation from TypeScript source and comments.
+- name: Doxygen
+  repo: doxygen/doxygen
+  url: https://www.doxygen.org
+  description: Generates documentation from annotated source code in C++, C, Java, Python and other languages.
 - name: Vale
   repo: vale-cli/vale
   url: https://vale.sh

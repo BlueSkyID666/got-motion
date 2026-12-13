@@ -7,6 +7,7 @@ Notable changes to the directory and its tooling. Individual entries added or re
 ### Added
 - A health check page that looks at any public GitHub repository for 13 open-source essentials and suggests tools from the directory for each gap.
 - Social preview tags, a sitemap and robots.txt for the website.
+- 39 more tools, for 117 in all, mostly in the thinnest categories: getting started, funding, project health and AI coding assistants.
 
 ## 1.0.0 - 2026-12-13
 

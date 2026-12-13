@@ -9,6 +9,9 @@
 - name: Stale
   repo: actions/stale
   description: A GitHub Action that labels and closes inactive issues and pull requests.
+- name: Lock Threads
+  repo: dessant/lock-threads
+  description: A GitHub Action that locks closed issues, pull requests and discussions after a period of inactivity.
 - name: Labeler
   repo: actions/labeler
   description: A GitHub Action that labels pull requests based on the files they change.
@@ -23,3 +26,7 @@
   repo: zulip/zulip
   url: https://zulip.com
   description: An open-source team chat organized into topics; free hosting is available for open-source projects.
+- name: Weblate
+  repo: WeblateOrg/weblate
+  url: https://weblate.org
+  description: A web-based translation platform that works with version control; run it yourself or use the hosted service.
