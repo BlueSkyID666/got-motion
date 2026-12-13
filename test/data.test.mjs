@@ -1,9 +1,8 @@
 // The real data must always be valid, and the README must match it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { renderMarkdown, replaceSection } from "../scripts/build.mjs";
+import { readReadme, renderMarkdown, replaceSection } from "../scripts/build.mjs";
 import { listEntries, readDirectory, validateDirectory } from "../scripts/lib.mjs";
 
 const root = new URL("..", import.meta.url);
@@ -21,6 +20,6 @@ test("every category has at least two tools", () => {
 });
 
 test("README.md is up to date with data/ (run npm run build)", async () => {
-  const readme = await readFile(new URL("README.md", root), "utf8");
+  const readme = await readReadme(fileURLToPath(new URL("README.md", root)));
   assert.equal(replaceSection(readme, renderMarkdown(directory)), readme);
 });
