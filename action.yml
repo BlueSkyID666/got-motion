@@ -1,0 +1,40 @@
+name: Open Source Health Check
+description: Checks a repository for 13 open-source essentials, such as a license, contributing guide, CI and security policy, and suggests free tools for each gap.
+author: jhando95
+branding:
+  icon: check-circle
+  color: green
+
+inputs:
+  repository:
+    description: The repository to check, as owner/name. Defaults to the repository running the workflow.
+    required: false
+    default: ${{ github.repository }}
+  token:
+    description: A token that can read the repository. The default GITHUB_TOKEN is enough for public repositories and for the repository running the workflow.
+    required: false
+    default: ${{ github.token }}
+  min-score:
+    description: Fail the step if the score, from 0 to 100, is below this. 0 never fails.
+    required: false
+    default: "0"
+  directory-url:
+    description: Where to load tool suggestions from (the directory's data.json).
+    required: false
+    default: https://jhando95.github.io/got-motion/data.json
+
+outputs:
+  score:
+    description: The share of checks that pass, from 0 to 100.
+  passed:
+    description: How many checks pass.
+  total:
+    description: How many checks there are.
+  missing:
+    description: Comma-separated ids of the checks that fail, such as security-policy,funding.
+  report:
+    description: The report in Markdown, as written to the job summary.
+
+runs:
+  using: node24
+  main: action/main.mjs

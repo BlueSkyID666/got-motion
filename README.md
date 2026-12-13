@@ -20,6 +20,34 @@ Starting an open-source project means choosing a license, writing docs, setting 
 - **Descriptions say what a tool does,** in one plain sentence, not how great it is.
 - **The data is structured.** Entries live in YAML files in [`data/`](data), checked by CI, and generate both this README and the website. Anyone can reuse `site/data.json` in their own tools.
 
+## Run the health check in your CI
+
+The health check is also a GitHub Action. Add it to any workflow to get the report in the job summary on every run:
+
+```yaml
+name: Open-source health
+on:
+  schedule:
+    - cron: "0 8 * * 1" # every Monday
+  workflow_dispatch:
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: jhando95/got-motion@v1
+        with:
+          min-score: 0 # raise it, for example to 80, to fail the run below that score
+```
+
+| Input | Default | Meaning |
+| --- | --- | --- |
+| `repository` | the repository running the workflow | The repository to check, as `owner/name`. |
+| `token` | `GITHUB_TOKEN` | A token that can read the repository. |
+| `min-score` | `0` | Fail the step if the score (0 to 100) is below this. |
+
+Outputs: `score`, `passed`, `total`, `missing` (comma-separated check ids, such as `security-policy,funding`) and `report` (the Markdown report). It needs no checkout and no `npm install`, and makes 3 to 8 read-only API requests.
+
 ## Who it is for
 
 - **New maintainers** setting up a project for the first time: start with [Getting started](#getting-started) and [Licensing and compliance](#licensing-and-compliance).
