@@ -69,11 +69,14 @@ The standalone level editor runs with `npm run editor` (http://127.0.0.1:5173/ed
 | `npm run typecheck` | Type-check with `tsc` |
 | `npm run build` | Type-check and produce a production build in `dist/` |
 | `npm run preview:game` | Serve the production build locally |
-| `npm test` | Build and test `web-game-harness`, then run the game's browser smoke tests (needs `npm run build` first) |
+| `npm test` | Run everything: unit tests, `web-game-harness` tests, and the browser smoke tests (needs `npm run build` first) |
+| `npm run test:unit` | Fast unit tests for levels, the level format, Forge undo/redo, and medals (no browser) |
 | `npm run test:harness` | Test the `web-game-harness` package only |
 | `npm run verify:community` | Read-only check of your Supabase setup |
 
 ### Tests
+
+Unit tests (`tests/unit/`, run with [Vitest](https://vitest.dev/)) check every campaign level's layout and medal targets, the `.level.json` format, Forge's undo/redo commands, campaign progress, and the math helpers. They run in about a second and need no browser.
 
 The smoke tests in `tests/` start a `vite preview` server and drive the built game in headless Chromium through Playwright. They exercise the title screen, Forge (palette, placement, undo history, measure, align, prefabs, autosave, save), marble movement, and the Community offline state. They also fail on any console error.
 

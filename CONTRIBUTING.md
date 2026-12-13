@@ -6,7 +6,7 @@ Thanks for your interest in improving Got Motion! Bug reports, level designs, ga
 
 - **Report a bug:** open an [issue](https://github.com/jhando95/got-motion/issues/new/choose) with steps to reproduce, your browser and OS, and any console errors.
 - **Suggest a feature or level idea:** open a feature request issue.
-- **Submit a level:** build a route in Forge or the standalone editor, export it as `.level.json`, and open a pull request that adds it to `src/game/content/serialized/levels/`.
+- **Submit a level:** build a route in Forge or the standalone editor, export it as `.level.json`, and open a pull request that adds it to `src/game/content/serialized/levels/`. The unit tests automatically validate every level file.
 - **Send code:** for anything bigger than a small fix, open an issue first so we can agree on the approach.
 - **Improve `web-game-harness`:** the testing library in `packages/web-game-harness` is useful beyond this game. Bug reports from other games are especially welcome.
 
@@ -36,6 +36,7 @@ npm test           # browser smoke tests against the build
 - **Keep pull requests focused.** One change per PR is easier to review.
 - **Follow the existing structure.** Simulation logic goes in `src/game/simulation/`, rendering in `src/render/`, and UI in `src/ui/` or the relevant feature folder. See [src/README.md](./src/README.md).
 - **Stay type-safe.** The build runs `tsc` with `noUnusedLocals` and `noUnusedParameters`.
+- **Add a unit test** in `tests/unit/` for logic that doesn't need a browser (level data, commands, progression). Run `npm run test:unit`.
 - **Add a smoke step** in `tests/forge-smoke.mjs` when you change Forge interactions or fix a regression there.
 - **Expose state for tests.** New gameplay state should be visible through `window.render_game_to_text()` so it can be tested without pixel checks.
 - **Write clear commit messages.** We use [Conventional Commits](https://www.conventionalcommits.org/), for example `feat(forge): …`, `fix(physics): …`, or `docs: …`.

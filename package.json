@@ -44,15 +44,18 @@
     "test:smoke:community": "node tests/community-anonymous-smoke.mjs",
     "verify:community": "node tests/community-setup-verify.mjs",
     "typecheck": "tsc",
-    "test": "npm run build:harness && npm run test:harness && npm run test:smoke && npm run test:smoke:community",
+    "test": "npm run test:unit && npm run build:harness && npm run test:harness && npm run test:smoke && npm run test:smoke:community",
     "build:harness": "npm run build -w web-game-harness",
-    "test:harness": "npm test -w web-game-harness"
+    "test:harness": "npm test -w web-game-harness",
+    "test:unit": "vitest run"
   },
   "devDependencies": {
     "@types/three": "^0.183.1",
+    "happy-dom": "^21.0.4",
     "playwright": "^1.59.1",
     "typescript": "~6.0.2",
     "vite": "^8.0.4",
+    "vitest": "^5.1.2",
     "web-game-harness": "^0.1.0"
   },
   "dependencies": {
