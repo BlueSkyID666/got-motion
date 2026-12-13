@@ -12,3 +12,26 @@
   repo: continuedev/continue
   url: https://continue.dev
   description: Open-source AI code assistance in VS Code and JetBrains, with the models you choose.
+- name: Cline
+  repo: cline/cline
+  url: https://cline.bot
+  description: An open-source coding agent for VS Code, the terminal and the desktop that can create files and run commands.
+- name: OpenCode
+  repo: anomalyco/opencode
+  url: https://opencode.ai
+  description: An open-source AI coding agent with a terminal interface and a desktop app.
+- name: goose
+  repo: aaif-goose/goose
+  url: https://goose-docs.ai
+  description: A general-purpose AI agent for coding and automation, with a desktop app and a CLI, that works with many model providers.
+- name: mini-SWE-agent
+  repo: SWE-agent/mini-swe-agent
+  url: https://mini-swe-agent.com
+  description: A minimal AI software engineering agent that solves GitHub issues or helps you in the command line.
+- name: PR-Agent
+  repo: The-PR-Agent/pr-agent
+  url: https://www.pr-agent.ai
+  description: An open-source AI agent that reviews pull requests and answers questions about them, with commands such as /review and /ask.
+- name: Claude Code Action
+  repo: anthropics/claude-code-action
+  description: A GitHub Action that runs Claude Code on pull requests and issues to answer questions, review changes and implement fixes.

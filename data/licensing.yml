@@ -6,6 +6,9 @@
   repo: fsfe/reuse-tool
   license: GPL-3.0-or-later
   description: Adds and checks copyright and license information in every file, following the REUSE specification.
+- name: addlicense
+  repo: google/addlicense
+  description: Adds copyright and license headers to source files, and can check that every file has one.
 - name: Licensee
   repo: licensee/licensee
   description: Detects which license a project uses from its files; the engine behind GitHub's license detection.
