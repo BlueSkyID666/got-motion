@@ -76,3 +76,37 @@ a { color: var(--accent); }
 .visually-hidden {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
 }
+
+/* Check your project */
+.crumb { margin: 0 0 6px; font-size: 0.95rem; }
+.crumb a { text-decoration: none; }
+.check-form { display: flex; gap: 10px; flex-wrap: wrap; margin: 22px 0 0; max-width: 640px; }
+.check-form input {
+  width: 100%; padding: 10px 12px; font: inherit; color: inherit;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+}
+.check-form .button { font: inherit; font-weight: 600; cursor: pointer; }
+.check-form input:focus-visible, .button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.score { display: flex; gap: 20px; align-items: center; margin: 8px 0 12px; flex-wrap: wrap; }
+.score h2 { margin: 0; font-size: 1.3rem; }
+.score p { margin: 4px 0 0; }
+.score .actions { margin-top: 10px; }
+.score .button { font: inherit; font-size: 0.9rem; cursor: pointer; }
+.score-ring {
+  --size: 96px;
+  width: var(--size); height: var(--size); border-radius: 50%; flex: none;
+  display: grid; place-items: center; font-weight: 700; font-size: 1.35rem;
+  background:
+    radial-gradient(closest-side, var(--card) 76%, transparent 77%),
+    conic-gradient(var(--accent) calc(var(--score) * 1%), var(--line) 0);
+}
+.checks { list-style: none; padding: 0; margin: 0 0 8px; display: grid; gap: 10px; }
+.check { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
+.check h3 { margin: 0 0 4px; font-size: 1.05rem; }
+.check p { margin: 4px 0 0; }
+.check .tools { font-size: 0.9rem; color: var(--muted); }
+.check--gap h3 span[aria-hidden] { color: #b35900; }
+.checks--done { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.checks--done .check { padding: 8px 14px; }
+.checks--done span[aria-hidden] { color: var(--accent); font-weight: 700; }
+.markdown { white-space: pre-wrap; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }

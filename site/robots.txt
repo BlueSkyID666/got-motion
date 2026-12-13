@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://jhando95.github.io/got-motion/sitemap.xml
