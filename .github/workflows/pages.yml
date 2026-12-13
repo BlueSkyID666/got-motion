@@ -41,7 +41,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
         with:
           # Turns Pages on (source: GitHub Actions) if it is off. If this step
           # fails with "Resource not accessible by integration", turn it on once
