@@ -4939,8 +4939,13 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     for (let step = 0; step < steps; step += 1) {
       processFrameInputs(currentRuntime);
 
-      if (mode === "playing") {
+      // Same rule as the real-time frame loop, so Forge's Play mode also runs.
+      if (isSimulationRunning()) {
         stepSimulation(currentRuntime);
+      }
+
+      if (mode === "forge" && forgeSession) {
+        forgeSession.update(FIXED_STEP);
       }
     }
 
@@ -4953,6 +4958,9 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     renderCurrentFrame(FIXED_STEP);
     lastTime = performance.now();
   };
+
+  const isSimulationRunning = () =>
+    mode === "playing" || (mode === "forge" && forgeSession?.getSubState() === "play");
 
   // Set once window.advanceTime is used (automated tests). See frame().
   let externallyDriven = false;
@@ -4981,11 +4989,7 @@ export async function createGame(surface: HTMLElement): Promise<void> {
 
     processFrameInputs(currentRuntime);
 
-    const runSimulation =
-      mode === "playing" ||
-      (mode === "forge" && forgeSession?.getSubState() === "play");
-
-    if (runSimulation) {
+    if (isSimulationRunning()) {
       accumulator += deltaSeconds;
       const simStart = performance.now();
       let stepped = false;

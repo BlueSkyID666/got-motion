@@ -75,6 +75,9 @@ try {
       null,
       { timeout: 30000 },
     );
+    // The hooks appear before Rapier and the first level have loaded. Wait
+    // until the game reports ready, or early input can be lost.
+    await game.waitForState((s) => s.ready === true, { timeoutMs: 30000 });
   });
 
   await step("initial mode is title", async () => {
@@ -290,22 +293,26 @@ try {
       const s = JSON.parse(window.render_game_to_text());
       return { x: s.player.x, y: s.player.y, z: s.player.z };
     });
-    // Hold W for 400ms so the marble actually accelerates.
+    // Hold W until the marble has clearly moved. This step runs in real time,
+    // and on slow CI machines frames can be long enough that a fixed 400 ms
+    // hold covers very little game time, so wait on the result instead.
     await page.keyboard.down("KeyW");
-    await page.waitForTimeout(400);
-    await page.keyboard.up("KeyW");
-    await page.waitForTimeout(100);
-    const after = await page.evaluate(() => {
-      const s = JSON.parse(window.render_game_to_text());
-      return { x: s.player.x, y: s.player.y, z: s.player.z };
-    });
-    const dx = after.x - before.x;
-    const dz = after.z - before.z;
-    const dist = Math.hypot(dx, dz);
-    if (dist < 0.05) {
-      throw new Error(
-        `marble did not move: before=(${before.x},${before.z}) after=(${after.x},${after.z}) dist=${dist.toFixed(3)}`,
+    try {
+      await page.waitForFunction(
+        (start) => {
+          const p = JSON.parse(window.render_game_to_text()).player;
+          return Math.hypot(p.x - start.x, p.z - start.z) > 0.5;
+        },
+        before,
+        { timeout: 10_000 },
       );
+    } catch {
+      const after = await readState();
+      throw new Error(
+        `marble did not move: before=(${before.x},${before.z}) after=(${after.player.x},${after.player.z})`,
+      );
+    } finally {
+      await page.keyboard.up("KeyW");
     }
     // Tab back to build so the subsequent steps continue to pass.
     await page.keyboard.press("Tab");
@@ -630,6 +637,38 @@ try {
     );
     if (autosave !== null) {
       throw new Error("expected autosave banner discard to clear the autosave snapshot");
+    }
+  });
+
+  await step("advanceTime steps Forge play mode deterministically", async () => {
+    // Runs last: once a test calls advanceTime, real-time frames stop
+    // simulating, and the steps above rely on real time.
+    if (!(await readState()).forge) {
+      // The previous step leaves the Forge hub open; start a fresh session.
+      await page.click("[data-hub-template='blank']");
+      await page.waitForFunction(
+        () => JSON.parse(window.render_game_to_text()).forge?.subState === "build",
+        null,
+        { timeout: 5000 },
+      );
+    }
+    if ((await readState()).forge.subState !== "play") await page.keyboard.press("Tab");
+    await page.waitForFunction(
+      () => JSON.parse(window.render_game_to_text()).forge?.subState === "play",
+      null,
+      { timeout: 3000 },
+    );
+    await page.keyboard.press("KeyR"); // respawn so the start is known
+    await game.advanceFrames(30); // let the marble settle on its spawn
+    const before = (await readState()).player;
+    await game.runActions([{ buttons: ["w"], frames: 60 }]);
+    const after = (await readState()).player;
+    const moved = Math.hypot(after.x - before.x, after.z - before.z);
+    if (moved < 0.5) throw new Error(`marble moved only ${moved.toFixed(3)} under advanceTime`);
+    await page.waitForTimeout(300);
+    const later = (await readState()).player;
+    if (later.x !== after.x || later.z !== after.z) {
+      throw new Error("the marble kept moving in real time after advanceTime took over");
     }
   });
 

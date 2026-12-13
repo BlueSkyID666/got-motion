@@ -50,8 +50,12 @@ try {
   await step("page loads", async () => {
     await page.goto(URL, { waitUntil: "domcontentloaded" });
     await page.waitForSelector("canvas", { timeout: 15000 });
+    // Hooks appear before the game has finished loading; wait for ready.
     await page.waitForFunction(
-      () => typeof window.render_game_to_text === "function",
+      () => {
+        const hook = window.render_game_to_text;
+        return typeof hook === "function" && JSON.parse(hook()).ready === true;
+      },
       null,
       { timeout: 30000 },
     );
