@@ -4,6 +4,8 @@ Notable changes to the directory and its tooling. Individual entries added or re
 
 ## Unreleased
 
+## 1.0.0 - 2026-12-13
+
 ### Added
 - The Open Source Toolkit directory: 78 open-source tools in 12 categories, from licensing and documentation to security, releases and funding.
 - Data in `data/*.yml`, validated in CI, generating the README list and `site/data.json`.
@@ -12,4 +14,9 @@ Notable changes to the directory and its tooling. Individual entries added or re
 - Contribution guide with inclusion criteria, issue forms for suggesting and reporting tools, and a pull request template.
 
 ### Changed
+- GitHub Actions updated to their latest major versions.
 - The repository previously held the Got Motion game and `web-game-harness`. They are preserved on the `archive/got-motion` branch.
+
+### Fixed
+- `npm test`, `npm run check` and `npm run build` now work on Windows, where Git checks files out with CRLF line endings.
+- The website workflow turns GitHub Pages on if it is off, and the weekly check reports a clear error when it produces no report.
