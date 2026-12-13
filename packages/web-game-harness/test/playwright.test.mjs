@@ -1,6 +1,6 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { connectGame, launchBrowser, openGame } from "../dist/playwright.js";
+import { connectGame, getStatePath, launchBrowser, openGame } from "../dist/playwright.js";
 import { serveFixtures } from "./helpers.mjs";
 
 let fixtures;
@@ -21,6 +21,29 @@ async function open(query = "") {
   const game = await openGame(page, fixtures.url(`/test/fixtures/game.html${query}`));
   return { page, game };
 }
+
+test("openGame's ready option waits for games that load before accepting input", async () => {
+  const page = await browser.newPage();
+  const early = await openGame(page, fixtures.url("/test/fixtures/game.html?test&slowload"));
+  assert.equal((await early.readState()).ready, false, "hooks appear before the game is ready");
+  await early.runActions([{ buttons: ["d"], frames: 30 }]);
+  assert.equal((await early.readState()).player.x, 100, "input before ready is ignored");
+
+  const game = await openGame(page, fixtures.url("/test/fixtures/game.html?test&slowload"), {
+    ready: (s) => s.ready === true,
+  });
+  await game.runActions([{ buttons: ["d"], frames: 30 }]);
+  assert.equal((await game.readState()).player.x, 160);
+  await page.close();
+});
+
+test("getStatePath reads dotted paths", () => {
+  const state = { player: { pos: [3, 4] }, enemies: [{ hp: 2 }] };
+  assert.equal(getStatePath(state, "enemies.0.hp"), 2);
+  assert.deepEqual(getStatePath(state, "player.pos"), [3, 4]);
+  assert.equal(getStatePath(state, "player.missing.deep"), undefined);
+  assert.equal(getStatePath(null, "x"), undefined);
+});
 
 test("reads state and detects advanceTime", async () => {
   const { page, game } = await open();

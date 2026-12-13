@@ -285,15 +285,41 @@ export async function launchBrowser(options: LaunchBrowserOptions = {}): Promise
   });
 }
 
-export interface OpenGameOptions extends ConnectOptions {
-  /** Time allowed for the page to expose its hooks. Default 30000. */
+export interface OpenGameOptions<State = unknown> extends ConnectOptions {
+  /** Time allowed for the page to expose its hooks, and then to become ready. Default 30000. */
   timeoutMs?: number;
+  /**
+   * Wait until this returns true before handing the game over. Games often
+   * expose their hooks while assets are still loading and ignore input until
+   * they finish, for example `ready: (s) => s.ready === true`. Waits in real
+   * time, because loading is not driven by `advanceTime`.
+   */
+  ready?: (state: State) => boolean;
 }
 
-/** Connect a harness, open `url`, and wait for the game's hooks. */
-export async function openGame(page: Page, url: string, options: OpenGameOptions = {}): Promise<GameHarness> {
+/** Connect a harness, open `url`, wait for the game's hooks and, optionally, until it is ready. */
+export async function openGame<State = unknown>(
+  page: Page,
+  url: string,
+  options: OpenGameOptions<State> = {},
+): Promise<GameHarness> {
   const game = connectGame(page, options);
   await page.goto(url, { waitUntil: "domcontentloaded" });
-  await game.waitForHooks(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs });
+  const timeoutMs = options.timeoutMs ?? 30_000;
+  await game.waitForHooks({ timeoutMs });
+  if (options.ready) await game.waitForState(options.ready, { timeoutMs, intervalMs: 50 });
   return game;
+}
+
+/**
+ * Read a dotted path such as `"player.grounded"` or `"enemies.0.hp"` from a
+ * state object. Returns `undefined` when any part is missing.
+ */
+export function getStatePath(state: unknown, path: string): unknown {
+  let current: unknown = state;
+  for (const part of path.split(".")) {
+    if (current === null || typeof current !== "object") return undefined;
+    current = (current as Record<string, unknown>)[part];
+  }
+  return current;
 }

@@ -20,7 +20,11 @@
       const canvas = document.querySelector("canvas");
       const ctx = canvas.getContext("2d");
       const held = new Set();
-      const state = { mode: "playing", player: { x: 100, y: 150, vy: 0, grounded: true }, lastClick: null, ticks: 0 };
+      const params = new URLSearchParams(location.search);
+      const state = { ready: !params.has("slowload"), mode: "playing", player: { x: 100, y: 150, vy: 0, grounded: true }, lastClick: null, ticks: 0 };
+      // ?slowload imitates a game that exposes its hooks before its assets
+      // have loaded, and ignores input until then.
+      if (!state.ready) setTimeout(() => (state.ready = true), 300);
 
       window.addEventListener("keydown", (event) => {
         held.add(event.code);
@@ -34,9 +38,9 @@
       });
 
       const loop = createFixedStepLoop({
-        manual: new URLSearchParams(location.search).has("test"),
+        manual: params.has("test"),
         update(dt) {
-          if (state.mode !== "playing") return;
+          if (!state.ready || state.mode !== "playing") return;
           state.ticks += 1;
           const p = state.player;
           const dir = (held.has("ArrowRight") || held.has("KeyD") ? 1 : 0) - (held.has("ArrowLeft") || held.has("KeyA") ? 1 : 0);
@@ -62,6 +66,7 @@
         loop,
         getState: () => ({
           coordinates: "origin top-left, +x right, +y down, pixels",
+          ready: state.ready,
           mode: state.mode,
           player: { x: +state.player.x.toFixed(3), y: +state.player.y.toFixed(3), grounded: state.player.grounded },
           lastClick: state.lastClick,

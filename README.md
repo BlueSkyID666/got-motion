@@ -78,7 +78,7 @@ The standalone level editor runs with `npm run editor` (http://127.0.0.1:5173/ed
 
 Unit tests (`tests/unit/`, run with [Vitest](https://vitest.dev/)) check every campaign level's layout and medal targets, the `.level.json` format, Forge's undo/redo commands, campaign progress, and the math helpers. They run in about a second and need no browser.
 
-The smoke tests in `tests/` start a `vite preview` server and drive the built game in headless Chromium through Playwright. They exercise the title screen, Forge (palette, placement, undo history, measure, align, prefabs, autosave, save), marble movement, and the Community offline state. They also fail on any console error.
+The smoke tests in `tests/` start a `vite preview` server and drive the built game in headless Chromium through Playwright. They exercise the title screen, Forge (palette, placement, undo history, measure, align, prefabs, autosave, save), the campaign (menu launch, countdown, driving, pause), and the Community offline state. They also fail on any console error. The campaign test also checks determinism: replaying the same inputs must give exactly the same marble state, however much real time passes in between.
 
 ```bash
 npx playwright install chromium   # first time only

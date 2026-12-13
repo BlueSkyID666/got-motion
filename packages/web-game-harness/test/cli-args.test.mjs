@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseCliArgs, UsageError } from "../dist/cli-args.js";
+import { parseCliArgs, parseStateCondition, UsageError } from "../dist/cli-args.js";
 
 test("accepts the original develop-web-game client flags", () => {
   const options = parseCliArgs([
@@ -47,5 +47,16 @@ test("rejects bad input with a clear message", () => {
   ];
   for (const [argv, message] of bad) {
     assert.throws(() => parseCliArgs(argv), (error) => error instanceof UsageError && message.test(error.message));
+  }
+});
+
+test("--wait-for parses JSON values and falls back to strings", () => {
+  assert.deepEqual(parseStateCondition("ready=true"), { path: "ready", value: true, source: "ready=true" });
+  assert.equal(parseStateCondition('mode="title"').value, "title");
+  assert.equal(parseStateCondition("level.id=neon").value, "neon");
+  assert.equal(parseStateCondition("lives=3").value, 3);
+  assert.equal(parseCliArgs(["--url", "u", "--click", "1,2", "--wait-for", "ready=true"]).waitFor.path, "ready");
+  for (const bad of ["ready", "=true", "a..b=1", "a b=1"]) {
+    assert.throws(() => parseStateCondition(bad), UsageError, bad);
   }
 });

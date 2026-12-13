@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseActionScript, type NormalizedStep } from "./actions.js";
 import { parseCliArgs, UsageError, USAGE, type CliOptions } from "./cli-args.js";
-import { connectGame, launchBrowser, type PageProblem } from "./playwright.js";
+import { connectGame, getStatePath, launchBrowser, type PageProblem } from "./playwright.js";
 import { startServer, type RunningServer } from "./server.js";
 
 interface PassSummary {
@@ -46,6 +46,17 @@ async function run(options: CliOptions): Promise<number> {
     if (!hasHooks) console.warn("Warning: window.render_game_to_text was not found; state will not be saved.");
     const deterministic = await game.hasAdvanceTime();
     if (!deterministic) console.warn("Warning: window.advanceTime was not found; frames will run in real time.");
+
+    if (options.waitFor) {
+      if (!hasHooks) throw new Error("--wait-for needs window.render_game_to_text");
+      const { path: statePath, value, source } = options.waitFor;
+      const expected = JSON.stringify(value);
+      await game
+        .waitForState((state) => JSON.stringify(getStatePath(state, statePath)) === expected, { timeoutMs: 30_000 })
+        .catch((error: Error) => {
+          throw new Error(`--wait-for ${source}: ${error.message}`);
+        });
+    }
 
     if (options.clickSelector) {
       await page.click(options.clickSelector, { timeout: 5000 });

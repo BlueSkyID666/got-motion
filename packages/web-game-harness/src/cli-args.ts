@@ -12,6 +12,32 @@ export interface CliOptions {
   viewport: { width: number; height: number };
   serve?: string;
   failOnError: boolean;
+  waitFor?: StateCondition;
+}
+
+/** `path=value` from --wait-for: wait until the state at `path` equals `value`. */
+export interface StateCondition {
+  path: string;
+  value: unknown;
+  /** The original text, for messages. */
+  source: string;
+}
+
+/** Parse `ready=true`, `mode="title"`, or `level.id=neon` (unquoted text is a string). */
+export function parseStateCondition(text: string): StateCondition {
+  const index = text.indexOf("=");
+  const path = index === -1 ? "" : text.slice(0, index).trim();
+  if (!path || !/^[\w$]+(\.[\w$]+)*$/.test(path)) {
+    throw new UsageError(`--wait-for must look like ready=true or player.mode="idle", got "${text}"`);
+  }
+  const raw = text.slice(index + 1).trim();
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    value = raw;
+  }
+  return { path, value, source: text };
 }
 
 export class UsageError extends Error {
@@ -34,6 +60,8 @@ Actions (one is required):
 Options:
   --url <url>               Page to open (required)
   --serve <command>         Start this command first and wait for --url to answer
+  --wait-for <path=value>   Before starting, wait until the state matches,
+                            e.g. ready=true (for games that load assets first)
   --click-selector <css>    Click this element once before the first pass
   --iterations <n>          Number of passes (default 3)
   --pause-ms <ms>           Real-time pause after each pass (default 250)
@@ -126,6 +154,9 @@ export function parseCliArgs(argv: string[]): CliOptions | null {
       }
       case "--serve":
         options.serve = next();
+        break;
+      case "--wait-for":
+        options.waitFor = parseStateCondition(next());
         break;
       case "--no-fail-on-error":
         options.failOnError = false;

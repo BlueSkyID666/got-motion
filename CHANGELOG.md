@@ -9,6 +9,8 @@ For the detailed day-by-day history, see [docs/DEVLOG.md](./docs/DEVLOG.md).
 This is the first versioned release. It includes a 12-route campaign with medals, ghosts, skins, and power-ups, the Forge in-game editor and the standalone level editor, optional Supabase-backed community levels, and a PWA deployment to GitHub Pages. It also includes the repository cleanup below.
 
 ### Added
+- 38 Vitest unit tests for levels, the `.level.json` format, Forge undo/redo commands, campaign progress and math helpers (`npm run test:unit`).
+- A campaign smoke test that launches a route from the menu, drives the marble, and checks that replays are deterministic.
 - **`web-game-harness`** (`packages/web-game-harness`), a reusable, separately published library for deterministic browser-game testing. It ships browser hooks, a fixed-step loop, a Playwright API, and a CLI compatible with Codex's former `develop-web-game` client. It has its own test suite of 39 tests, which use a real browser.
 - The game's smoke tests now use `web-game-harness` for server startup, browser launch, state reads and pointer-lock handling.
 - MIT license, contributing guide, code of conduct, security policy, and issue/PR templates.
@@ -20,6 +22,7 @@ This is the first versioned release. It includes a 12-route campaign with medals
 - Moved the development log to `docs/DEVLOG.md` and the design docs to `docs/design/`.
 
 ### Fixed
+- Automated runs are now deterministic. Once a test calls `window.advanceTime`, real-time frames stop processing input and stepping physics, so the same inputs always produce the same state.
 - The Forge smoke test no longer fails when an earlier step leaves the canvas in pointer lock.
 - Smoke tests now report browser-launch and server-startup errors instead of exiting silently.
 

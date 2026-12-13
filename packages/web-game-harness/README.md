@@ -126,6 +126,7 @@ After each pass it writes `shot-N.png`, `state-N.json` and, if the page logged e
 | `--url <url>` | Page to open (required) |
 | `--actions-file <file>` / `--actions-json <json>` / `--click <x,y>` | The input to play (one is required) |
 | `--serve <command>` | Start a server first and wait for `--url` to answer |
+| `--wait-for <path=value>` | Wait until the state matches before starting, e.g. `ready=true` or `menu.view="main"` |
 | `--click-selector <css>` | Click an element once before the first pass (e.g. a Start button) |
 | `--iterations <n>` | Number of passes (default 3) |
 | `--pause-ms <ms>` | Real-time pause after each pass (default 250) |
@@ -169,6 +170,8 @@ These came from testing a real game, and the harness handles or documents each o
 - **Coloured server output breaks readiness checks.** CI sets `FORCE_COLOR`, so Vite prints `Local:` with colour codes in the middle, and a check for the plain text `"Local:"` never matches. `startServer` strips ANSI codes before matching, and can poll a URL instead.
 - **Pointer lock swallows clicks.** Games with mouse-look lock the pointer on click. While it is locked, every click goes to the canvas, so HUD buttons can't be clicked. Call `game.releasePointerLock()` first.
 - **`favicon.ico` 404s count as console errors.** Add `<link rel="icon" href="data:,">` to a page with no icon, or expect that error.
+- **Hooks appear before the game is ready.** Games often install their hooks and then load physics engines, levels or textures asynchronously, ignoring input until they finish. Expose a `ready` flag and wait for it with `openGame(page, url, { ready: (s) => s.ready })` or `--wait-for ready=true`. Without that, the first inputs are silently lost.
+- **Your own loop must stop simulating while a test drives.** If `requestAnimationFrame` keeps stepping physics between `advanceTime` calls, identical inputs drift apart. `createFixedStepLoop` handles this. With a custom loop, set a flag in `advanceTime` and make real-time frames only draw.
 - **WebGL in headless Chromium** needs software rendering. `launchBrowser()` turns on SwiftShader.
 
 ## API
@@ -182,7 +185,7 @@ These came from testing a real game, and the harness handles or documents each o
 
 ### `web-game-harness/playwright` (Node)
 
-- `openGame(page, url, options?) → GameHarness`
+- `openGame(page, url, { ready?, timeoutMs?, canvasSelector?, frameMs? }) → GameHarness`
 - `connectGame(page, { canvasSelector?, frameMs? }) → GameHarness`. Call it before `page.goto` to capture errors during load.
   - `waitForHooks()`, `hasAdvanceTime()`
   - `readState<T>()`, `readStateText()`
@@ -194,7 +197,7 @@ These came from testing a real game, and the harness handles or documents each o
   - `problems()`, `takeProblems()`
 - `launchBrowser({ chromiumPath?, ...playwrightLaunchOptions })`
 - `startServer({ command, args?, url?, readyPattern?, timeoutMs?, cwd?, env?, shell? }) → { url, output(), stop() }`
-- `stripAnsi(text)`, `SOFTWARE_WEBGL_ARGS`
+- `getStatePath(state, "player.pos.0")`, `stripAnsi(text)`, `SOFTWARE_WEBGL_ARGS`
 
 `web-game-harness/actions` and `web-game-harness/server` export those parts on their own.
 

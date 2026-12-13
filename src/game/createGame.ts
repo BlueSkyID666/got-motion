@@ -4930,6 +4930,9 @@ export async function createGame(surface: HTMLElement): Promise<void> {
       return;
     }
 
+    // From the first call on, tests own game time: real-time frames only draw.
+    externallyDriven = true;
+
     const steps = Math.max(1, Math.round(ms / (FIXED_STEP * 1000)));
     const simStart = performance.now();
 
@@ -4951,6 +4954,9 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     lastTime = performance.now();
   };
 
+  // Set once window.advanceTime is used (automated tests). See frame().
+  let externallyDriven = false;
+
   const frame = (time: number) => {
     if (disposed) {
       return;
@@ -4960,6 +4966,15 @@ export async function createGame(surface: HTMLElement): Promise<void> {
     lastTime = time;
 
     if (!currentRuntime) {
+      requestAnimationFrame(frame);
+      return;
+    }
+
+    if (externallyDriven) {
+      // A test is stepping the game through advanceTime. Processing input or
+      // simulating here as well would make runs depend on real frame timing,
+      // so only draw, without advancing camera smoothing either.
+      renderCurrentFrame(0);
       requestAnimationFrame(frame);
       return;
     }

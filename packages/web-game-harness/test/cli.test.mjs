@@ -59,6 +59,22 @@ test("stops and exits 2 when the page logs an error", async () => {
   assert.equal((await readdir(dir)).includes("shot-1.png"), false);
 });
 
+test("--wait-for holds off until a slow-loading game is ready", async () => {
+  const dir = join(outDir, "slow");
+  await run(process.execPath, [
+    cli,
+    "--url", fixtures.url("/test/fixtures/game.html?test&slowload"),
+    "--wait-for", "ready=true",
+    "--actions-json", '[{"buttons":["d"],"frames":30}]',
+    "--iterations", "1",
+    "--pause-ms", "0",
+    "--screenshot-dir", dir,
+  ]);
+  const state = JSON.parse(await readFile(join(dir, "state-0.json"), "utf8"));
+  assert.equal(state.ready, true);
+  assert.equal(state.player.x, 160);
+});
+
 test("bad usage exits 1 and prints help", async () => {
   await assert.rejects(
     run(process.execPath, [cli, "--url", "http://x"]),
