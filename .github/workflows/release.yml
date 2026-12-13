@@ -1,0 +1,77 @@
+name: Release assets
+
+# When a release is published, builds the directory data at that tag and
+# attaches it to the release with a SHA-256 checksum and a signed build
+# provenance attestation, so the data can be reused and verified:
+#
+#   gh attestation verify open-source-toolkit-data.json --repo jhando95/got-motion
+#
+# Run it by hand to add the assets to an existing release.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to build and attach assets to, such as v1.1.0
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  assets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # upload release assets
+      id-token: write # sign the attestation with Sigstore
+      attestations: write
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build and test the data
+        run: |
+          npm run build
+          npm test
+
+      - name: Prepare the assets
+        run: |
+          mkdir -p dist
+          cp site/data.json dist/open-source-toolkit-data.json
+          (cd dist && sha256sum open-source-toolkit-data.json > SHA256SUMS)
+          cat dist/SHA256SUMS
+
+      - name: Attest build provenance
+        id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/open-source-toolkit-data.json
+
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          cp "$BUNDLE" dist/open-source-toolkit-data.json.sigstore.json
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber \
+            dist/open-source-toolkit-data.json \
+            dist/open-source-toolkit-data.json.sigstore.json \
+            dist/SHA256SUMS

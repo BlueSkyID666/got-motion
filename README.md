@@ -49,6 +49,19 @@ jobs:
 
 Outputs: `score`, `passed`, `total`, `missing` (comma-separated check ids, such as `security-policy,funding`) and `report` (the Markdown report). It needs no checkout and no `npm install`, and makes 3 to 8 read-only API requests.
 
+## Use the data
+
+The whole directory is available as JSON, so you can build on it:
+
+- **Latest:** [jhando95.github.io/got-motion/data.json](https://jhando95.github.io/got-motion/data.json), rebuilt on every change.
+- **Versioned:** every [release](https://github.com/jhando95/got-motion/releases) has `open-source-toolkit-data.json`, a `SHA256SUMS` file and a signed build provenance attestation. To confirm that a download was built by this repository's CI from the tagged source:
+
+  ```sh
+  gh attestation verify open-source-toolkit-data.json --repo jhando95/got-motion
+  ```
+
+Each entry has `name`, `repo` (GitHub `owner/name`), `description`, `category` and, when set, `url` and `license`; `categories` lists each category's `id`, `title` and `description`. The data is MIT licensed, like the rest of the repository.
+
 ## Who it is for
 
 - **New maintainers** setting up a project for the first time: start with [Getting started](#getting-started) and [Licensing and compliance](#licensing-and-compliance).
