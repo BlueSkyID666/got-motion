@@ -28,6 +28,7 @@ const healthyPaths = new Set([
   ".github/pull_request_template.md",
   ".github/workflows/",
   ".github/workflows/ci.yml",
+  ".github/workflows/codeql.yml",
   ".github/dependabot.yml",
   ".github/funding.yml",
 ]);
@@ -77,6 +78,23 @@ test("CI and dependency updates are recognised outside GitHub Actions", () => {
     const ids = failing(evaluate({ repo: healthyRepo, paths: new Set([path]), releases: 0 }, now));
     assert.ok(!ids.includes("dependency-updates"), path);
   }
+});
+
+test("code scanning recognises scanner workflow names with YAML extensions", () => {
+  for (const name of ["codeql.yml", "codeql-analysis.yml", "scorecard.yaml", "semgrep.yml", "trivy-scan.yaml"]) {
+    const paths = new Set([`.github/workflows/${name}`]);
+    assert.ok(!failing(evaluate({ repo: healthyRepo, paths, releases: 0 }, now)).includes("code-scanning"), name);
+  }
+  const paths = new Set(pathsFrom([{ path: "workflows/CodeQL-Analysis.YML", type: "blob" }], ".github/"));
+  assert.ok(!failing(evaluate({ repo: healthyRepo, paths, releases: 0 }, now)).includes("code-scanning"));
+});
+
+test("code scanning ignores unrelated workflows, directories and non-workflow files", () => {
+  for (const path of [".github/workflows/ci.yml", "docs/codeql.yml", ".github/workflows/semgrep/", ".github/workflows/trivy.txt", ".github/workflows/nested/scorecard.yml"]) {
+    const paths = new Set([path]);
+    assert.ok(failing(evaluate({ repo: healthyRepo, paths, releases: 0 }, now)).includes("code-scanning"), path);
+  }
+  assert.ok(failing(evaluate({ repo: healthyRepo, paths: new Set(), releases: 0 }, now)).includes("code-scanning"));
 });
 
 test("an archived or quiet repository is not active", () => {

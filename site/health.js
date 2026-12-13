@@ -103,6 +103,14 @@ export const CHECKS = [
       has(paths, /^\.github\/workflows\/[^/]+\.ya?ml$/) || hasPath(paths, ...CI_FILES) || hasPath(paths, ...CI_DIRS),
   },
   {
+    id: "code-scanning",
+    title: "Code scanning workflow",
+    why: "Looks for workflow files named for CodeQL, OpenSSF Scorecard, Semgrep or Trivy. CodeQL default setup has no workflow file, so it is not detected here.",
+    category: "security",
+    tools: ["github/codeql", "ossf/scorecard-action", "semgrep/semgrep"],
+    test: ({ paths }) => has(paths, /^\.github\/workflows\/[^/]*(?:codeql|scorecard|semgrep|trivy)[^/]*\.ya?ml$/),
+  },
+  {
     id: "dependency-updates",
     title: "Automated dependency updates",
     why: "Keeps dependencies current and patched without anyone having to remember.",
