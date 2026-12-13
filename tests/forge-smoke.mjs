@@ -427,6 +427,11 @@ try {
       await page.waitForSelector(".forge-palette", { state: "hidden", timeout: FRAME_WAIT_MS });
       await page.keyboard.press("KeyQ");
       await page.waitForSelector(".forge-palette:not([hidden])", { timeout: FRAME_WAIT_MS });
+      // The search box takes focus on the next frame; type before that and
+      // the letters go to the editor's hotkeys instead.
+      await page.waitForFunction(() => document.activeElement?.matches(".forge-palette__search"), null, {
+        timeout: FRAME_WAIT_MS,
+      });
       await page.keyboard.type("platform");
       await page.keyboard.press("Enter");
       await page.waitForSelector(".forge-palette", { state: "hidden", timeout: FRAME_WAIT_MS });
