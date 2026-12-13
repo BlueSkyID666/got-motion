@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/jhando95/got-motion/actions/workflows/ci.yml/badge.svg)](https://github.com/jhando95/got-motion/actions/workflows/ci.yml)
 [![Weekly check](https://github.com/jhando95/got-motion/actions/workflows/verify.yml/badge.svg)](https://github.com/jhando95/got-motion/actions/workflows/verify.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/jhando95/got-motion/badge)](https://scorecard.dev/viewer/?uri=github.com/jhando95/got-motion)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
