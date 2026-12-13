@@ -13,6 +13,10 @@ export interface CliOptions {
   serve?: string;
   failOnError: boolean;
   waitFor?: StateCondition;
+  /** Save the state after every step of every pass. */
+  trace: boolean;
+  /** Page errors whose text contains one of these are not counted. */
+  ignoreErrors: string[];
 }
 
 /** `path=value` from --wait-for: wait until the state at `path` equals `value`. */
@@ -69,6 +73,8 @@ Options:
   --viewport <WxH>          Browser size (default 1280x720)
   --headless <true|false>   Run without a window (default true)
   --chromium-path <path>    Chromium binary (default: $CHROMIUM_PATH, then Playwright's)
+  --trace                   Also save the state after every step (trace-<pass>.json)
+  --ignore-error <text>     Ignore page errors containing this text (repeatable)
   --no-fail-on-error        Exit 0 even when the page logged errors
   -h, --help                Show this help
 
@@ -93,13 +99,15 @@ function parseBoolean(flag: string, value: string): boolean {
 
 /** Parse CLI arguments (without the leading `node script` entries). Returns null for --help. */
 export function parseCliArgs(argv: string[]): CliOptions | null {
-  const options: Partial<CliOptions> & Pick<CliOptions, "iterations" | "pauseMs" | "headless" | "screenshotDir" | "viewport" | "failOnError"> = {
+  const options: Partial<CliOptions> & Pick<CliOptions, "iterations" | "pauseMs" | "headless" | "screenshotDir" | "viewport" | "failOnError" | "trace" | "ignoreErrors"> = {
     iterations: 3,
     pauseMs: 250,
     headless: true,
     screenshotDir: "output/web-game",
     viewport: { width: 1280, height: 720 },
     failOnError: true,
+    trace: false,
+    ignoreErrors: [],
   };
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -157,6 +165,12 @@ export function parseCliArgs(argv: string[]): CliOptions | null {
         break;
       case "--wait-for":
         options.waitFor = parseStateCondition(next());
+        break;
+      case "--trace":
+        options.trace = true;
+        break;
+      case "--ignore-error":
+        options.ignoreErrors.push(next());
         break;
       case "--no-fail-on-error":
         options.failOnError = false;

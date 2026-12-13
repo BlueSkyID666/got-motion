@@ -45,7 +45,11 @@
       "types": "./dist/playwright.d.ts",
       "default": "./dist/playwright.js"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./test": {
+      "types": "./dist/test.d.ts",
+      "default": "./dist/test.js"
+    }
   },
   "bin": {
     "web-game-harness": "./dist/cli.js"
@@ -61,18 +65,23 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && node -e \"require('fs').chmodSync('dist/cli.js',0o755)\"",
-    "test": "node --test --test-concurrency=1 \"test/*.test.mjs\"",
+    "test": "node --test --test-concurrency=1 \"test/*.test.mjs\" && playwright test -c test/fixture-suite/playwright.config.mjs",
     "prepublishOnly": "npm run build && npm test"
   },
   "peerDependencies": {
-    "playwright": ">=1.40.0"
+    "playwright": ">=1.40.0",
+    "@playwright/test": ">=1.40.0"
   },
   "peerDependenciesMeta": {
     "playwright": {
       "optional": true
+    },
+    "@playwright/test": {
+      "optional": true
     }
   },
   "devDependencies": {
+    "@playwright/test": "^1.59.1",
     "@types/node": "^22.10.0",
     "playwright": "^1.59.1",
     "typescript": "~6.0.2"

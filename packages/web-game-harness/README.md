@@ -77,27 +77,58 @@ installGameHooks({
 
 ## 2. Test it with Playwright
 
+With `@playwright/test`, import `test` from `web-game-harness/test`. Each test gets a `game` that is already open and ready, and it fails if the page logged an error or threw.
+
 ```ts
-import { test, expect } from "@playwright/test";
-import { openGame } from "web-game-harness/playwright";
+// playwright.config.ts
+import { defineConfig } from "@playwright/test";
+import { SOFTWARE_WEBGL_ARGS } from "web-game-harness/test";
+
+export default defineConfig({
+  webServer: { command: "npx vite --port 5173", url: "http://localhost:5173" },
+  use: {
+    baseURL: "http://localhost:5173",
+    gameUrl: "/?test",          // page to open for each test
+    gameReady: "ready=true",    // wait until state.ready === true
+    launchOptions: { args: SOFTWARE_WEBGL_ARGS },
+  },
+});
+```
+
+```ts
+// jump.spec.ts
+import { test, expect } from "web-game-harness/test";
 
 type State = { player: { x: number; y: number; grounded: boolean } };
 
-test("jumping lands back on the ground", async ({ page }) => {
-  const game = await openGame(page, "http://localhost:5173/?test");
-
+test("jumping lands back on the ground", async ({ game }) => {
   await game.runActions([{ buttons: ["space"], frames: 1 }]);
   expect((await game.readState<State>()).player.grounded).toBe(false);
 
   // Step game time (not wall-clock time) until the condition holds.
   const landed = await game.waitForState<State>((s) => s.player.grounded, { advanceMs: 50 });
   expect(landed.player.y).toBe(150);
-
-  expect(game.problems()).toEqual([]); // no console errors or exceptions
 });
 ```
 
-It works with any runner. Use `launchBrowser()` to get a browser outside `@playwright/test`:
+| Option | Default | Description |
+| --- | --- | --- |
+| `gameUrl` | `/` | Page to open, resolved against `baseURL` |
+| `gameReady` | none | `path=value` to wait for before the test, e.g. `ready=true` or `scene="title"` |
+| `gameIgnoreProblems` | `[]` | Errors to ignore: substrings or regular expressions |
+| `failOnGameProblems` | `true` | Fail a test whose page logged an error or threw |
+| `gameTimeoutMs` | `30000` | Time allowed for the hooks to appear, then for `gameReady` |
+
+Override any of them for a group of tests with `test.use({ ... })`. When a run has problems, they are attached to the report as `game-problems.json`.
+
+To see where a run went wrong, not only how it ended, use `traceActions`. It returns the state after every step:
+
+```ts
+const trace = await game.traceActions<State>(script);
+const firstFall = trace.find((entry) => !entry.state.player.grounded);
+```
+
+Without `@playwright/test`, use `openGame` from `web-game-harness/playwright` with any runner, and `launchBrowser()` to get a browser:
 
 ```ts
 import { launchBrowser, openGame, startServer } from "web-game-harness/playwright";
@@ -119,7 +150,7 @@ npx web-game-harness \
   --iterations 3
 ```
 
-After each pass it writes `shot-N.png`, `state-N.json` and, if the page logged errors, `errors-N.json`, all into `output/web-game/`. It also writes a `summary.json`. It exits `2` when the page logs errors, so it can gate CI or an agent's loop.
+After each pass it writes `shot-N.png`, `state-N.json`, `trace-N.json` with `--trace`, and `errors-N.json` if the page logged errors, all into `output/web-game/`. It also writes a `summary.json`. It exits `2` when the page logs errors, so it can gate CI or an agent's loop.
 
 | Option | Description |
 | --- | --- |
@@ -134,6 +165,8 @@ After each pass it writes `shot-N.png`, `state-N.json` and, if the page logged e
 | `--viewport <WxH>` | Browser size (default `1280x720`) |
 | `--headless <true\|false>` | Default `true` |
 | `--chromium-path <path>` | Chromium binary (default `$CHROMIUM_PATH`, then Playwright's) |
+| `--trace` | Also save the state after every step |
+| `--ignore-error <text>` | Ignore page errors containing this text (repeatable) |
 | `--no-fail-on-error` | Exit 0 even when the page logged errors |
 
 The flags of the original `web_game_playwright_client.js` are all accepted, so you can swap `node "$WEB_GAME_CLIENT" ...` for `npx web-game-harness ...`.
@@ -185,19 +218,25 @@ These came from testing a real game, and the harness handles or documents each o
 
 ### `web-game-harness/playwright` (Node)
 
-- `openGame(page, url, { ready?, timeoutMs?, canvasSelector?, frameMs? }) → GameHarness`
-- `connectGame(page, { canvasSelector?, frameMs? }) → GameHarness`. Call it before `page.goto` to capture errors during load.
+- `openGame(page, url, { ready?, timeoutMs?, ignoreProblems?, canvasSelector?, frameMs? }) → GameHarness`
+- `connectGame(page, { ignoreProblems?, canvasSelector?, frameMs? }) → GameHarness`. Call it before `page.goto` to capture errors during load.
   - `waitForHooks()`, `hasAdvanceTime()`
   - `readState<T>()`, `readStateText()`
   - `advance(ms)`, `advanceFrames(n)`
   - `waitForState(predicate, { timeoutMs?, intervalMs?, advanceMs? })`
-  - `runActions(script)`
+  - `runActions(script, { onStep? })`, `traceActions<T>(script) → TraceEntry<T>[]`
   - `releasePointerLock()`
   - `canvas()`, `screenshot(path?)`
-  - `problems()`, `takeProblems()`
+  - `problems()`, `takeProblems()`, `expectNoProblems()`
 - `launchBrowser({ chromiumPath?, ...playwrightLaunchOptions })`
 - `startServer({ command, args?, url?, readyPattern?, timeoutMs?, cwd?, env?, shell? }) → { url, output(), stop() }`
 - `getStatePath(state, "player.pos.0")`, `stripAnsi(text)`, `SOFTWARE_WEBGL_ARGS`
+
+### `web-game-harness/test` (`@playwright/test`)
+
+- `test` with the `game` fixture and the options above, `expect`
+- `readyCheck("path=value") → (state) => boolean`
+- Re-exports `SOFTWARE_WEBGL_ARGS`, `getStatePath` and the harness types
 
 `web-game-harness/actions` and `web-game-harness/server` export those parts on their own.
 
@@ -208,7 +247,7 @@ Issues and pull requests are welcome at [jhando95/got-motion](https://github.com
 ```bash
 npm install
 npm run build -w web-game-harness
-npm test -w web-game-harness   # unit tests plus real-browser tests against a fixture game
+npm test -w web-game-harness   # unit tests, real-browser tests and the @playwright/test fixture suite
 ```
 
 ## License

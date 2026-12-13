@@ -12,4 +12,7 @@ First release.
   - `launchBrowser()` launches Chromium with software WebGL and supports `CHROMIUM_PATH`.
   - `startServer()` starts a dev server and waits for it to be ready. It strips ANSI colour codes, so readiness checks also work in CI, and `stop()` ends the whole process tree (including commands run through a shell).
 - Action scripts: compatible with the `develop-web-game` `{ "steps": [...] }` format, extended to any keyboard key, with validation errors that name the exact field.
-- CLI: `web-game-harness` accepts the original `web_game_playwright_client.js` flags and adds `--serve`, `--viewport`, `--chromium-path`, `--wait-for path=value`, a `summary.json`, and a non-zero exit code when the page logs errors.
+- `@playwright/test` fixture (`web-game-harness/test`): every test gets an open, ready `game`. Options `gameUrl`, `gameReady`, `gameIgnoreProblems`, `failOnGameProblems` and `gameTimeoutMs`. A test fails if its page logged an error, and the errors are attached to the report.
+- Step traces: `traceActions()` and `runActions(script, { onStep })` record the state after every step.
+- Problem filters: `ignoreProblems` drops known errors, and `expectNoProblems()` throws a readable list of the rest.
+- CLI: `web-game-harness` accepts the original `web_game_playwright_client.js` flags and adds `--serve`, `--viewport`, `--chromium-path`, `--wait-for path=value`, `--trace`, `--ignore-error`, a `summary.json`, and a non-zero exit code when the page logs errors.

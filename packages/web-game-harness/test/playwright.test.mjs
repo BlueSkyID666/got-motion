@@ -124,6 +124,42 @@ test("collects console errors and hands each one out once", async () => {
   await page.close();
 });
 
+test("ignoreProblems drops matching errors and expectNoProblems reports the rest", async () => {
+  const page = await browser.newPage();
+  const quiet = await openGame(page, fixtures.url("/test/fixtures/game.html?test"), {
+    ignoreProblems: [/X pressed/],
+  });
+  await quiet.runActions([{ buttons: ["x"] }]);
+  await page.waitForTimeout(50);
+  assert.deepEqual(quiet.problems(), []);
+  quiet.expectNoProblems();
+
+  const loud = await openGame(page, fixtures.url("/test/fixtures/game.html?test"), { ignoreProblems: ["unrelated"] });
+  await loud.runActions([{ buttons: ["x"] }]);
+  await page.waitForTimeout(50);
+  assert.throws(() => loud.expectNoProblems(), /1 problem\(s\):\n  console\.error: fixture: X pressed/);
+  await page.close();
+});
+
+test("traceActions records the state after every step", async () => {
+  const { page, game } = await open("?test");
+  const trace = await game.traceActions([
+    { buttons: ["d"], frames: 10 },
+    { buttons: [], frames: 5 },
+    { buttons: ["d"], frames: 20 },
+  ]);
+  assert.deepEqual(
+    trace.map((entry) => [entry.step, entry.frame, entry.state.player.x]),
+    [
+      [0, 10, 120],
+      [1, 15, 120],
+      [2, 35, 160],
+    ],
+  );
+  assert.deepEqual(trace[2].input.buttons, ["d"]);
+  await page.close();
+});
+
 test("screenshot captures the canvas", async () => {
   const { page, game } = await open();
   const png = await game.screenshot();

@@ -59,6 +59,26 @@ test("stops and exits 2 when the page logs an error", async () => {
   assert.equal((await readdir(dir)).includes("shot-1.png"), false);
 });
 
+test("--ignore-error lets a known error through and --trace saves every step", async () => {
+  const dir = join(outDir, "trace");
+  await run(process.execPath, [
+    cli,
+    "--url", fixtures.url("/test/fixtures/game.html?test"),
+    "--actions-json", '[{"buttons":["x"]},{"buttons":["d"],"frames":5}]',
+    "--iterations", "1",
+    "--pause-ms", "50",
+    "--ignore-error", "X pressed",
+    "--trace",
+    "--screenshot-dir", dir,
+  ]);
+  const trace = JSON.parse(await readFile(join(dir, "trace-0.json"), "utf8"));
+  assert.equal(trace.length, 2);
+  assert.equal(trace[1].state.player.x, trace[0].state.player.x + 10);
+  const summary = JSON.parse(await readFile(join(dir, "summary.json"), "utf8"));
+  assert.equal(summary.errorCount, 0);
+  assert.equal(summary.passes[0].trace, join(dir, "trace-0.json"));
+});
+
 test("--wait-for holds off until a slow-loading game is ready", async () => {
   const dir = join(outDir, "slow");
   await run(process.execPath, [

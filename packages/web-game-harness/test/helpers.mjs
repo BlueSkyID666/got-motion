@@ -8,7 +8,7 @@ export const packageRoot = fileURLToPath(new URL("..", import.meta.url));
 const types = { ".html": "text/html", ".js": "text/javascript", ".map": "application/json" };
 
 /** Serve the package folder so fixtures can import /dist/index.js. */
-export async function serveFixtures() {
+export async function serveFixtures(port = 0) {
   const server = createServer(async (request, response) => {
     const pathname = normalize(decodeURIComponent(new URL(request.url, "http://x").pathname));
     if (pathname.includes("..")) {
@@ -23,10 +23,10 @@ export async function serveFixtures() {
       response.writeHead(404).end("not found");
     }
   });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address();
+  await new Promise((resolve) => server.listen(port, "127.0.0.1", resolve));
+  const actualPort = server.address().port;
   return {
-    url: (path) => `http://127.0.0.1:${port}${path}`,
+    url: (path) => `http://127.0.0.1:${actualPort}${path}`,
     close: () => new Promise((resolve) => server.close(resolve)),
   };
 }

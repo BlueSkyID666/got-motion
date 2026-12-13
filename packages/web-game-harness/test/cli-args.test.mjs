@@ -29,6 +29,15 @@ test("parses --click, --viewport and --no-fail-on-error", () => {
   assert.equal(options.failOnError, false);
 });
 
+test("--trace and repeated --ignore-error", () => {
+  const plain = parseCliArgs(["--url", "u", "--click", "1,1"]);
+  assert.equal(plain.trace, false);
+  assert.deepEqual(plain.ignoreErrors, []);
+  const options = parseCliArgs(["--url", "u", "--click", "1,1", "--trace", "--ignore-error", "a", "--ignore-error", "b c"]);
+  assert.equal(options.trace, true);
+  assert.deepEqual(options.ignoreErrors, ["a", "b c"]);
+});
+
 test("--help returns null", () => {
   assert.equal(parseCliArgs(["--help"]), null);
 });

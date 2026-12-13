@@ -10,6 +10,7 @@ interface PassSummary {
   pass: number;
   screenshot: string;
   state: string | null;
+  trace: string | null;
   problems: PageProblem[];
 }
 
@@ -37,7 +38,7 @@ async function run(options: CliOptions): Promise<number> {
   const passes: PassSummary[] = [];
   try {
     const page = await browser.newPage({ viewport: options.viewport });
-    const game = connectGame(page);
+    const game = connectGame(page, { ignoreProblems: options.ignoreErrors });
     await page.goto(options.url, { waitUntil: "domcontentloaded" });
     const hasHooks = await game
       .waitForHooks({ timeoutMs: 10_000 })
@@ -64,7 +65,14 @@ async function run(options: CliOptions): Promise<number> {
     }
 
     for (let pass = 0; pass < options.iterations; pass += 1) {
-      await game.runActions(steps);
+      let trace: string | null = null;
+      if (options.trace && hasHooks) {
+        const entries = await game.traceActions(steps);
+        trace = path.join(options.screenshotDir, `trace-${pass}.json`);
+        await writeFile(trace, JSON.stringify(entries, null, 2));
+      } else {
+        await game.runActions(steps);
+      }
       if (options.pauseMs > 0) await page.waitForTimeout(options.pauseMs);
 
       const screenshot = path.join(options.screenshotDir, `shot-${pass}.png`);
@@ -78,8 +86,8 @@ async function run(options: CliOptions): Promise<number> {
       }
 
       const problems = game.takeProblems();
-      passes.push({ pass, screenshot, state, problems });
-      console.log(`Pass ${pass + 1}/${options.iterations}: ${screenshot}${state ? `, ${state}` : ""}`);
+      passes.push({ pass, screenshot, state, trace, problems });
+      console.log(`Pass ${pass + 1}/${options.iterations}: ${screenshot}${state ? `, ${state}` : ""}${trace ? `, ${trace}` : ""}`);
 
       if (problems.length > 0) {
         const errorsFile = path.join(options.screenshotDir, `errors-${pass}.json`);

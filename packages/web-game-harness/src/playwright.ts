@@ -3,7 +3,13 @@
  * Requires `playwright` to be installed (it is an optional peer dependency).
  */
 import type { Browser, ElementHandle, LaunchOptions, Page } from "playwright";
-import { parseActionScript, resolveButton, type ActionScript, type ActionStep } from "./actions.js";
+import {
+  parseActionScript,
+  resolveButton,
+  type ActionScript,
+  type ActionStep,
+  type NormalizedStep,
+} from "./actions.js";
 
 export { startServer, stripAnsi } from "./server.js";
 export type { RunningServer, StartServerOptions } from "./server.js";
@@ -17,6 +23,11 @@ export interface PageProblem {
 }
 
 export interface ConnectOptions {
+  /**
+   * Console errors and exceptions to ignore, matched against their text.
+   * Strings match as substrings. For example `[/favicon\.ico/]`.
+   */
+  ignoreProblems?: Array<string | RegExp>;
   /** CSS selector for the game canvas. Default: the largest `<canvas>` on the page. */
   canvasSelector?: string;
   /** Length of one frame in action scripts, in milliseconds. Default `1000 / 60`. */
@@ -33,6 +44,23 @@ export interface WaitForStateOptions {
    * for something to happen in game time, deterministically.
    */
   advanceMs?: number;
+}
+
+/** State recorded after one step of an action script. */
+export interface TraceEntry<T = unknown> {
+  /** Index of the step in the script. */
+  step: number;
+  /** The step as it was played (after defaults were filled in). */
+  input: NormalizedStep;
+  /** Total frames played so far in this script, including this step. */
+  frame: number;
+  /** Parsed state after the step, or the raw text if it was not JSON. */
+  state: T | string;
+}
+
+export interface RunActionsOptions {
+  /** Called after every step with that step's trace entry. */
+  onStep?: (entry: TraceEntry) => void | Promise<void>;
 }
 
 export interface GameHarness {
@@ -58,7 +86,12 @@ export interface GameHarness {
    */
   waitForState<T = unknown>(predicate: (state: T) => boolean, options?: WaitForStateOptions): Promise<T>;
   /** Play an action script (a `{ steps }` object, an array of steps, or JSON text). */
-  runActions(script: ActionScript | ActionStep[] | string): Promise<void>;
+  runActions(script: ActionScript | ActionStep[] | string, options?: RunActionsOptions): Promise<void>;
+  /**
+   * Play an action script and return the state after every step. Use it to
+   * see where a run went wrong, not only how it ended.
+   */
+  traceActions<T = unknown>(script: ActionScript | ActionStep[] | string): Promise<TraceEntry<T>[]>;
   /**
    * Release pointer lock. Games with mouse-look capture every click while the
    * pointer is locked, which makes HTML buttons over the canvas unclickable.
@@ -72,6 +105,8 @@ export interface GameHarness {
   problems(): PageProblem[];
   /** Problems seen since the last call to `takeProblems()`, then forget them. */
   takeProblems(): PageProblem[];
+  /** Throw an error listing every problem seen so far, if there are any. */
+  expectNoProblems(): void;
 }
 
 const DEFAULT_FRAME_MS = 1000 / 60;
@@ -86,7 +121,12 @@ export function connectGame(page: Page, options: ConnectOptions = {}): GameHarne
   let unread: PageProblem[] = [];
   let warnedNoAdvance = false;
 
+  const ignored = options.ignoreProblems ?? [];
   const record = (problem: PageProblem) => {
+    const skip = ignored.some((pattern) =>
+      typeof pattern === "string" ? problem.text.includes(pattern) : pattern.test(problem.text),
+    );
+    if (skip) return;
     all.push(problem);
     unread.push(problem);
   };
@@ -196,9 +236,10 @@ export function connectGame(page: Page, options: ConnectOptions = {}): GameHarne
         else await page.waitForTimeout(intervalMs);
       }
     },
-    async runActions(script) {
+    async runActions(script, runOptions = {}) {
       const steps = parseActionScript(script);
-      for (const step of steps) {
+      let framesPlayed = 0;
+      for (const [index, step] of steps.entries()) {
         const inputs = step.buttons.map(resolveButton);
         const hasMouse = inputs.some((input) => input.kind === "mouse");
         let box: { x: number; y: number; width: number; height: number } | null = null;
@@ -227,7 +268,23 @@ export function connectGame(page: Page, options: ConnectOptions = {}): GameHarne
             else await page.keyboard.up(input.key);
           }
         }
+        framesPlayed += step.frames;
+        if (runOptions.onStep) {
+          const text = await readStateText();
+          let state: unknown = text;
+          try {
+            state = JSON.parse(text);
+          } catch {
+            // Keep plain-text state as it is.
+          }
+          await runOptions.onStep({ step: index, input: step, frame: framesPlayed, state });
+        }
       }
+    },
+    async traceActions<T>(script: ActionScript | ActionStep[] | string) {
+      const entries: TraceEntry<T>[] = [];
+      await harness.runActions(script, { onStep: (entry) => void entries.push(entry as TraceEntry<T>) });
+      return entries;
     },
     async releasePointerLock() {
       await page.evaluate(() => {
@@ -252,6 +309,11 @@ export function connectGame(page: Page, options: ConnectOptions = {}): GameHarne
       const taken = unread;
       unread = [];
       return taken;
+    },
+    expectNoProblems() {
+      if (all.length === 0) return;
+      const list = all.map((problem) => `  ${problem.type}: ${problem.text.split("\n")[0]}`).join("\n");
+      throw new Error(`The page reported ${all.length} problem(s):\n${list}`);
     },
   };
   return harness;
