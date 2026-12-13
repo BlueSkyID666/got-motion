@@ -50,6 +50,7 @@ export const CHECKS = [
   },
   {
     id: "contributing",
+    inheritable: true,
     title: "Contributing guide",
     why: "Tells newcomers how to set up the project, what to work on and how changes get reviewed.",
     category: "community",
@@ -58,6 +59,7 @@ export const CHECKS = [
   },
   {
     id: "code-of-conduct",
+    inheritable: true,
     title: "Code of conduct",
     why: "Sets expectations for behaviour and says how problems are reported and handled.",
     category: "community",
@@ -66,6 +68,7 @@ export const CHECKS = [
   },
   {
     id: "security-policy",
+    inheritable: true,
     title: "Security policy",
     why: "Tells people how to report a vulnerability privately instead of in a public issue.",
     category: "security",
@@ -74,6 +77,7 @@ export const CHECKS = [
   },
   {
     id: "issue-templates",
+    inheritable: true,
     title: "Issue templates",
     why: "Templates and forms collect the details you need, so reports can be acted on without back-and-forth.",
     category: "community",
@@ -82,6 +86,7 @@ export const CHECKS = [
   },
   {
     id: "pr-template",
+    inheritable: true,
     title: "Pull request template",
     why: "A checklist in every pull request makes review faster and more consistent.",
     category: "community",
@@ -123,6 +128,7 @@ export const CHECKS = [
   },
   {
     id: "funding",
+    inheritable: true,
     title: "Funding link",
     why: "A FUNDING.yml file adds a Sponsor button, so users who depend on the project can support it.",
     category: "funding",
@@ -143,11 +149,43 @@ export function daysSince(date, now = new Date()) {
   return Math.floor((now.getTime() - new Date(date).getTime()) / 86_400_000);
 }
 
-/** Run every check. Returns { score, passed, total, results }. */
+/**
+ * Run every check. Returns { score, passed, total, results }.
+ *
+ * GitHub applies community health files from the owner's `.github`
+ * repository to every repository that lacks its own. Pass that repository's
+ * paths as `signals.ownerPaths`: an inheritable check that fails on the
+ * repository's own files passes with `inherited: true` if they have it.
+ */
 export function evaluate(signals, now = new Date()) {
-  const results = CHECKS.map((check) => ({ check, passed: Boolean(check.test(signals, now)) }));
+  const ownerPaths = signals.ownerPaths && ownerDefaults(signals.ownerPaths);
+  const results = CHECKS.map((check) => {
+    if (check.test(signals, now)) return { check, passed: true, inherited: false };
+    const inherited = Boolean(check.inheritable && ownerPaths && check.test({ ...signals, paths: ownerPaths }, now));
+    return { check, passed: inherited, inherited };
+  });
   const passed = results.filter((result) => result.passed).length;
   return { score: Math.round((passed / results.length) * 100), passed, total: results.length, results };
+}
+
+/**
+ * In the owner's `.github` repository, default files may sit at the root, in
+ * .github/ or in docs/ (including FUNDING.yml and ISSUE_TEMPLATE/), so file
+ * every path under .github/ as well.
+ */
+function ownerDefaults(paths) {
+  const all = new Set(paths);
+  for (const path of paths) {
+    const relative = path.replace(/^(\.github|docs)\//, "");
+    all.add(`.github/${relative}`);
+  }
+  return all;
+}
+
+/** Whether looking at the owner's `.github` repository could change the result. */
+export function needsOwnerDefaults(signals, now = new Date()) {
+  if (signals.repo.name?.toLowerCase() === ".github") return false;
+  return CHECKS.some((check) => check.inheritable && !check.test(signals, now));
 }
 
 /**
@@ -188,7 +226,9 @@ export function renderReport(fullName, evaluation, entries, siteUrl) {
     "",
     "| Check | Status |",
     "| --- | --- |",
-    ...evaluation.results.map(({ check, passed }) => `| ${check.title} | ${passed ? "✅" : "❌"} |`),
+    ...evaluation.results.map(
+      ({ check, passed, inherited }) => `| ${check.title} | ${passed ? "✅" : "❌"}${inherited ? " (from the owner's `.github` repository)" : ""} |`,
+    ),
   ];
   const gaps = evaluation.results.filter((result) => !result.passed);
   if (gaps.length > 0) {
