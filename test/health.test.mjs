@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { CHECKS, evaluate, parseRepo, pathsFrom, recommend, renderReport } from "../site/health.js";
+import { CHECKS, evaluate, needsOwnerDefaults, parseRepo, pathsFrom, recommend, renderReport } from "../site/health.js";
 import { listEntries, readDirectory } from "../scripts/lib.mjs";
 
+const directory = await readDirectory(fileURLToPath(new URL("../data", import.meta.url)));
+const entries = listEntries(directory);
 const now = new Date("2026-12-13T00:00:00Z");
 const healthyRepo = {
   full_name: "acme/widget",
@@ -90,6 +92,51 @@ test("a license GitHub cannot classify still counts when a license file exists",
   assert.ok(failing(evaluate({ repo, paths: new Set(), releases: 0 }, now)).includes("license"));
 });
 
+test("community files from the owner's .github repository count, marked as inherited", () => {
+  const paths = new Set(["readme.md", "license", "contributing.md"]);
+  const ownerPaths = new Set(["code_of_conduct.md", ".github/security.md", "license", "readme.md", ".github/funding.yml"]);
+  const repo = { ...healthyRepo, name: "widget" };
+  assert.equal(needsOwnerDefaults({ repo, paths, releases: 0 }, now), true);
+
+  const evaluation = evaluate({ repo, paths, ownerPaths, releases: 0 }, now);
+  const byId = Object.fromEntries(evaluation.results.map((r) => [r.check.id, r]));
+  assert.deepEqual([byId["code-of-conduct"].passed, byId["code-of-conduct"].inherited], [true, true]);
+  assert.deepEqual([byId["security-policy"].passed, byId["security-policy"].inherited], [true, true]);
+  assert.deepEqual([byId.funding.passed, byId.funding.inherited], [true, true]);
+  assert.deepEqual([byId.contributing.passed, byId.contributing.inherited], [true, false]);
+  assert.equal(byId["issue-templates"].passed, false);
+
+  const report = renderReport("acme/widget", evaluation, entries, "https://example.org/");
+  assert.match(report, /\| Code of conduct \| ✅ \(from the owner's `\.github` repository\) \|/);
+});
+
+test("the owner's defaults can sit at the root, in .github/ or in docs/", () => {
+  const repo = { ...healthyRepo, name: "widget" };
+  for (const ownerPaths of [
+    new Set(["funding.yml", "issue_template/", "issue_template/bug.yml"]),
+    new Set([".github/funding.yml", ".github/issue_template/"]),
+    new Set(["docs/funding.yml", "docs/issue_template/"]),
+  ]) {
+    const ids = failing(evaluate({ repo, paths: new Set(), ownerPaths, releases: 0 }, now));
+    assert.ok(!ids.includes("funding"), [...ownerPaths].join());
+    assert.ok(!ids.includes("issue-templates"), [...ownerPaths].join());
+  }
+});
+
+test("a license or README in the owner's .github repository does not count", () => {
+  const ownerPaths = new Set(["license", "readme.md"]);
+  const repo = { ...healthyRepo, license: null, name: "widget" };
+  const ids = failing(evaluate({ repo, paths: new Set(), ownerPaths, releases: 0 }, now));
+  assert.ok(ids.includes("license"));
+  assert.ok(ids.includes("readme"));
+});
+
+test("the owner's .github repository is only fetched when it could help", () => {
+  const repo = { ...healthyRepo, name: "widget" };
+  assert.equal(needsOwnerDefaults({ repo, paths: healthyPaths, releases: 1 }, now), false);
+  assert.equal(needsOwnerDefaults({ repo: { ...repo, name: ".github" }, paths: new Set(), releases: 0 }, now), false);
+});
+
 test("parseRepo accepts owner/name, links and git URLs", () => {
   assert.equal(parseRepo("eslint/eslint"), "eslint/eslint");
   assert.equal(parseRepo(" https://github.com/eslint/eslint/tree/main/docs?x=1 "), "eslint/eslint");
@@ -98,9 +145,6 @@ test("parseRepo accepts owner/name, links and git URLs", () => {
   assert.equal(parseRepo("not a repo"), null);
   assert.equal(parseRepo(""), null);
 });
-
-const directory = await readDirectory(fileURLToPath(new URL("../data", import.meta.url)));
-const entries = listEntries(directory);
 
 test("every tool a check recommends is listed in the directory", () => {
   const listed = new Set(entries.map((entry) => entry.repo.toLowerCase()));
