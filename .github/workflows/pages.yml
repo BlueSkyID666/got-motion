@@ -39,7 +39,7 @@ jobs:
       - name: Fetch stars and activity
         # The site still works without stats, so don't block publishing on it.
         continue-on-error: true
-        run: npm run verify -- --stats site/stats.json
+        run: npm run verify -- --stats site/stats.json --skip-websites
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

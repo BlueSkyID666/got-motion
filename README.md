@@ -17,7 +17,7 @@ Starting an open-source project means choosing a license, writing docs, setting 
 ## What makes this list different
 
 - **Every entry is open source.** Each tool links to its source code on GitHub and must have an open-source license.
-- **Every entry is checked every week.** A scheduled [workflow](.github/workflows/verify.yml) asks the GitHub API whether each repository still exists, has moved, has been archived, has a license, and has had commits in the last two years. Problems are reported in an issue, so dead links get fixed instead of piling up.
+- **Every entry is checked every week.** A scheduled [workflow](.github/workflows/verify.yml) asks the GitHub API whether each repository still exists, has moved, has been archived, has a license, and has had commits in the last two years, and whether each project website still answers. Problems are reported in an issue, so dead links get fixed instead of piling up.
 - **Descriptions say what a tool does,** in one plain sentence, not how great it is.
 - **The data is structured.** Entries live in YAML files in [`data/`](data), checked by CI, and generate both this README and the website. Anyone can reuse `site/data.json` in their own tools.
 
@@ -48,6 +48,19 @@ jobs:
 | `min-score` | `0` | Fail the step if the score (0 to 100) is below this. |
 
 Outputs: `score`, `passed`, `total`, `missing` (comma-separated check ids, such as `security-policy,funding`), `report` (the Markdown report) and `badge` (Markdown for a README badge with this run's result, also shown in the job summary). It needs no checkout and no `npm install`, and makes 3 to 8 read-only API requests.
+
+## Use the data
+
+The whole directory is available as JSON, so you can build on it:
+
+- **Latest:** [jhando95.github.io/got-motion/data.json](https://jhando95.github.io/got-motion/data.json), rebuilt on every change.
+- **Versioned:** every [release](https://github.com/jhando95/got-motion/releases) has `open-source-toolkit-data.json`, a `SHA256SUMS` file and a signed build provenance attestation. To confirm that a download was built by this repository's CI from the tagged source:
+
+  ```sh
+  gh attestation verify open-source-toolkit-data.json --repo jhando95/got-motion
+  ```
+
+Each entry has `name`, `repo` (GitHub `owner/name`), `description`, `category` and, when set, `url` and `license`; `categories` lists each category's `id`, `title` and `description`. The data is MIT licensed, like the rest of the repository.
 
 ## Who it is for
 
