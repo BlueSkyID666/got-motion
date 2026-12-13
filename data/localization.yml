@@ -1,0 +1,27 @@
+- name: Weblate
+  repo: WeblateOrg/weblate
+  url: https://weblate.org
+  description: A web-based translation platform that works with version control; run it yourself or use the hosted service.
+- name: Pontoon
+  repo: mozilla/pontoon
+  description: Mozilla's translation management system, where volunteers translate in context.
+- name: Accent
+  repo: mirego/accent
+  url: https://www.accent.reviews
+  description: A self-hosted translation tool that tracks every change and syncs files with your project.
+- name: Translate Toolkit
+  repo: translate/translate
+  url: https://toolkit.translatehouse.org
+  description: Command-line tools for converting, checking and merging translation files such as PO and XLIFF.
+- name: i18next
+  repo: i18next/i18next
+  url: https://www.i18next.com
+  description: An internationalization framework for JavaScript, with plurals, interpolation and many integrations.
+- name: Lingui
+  repo: lingui/js-lingui
+  url: https://lingui.dev
+  description: Internationalization for JavaScript and React, with message extraction and compiled catalogs.
+- name: Fluent
+  repo: projectfluent/fluent.js
+  url: https://projectfluent.org
+  description: JavaScript tools for Project Fluent, a localization format that handles grammar naturally.

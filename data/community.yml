@@ -26,7 +26,3 @@
   repo: zulip/zulip
   url: https://zulip.com
   description: An open-source team chat organized into topics; free hosting is available for open-source projects.
-- name: Weblate
-  repo: WeblateOrg/weblate
-  url: https://weblate.org
-  description: A web-based translation platform that works with version control; run it yourself or use the hosted service.

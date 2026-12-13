@@ -62,7 +62,8 @@ Outputs: `score`, `passed`, `total`, `missing` (comma-separated check ids, such 
 - [Getting started](#getting-started) (7)
 - [Licensing and compliance](#licensing-and-compliance) (7)
 - [Documentation](#documentation) (14)
-- [Community and contributors](#community-and-contributors) (9)
+- [Translation and localization](#translation-and-localization) (7)
+- [Community and contributors](#community-and-contributors) (8)
 - [CI and automation](#ci-and-automation) (8)
 - [Code quality](#code-quality) (10)
 - [Testing](#testing) (8)
@@ -115,6 +116,18 @@ Build docs sites, API references and books, and keep the writing consistent.
 - [Doxygen](https://www.doxygen.org) ([source](https://github.com/doxygen/doxygen)): Generates documentation from annotated source code in C++, C, Java, Python and other languages.
 - [Vale](https://vale.sh) ([source](https://github.com/vale-cli/vale)): A prose linter that checks documentation against a style guide you choose or write.
 
+## Translation and localization
+
+Translate interfaces and docs, and let a community of translators help.
+
+- [Weblate](https://weblate.org) ([source](https://github.com/WeblateOrg/weblate)): A web-based translation platform that works with version control; run it yourself or use the hosted service.
+- [Pontoon](https://github.com/mozilla/pontoon): Mozilla's translation management system, where volunteers translate in context.
+- [Accent](https://www.accent.reviews) ([source](https://github.com/mirego/accent)): A self-hosted translation tool that tracks every change and syncs files with your project.
+- [Translate Toolkit](https://toolkit.translatehouse.org) ([source](https://github.com/translate/translate)): Command-line tools for converting, checking and merging translation files such as PO and XLIFF.
+- [i18next](https://www.i18next.com) ([source](https://github.com/i18next/i18next)): An internationalization framework for JavaScript, with plurals, interpolation and many integrations.
+- [Lingui](https://lingui.dev) ([source](https://github.com/lingui/js-lingui)): Internationalization for JavaScript and React, with message extraction and compiled catalogs.
+- [Fluent](https://projectfluent.org) ([source](https://github.com/projectfluent/fluent.js)): JavaScript tools for Project Fluent, a localization format that handles grammar naturally.
+
 ## Community and contributors
 
 Welcome contributors, credit them, and keep issues and discussions healthy.
@@ -127,7 +140,6 @@ Welcome contributors, credit them, and keep issues and discussions healthy.
 - [First Interaction](https://github.com/actions/first-interaction): A GitHub Action that greets people opening their first issue or pull request.
 - [Discourse](https://www.discourse.org) ([source](https://github.com/discourse/discourse)): An open-source discussion forum, used by many projects for community support.
 - [Zulip](https://zulip.com) ([source](https://github.com/zulip/zulip)): An open-source team chat organized into topics; free hosting is available for open-source projects.
-- [Weblate](https://weblate.org) ([source](https://github.com/WeblateOrg/weblate)): A web-based translation platform that works with version control; run it yourself or use the hosted service.
 
 ## CI and automation
 
