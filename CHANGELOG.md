@@ -6,6 +6,8 @@ Notable changes to the directory and its tooling. Individual entries added or re
 
 ### Added
 - The weekly check also confirms that every project website still answers, reporting pages that are gone (404 or 410), server errors and unreachable hosts.
+- Every release attaches `open-source-toolkit-data.json`, a `SHA256SUMS` file and a signed build provenance attestation; the README explains how to verify them.
+- SUPPORT.md, CODEOWNERS and a Discussions link for questions in the new-issue chooser.
 
 ## 1.1.0 - 2026-12-13
 
