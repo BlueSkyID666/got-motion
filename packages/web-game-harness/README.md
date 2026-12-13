@@ -240,6 +240,21 @@ These came from testing a real game, and the harness handles or documents each o
 
 `web-game-harness/actions` and `web-game-harness/server` export those parts on their own.
 
+## Agent skill
+
+The package ships a skill for coding agents in `skills/test-web-game/SKILL.md`. It replaces the retired `develop-web-game` skill: how to make a game testable, play scripts after each change, read screenshots, state and errors, and keep what works as tests. To install it for Codex:
+
+```bash
+mkdir -p "${CODEX_HOME:-$HOME/.codex}/skills"
+cp -r node_modules/web-game-harness/skills/test-web-game "${CODEX_HOME:-$HOME/.codex}/skills/"
+```
+
+Other agents that read `SKILL.md` files can use the same folder.
+
+## Example
+
+[`examples/dodge`](https://github.com/jhando95/got-motion/tree/main/examples/dodge) is a small complete game with `@playwright/test` tests and an action script, run in CI on every change.
+
 ## Contributing
 
 Issues and pull requests are welcome at [jhando95/got-motion](https://github.com/jhando95/got-motion/issues). The package lives in `packages/web-game-harness`:

@@ -30,7 +30,8 @@
     "node": ">=22.12.0"
   },
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "examples/*"
   ],
   "scripts": {
     "dev": "vite",
@@ -44,11 +45,12 @@
     "test:smoke:community": "node tests/community-anonymous-smoke.mjs",
     "verify:community": "node tests/community-setup-verify.mjs",
     "typecheck": "tsc",
-    "test": "npm run test:unit && npm run build:harness && npm run test:harness && npm run test:smoke && npm run test:smoke:campaign && npm run test:smoke:community",
+    "test": "npm run test:unit && npm run build:harness && npm run test:harness && npm run test:example && npm run test:smoke && npm run test:smoke:campaign && npm run test:smoke:community",
     "build:harness": "npm run build -w web-game-harness",
     "test:harness": "npm test -w web-game-harness",
     "test:unit": "vitest run",
-    "test:smoke:campaign": "node tests/campaign-smoke.mjs"
+    "test:smoke:campaign": "node tests/campaign-smoke.mjs",
+    "test:example": "npm test -w web-game-harness-example-dodge"
   },
   "devDependencies": {
     "@types/three": "^0.183.1",

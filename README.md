@@ -14,7 +14,7 @@ Built with [Three.js](https://threejs.org/) for rendering, [Rapier](https://rapi
 
 ## Packages
 
-This repository also publishes **[`web-game-harness`](./packages/web-game-harness)**, a library for deterministic, agent-friendly testing of browser games. It grew out of Got Motion's test suite. It supports the `render_game_to_text()` / `advanceTime(ms)` convention used by Codex's former `develop-web-game` skill, and the game's own smoke tests run on it.
+This repository also publishes **[`web-game-harness`](./packages/web-game-harness)**, a library for deterministic, agent-friendly testing of browser games. It grew out of Got Motion's test suite. It supports the `render_game_to_text()` / `advanceTime(ms)` convention used by Codex's former `develop-web-game` skill, ships a replacement agent skill, and the game's own smoke tests run on it. [`examples/dodge`](./examples/dodge) is a small game showing the whole setup.
 
 ## Features
 
@@ -72,6 +72,7 @@ The standalone level editor runs with `npm run editor` (http://127.0.0.1:5173/ed
 | `npm test` | Run everything: unit tests, `web-game-harness` tests, and the browser smoke tests (needs `npm run build` first) |
 | `npm run test:unit` | Fast unit tests for levels, the level format, Forge undo/redo, and medals (no browser) |
 | `npm run test:harness` | Test the `web-game-harness` package only |
+| `npm run test:example` | Test the `examples/dodge` game |
 | `npm run verify:community` | Read-only check of your Supabase setup |
 
 ### Tests
@@ -107,6 +108,8 @@ src/
   audio/              Procedural audio
 packages/
   web-game-harness/   Reusable game-testing library (published to npm separately)
+examples/
+  dodge/              Small game showing how to test with web-game-harness
 supabase/migrations/  Database schema for Community
 tests/                Playwright smoke tests
 docs/                 Design specs, implementation plans, and the development log
