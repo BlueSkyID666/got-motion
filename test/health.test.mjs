@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { CHECKS, evaluate, needsOwnerDefaults, parseRepo, pathsFrom, recommend, renderReport } from "../site/health.js";
+import { badgeColor, badgeMarkdown, badgeUrl, CHECKS, evaluate, needsOwnerDefaults, parseRepo, pathsFrom, recommend, renderReport } from "../site/health.js";
 import { listEntries, readDirectory } from "../scripts/lib.mjs";
 
 const directory = await readDirectory(fileURLToPath(new URL("../data", import.meta.url)));
@@ -188,4 +188,19 @@ test("the Markdown report lists every check and links tools for the gaps", () =>
   assert.equal(report.match(/^\| (?!Check|---)/gm).length, CHECKS.length);
   assert.match(report, /\*\*Security policy:\*\*.*Try: \[/);
   assert.match(report, /https:\/\/example\.org\/check\.html\?repo=acme%2Fwidget/);
+});
+
+test("the README badge shows the result and links back to the check", () => {
+  const evaluation = { score: 86, passed: 12, total: 14 };
+  assert.equal(badgeUrl(evaluation), "https://img.shields.io/badge/open--source%20health-12%2F14-green");
+  assert.equal(
+    badgeMarkdown("acme/my_widget", evaluation, "https://example.org/"),
+    "[![Open-source health: 12 of 14 checks pass](https://img.shields.io/badge/open--source%20health-12%2F14-green)](https://example.org/check.html?repo=acme%2Fmy_widget)",
+  );
+});
+
+test("badge colours follow the score", () => {
+  assert.deepEqual([100, 90, 89, 75, 74, 50, 49, 25, 24, 0].map(badgeColor), [
+    "brightgreen", "brightgreen", "green", "green", "yellow", "yellow", "orange", "orange", "red", "red",
+  ]);
 });

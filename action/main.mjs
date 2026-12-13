@@ -3,7 +3,7 @@
 // summary. Plain Node.js with no dependencies, so it runs without `npm ci`.
 import { appendFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { evaluate, parseRepo, renderReport } from "../site/health.js";
+import { badgeMarkdown, evaluate, parseRepo, renderReport } from "../site/health.js";
 import { gatherSignals } from "../site/signals.js";
 
 const API = "https://api.github.com";
@@ -44,6 +44,7 @@ export async function runHealthCheck({ repository, request, entries = [], minSco
       passed: String(evaluation.passed),
       total: String(evaluation.total),
       missing: missing.join(","),
+      badge: badgeMarkdown(signals.repo.full_name, evaluation, siteUrl),
     },
     belowMinimum: evaluation.score < minScore,
   };
@@ -89,7 +90,10 @@ async function main() {
   });
 
   console.log(result.report);
-  if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, `${result.report}\n`);
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    const badge = result.outputs.badge;
+    await appendFile(process.env.GITHUB_STEP_SUMMARY, `${result.report}\n\n### README badge\n\n${badge}\n\n\`\`\`md\n${badge}\n\`\`\`\n`);
+  }
   if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, formatOutputs({ ...result.outputs, report: result.report }));
 
   const { score, passed, total } = result.evaluation;

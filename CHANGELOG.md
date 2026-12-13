@@ -8,6 +8,8 @@ Notable changes to the directory and its tooling. Individual entries added or re
 - The weekly check also confirms that every project website still answers, reporting pages that are gone (404 or 410), server errors and unreachable hosts.
 - Every release attaches `open-source-toolkit-data.json`, a `SHA256SUMS` file and a signed build provenance attestation; the README explains how to verify them.
 - SUPPORT.md, CODEOWNERS and a Discussions link for questions in the new-issue chooser.
+- A README badge for the health check: the check page shows the badge with Markdown to copy, and the GitHub Action has a `badge` output and adds it to the job summary. The badge is static and says so. Closes #15.
+- A Translation and localization category with 7 tools: Weblate (moved from Community), Pontoon, Accent, Translate Toolkit, i18next, Lingui and Fluent. Closes #16.
 
 ## 1.1.0 - 2026-12-13
 

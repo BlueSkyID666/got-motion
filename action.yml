@@ -34,6 +34,8 @@ outputs:
     description: Comma-separated ids of the checks that fail, such as security-policy,funding.
   report:
     description: The report in Markdown, as written to the job summary.
+  badge:
+    description: Markdown for a README badge showing this run's result, linking to the check page.
 
 runs:
   using: node24

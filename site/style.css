@@ -109,6 +109,10 @@ a { color: var(--accent); }
 .checks--done { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 .checks--done .check { padding: 8px 14px; }
 .checks--done span[aria-hidden] { color: var(--accent); font-weight: 700; }
+.badge-snippet { margin: 28px 0 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.badge-snippet .actions { margin-top: 8px; }
+.badge-snippet .button { font: inherit; font-size: 0.9rem; cursor: pointer; }
+.note { color: var(--muted); font-size: 0.9rem; }
 .markdown { white-space: pre-wrap; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
 .checks--done .inherited { display: block; color: var(--muted); }
 .checks--done .inherited a { color: var(--muted); }

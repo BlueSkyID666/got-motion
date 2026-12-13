@@ -8,6 +8,9 @@
 - id: documentation
   title: Documentation
   description: Build docs sites, API references and books, and keep the writing consistent.
+- id: localization
+  title: Translation and localization
+  description: Translate interfaces and docs, and let a community of translators help.
 - id: community
   title: Community and contributors
   description: Welcome contributors, credit them, and keep issues and discussions healthy.
