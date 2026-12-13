@@ -4,6 +4,10 @@ Notable changes to the directory and its tooling. Individual entries added or re
 
 ## Unreleased
 
+### Added
+- A health check page that looks at any public GitHub repository for 13 open-source essentials and suggests tools from the directory for each gap.
+- Social preview tags, a sitemap and robots.txt for the website.
+
 ## 1.0.0 - 2026-12-13
 
 ### Added

@@ -11,6 +11,8 @@ Starting an open-source project means choosing a license, writing docs, setting 
 
 **Browse and search it at [jhando95.github.io/got-motion](https://jhando95.github.io/got-motion/)**, or read the list below.
 
+**Check your own project:** the [health check](https://jhando95.github.io/got-motion/check.html) looks at any public GitHub repository for 13 open-source essentials, such as a license, contributing guide, CI, security policy, dependency updates and releases, and suggests tools from this list for each gap. It runs in your browser, and you can copy the result as Markdown into an issue.
+
 ## What makes this list different
 
 - **Every entry is open source.** Each tool links to its source code on GitHub and must have an open-source license.

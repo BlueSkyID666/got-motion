@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Check your project's open-source health · Open Source Toolkit</title>
+    <meta name="description" content="Enter a GitHub repository to see which open-source essentials it has, such as a license, contributing guide, CI, security policy and releases, and which free tools close the gaps." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230a7c66'/%3E%3Cpath d='M9 22l7-12 7 12' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+    <link rel="canonical" href="https://jhando95.github.io/got-motion/check.html" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Open Source Toolkit" />
+    <meta property="og:title" content="Check your project's open-source health" />
+    <meta property="og:description" content="See which open-source essentials a GitHub repository has, and which free tools close the gaps." />
+    <meta property="og:url" content="https://jhando95.github.io/got-motion/check.html" />
+    <meta name="twitter:card" content="summary" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="masthead">
+      <div class="wrap">
+        <p class="crumb"><a href="./">Open Source Toolkit</a></p>
+        <h1>Check your project</h1>
+        <p class="lede">
+          Enter a public GitHub repository to see which open-source essentials it has, from a license and contributing
+          guide to CI, a security policy and releases, and which free tools from the directory close each gap.
+        </p>
+        <form id="form" class="check-form" autocomplete="off">
+          <label class="search">
+            <span class="visually-hidden">GitHub repository</span>
+            <input id="repo" name="repo" type="text" placeholder="owner/name or a github.com link" spellcheck="false" required />
+          </label>
+          <button class="button" type="submit">Check</button>
+        </form>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <p id="status" class="count" role="status" aria-live="polite"></p>
+      <div id="report"></div>
+    </main>
+
+    <footer class="wrap footer">
+      <p>
+        Runs in your browser using the public GitHub API (about 60 checks an hour per network); nothing is stored.
+        The checks are in <a href="https://github.com/jhando95/got-motion/blob/main/site/health.js">site/health.js</a>;
+        suggestions are welcome.
+      </p>
+    </footer>
+    <script type="module" src="check.js"></script>
+  </body>
+</html>
