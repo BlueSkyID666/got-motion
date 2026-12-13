@@ -4,6 +4,9 @@ Notable changes to the directory and its tooling. Individual entries added or re
 
 ## Unreleased
 
+### Added
+- The weekly check also confirms that every project website still answers, reporting pages that are gone (404 or 410), server errors and unreachable hosts.
+
 ## 1.1.0 - 2026-12-13
 
 ### Added

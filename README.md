@@ -17,7 +17,7 @@ Starting an open-source project means choosing a license, writing docs, setting 
 ## What makes this list different
 
 - **Every entry is open source.** Each tool links to its source code on GitHub and must have an open-source license.
-- **Every entry is checked every week.** A scheduled [workflow](.github/workflows/verify.yml) asks the GitHub API whether each repository still exists, has moved, has been archived, has a license, and has had commits in the last two years. Problems are reported in an issue, so dead links get fixed instead of piling up.
+- **Every entry is checked every week.** A scheduled [workflow](.github/workflows/verify.yml) asks the GitHub API whether each repository still exists, has moved, has been archived, has a license, and has had commits in the last two years, and whether each project website still answers. Problems are reported in an issue, so dead links get fixed instead of piling up.
 - **Descriptions say what a tool does,** in one plain sentence, not how great it is.
 - **The data is structured.** Entries live in YAML files in [`data/`](data), checked by CI, and generate both this README and the website. Anyone can reuse `site/data.json` in their own tools.
 

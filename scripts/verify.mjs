@@ -1,11 +1,13 @@
 // Checks every entry against the GitHub API: the repository still exists, is
 // not archived, has not moved, has an open-source license, and has had commits
-// recently. Run by CI each week and for pull requests that change data/.
+// recently. Also checks that each project website (`url`) still answers.
+// Run by CI each week and for pull requests.
 //
-//   GITHUB_TOKEN=... node scripts/verify.mjs [--report report.md] [--stats site/stats.json] [--only owner/name,...]
+//   GITHUB_TOKEN=... node scripts/verify.mjs [--report report.md] [--stats site/stats.json]
+//                                           [--only owner/name,...] [--skip-websites]
 //
 // Exit code 1 if any entry has an error (missing repository). Warnings
-// (archived, moved, no license, inactive) are reported but do not fail.
+// (archived, moved, no license, inactive, website gone) are reported but do not fail.
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,6 +35,51 @@ export function classify(entry, repo, now = new Date()) {
   const days = Math.floor((now.getTime() - new Date(repo.pushed_at).getTime()) / 86_400_000);
   if (days > STALE_AFTER_DAYS) findings.push({ level: "warning", message: `no commits for ${days} days` });
   return findings;
+}
+
+/**
+ * Findings for a project website (an entry's `url`). Only answers that mean
+ * the page is gone are reported: many sites turn automated requests away with
+ * 401, 403 or 429, which says nothing about whether the page exists.
+ * `outcome` is { status } or { error }.
+ */
+export function classifyWebsite(url, outcome) {
+  if (outcome.error) return [{ level: "warning", message: `website ${url} could not be reached (${outcome.error})` }];
+  const { status } = outcome;
+  if (status === 404 || status === 410) return [{ level: "warning", message: `website ${url} answers ${status} (page gone)` }];
+  if (status >= 500) return [{ level: "warning", message: `website ${url} answers ${status} (server error)` }];
+  return [];
+}
+
+const WEBSITE_TIMEOUT_MS = 20_000;
+
+/** Request a website, following redirects; HEAD first, GET if HEAD isn't supported. */
+export async function fetchWebsite(url, fetchImpl = fetch) {
+  const headers = { "user-agent": "open-source-toolkit-verify (+https://github.com/jhando95/got-motion)" };
+  try {
+    let response = await fetchImpl(url, { method: "HEAD", redirect: "follow", headers, signal: AbortSignal.timeout(WEBSITE_TIMEOUT_MS) });
+    if ([403, 404, 405, 501].includes(response.status)) {
+      // Some servers answer HEAD differently from GET; ask again the normal way.
+      response = await fetchImpl(url, { method: "GET", redirect: "follow", headers, signal: AbortSignal.timeout(WEBSITE_TIMEOUT_MS) });
+    }
+    return { status: response.status };
+  } catch (error) {
+    return { error: error.cause?.code ?? (error.name === "TimeoutError" ? "timed out" : error.message) };
+  }
+}
+
+/** Run `task` over `items`, at most `limit` at a time, keeping order. */
+export async function mapLimit(items, limit, task) {
+  const results = new Array(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await task(items[index], index);
+    }
+  });
+  await Promise.all(workers);
+  return results;
 }
 
 function detectedLicense(repo) {
@@ -111,6 +158,13 @@ async function main() {
       // Rate limits and outages: report it, keep checking the rest.
       results.push({ entry, findings: [{ level: "error", message: `could not check: ${error.message}` }] });
     }
+  }
+
+  if (!process.argv.includes("--skip-websites")) {
+    const withSites = results.filter((result) => result.entry.url);
+    await mapLimit(withSites, 8, async (result) => {
+      result.findings.push(...classifyWebsite(result.entry.url, await fetchWebsite(result.entry.url)));
+    });
   }
 
   const report = renderReport(results);
