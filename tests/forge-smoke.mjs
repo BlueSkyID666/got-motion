@@ -14,6 +14,11 @@ import { connectGame, launchBrowser, startServer } from "web-game-harness/playwr
 const PORT = process.env.SMOKE_PORT ? Number(process.env.SMOKE_PORT) : 4185;
 const URL = `http://127.0.0.1:${PORT}/`;
 
+// Deadline for things that happen on the next animation frame, such as the
+// palette focusing its search box. It only guards against hangs: software
+// WebGL on CI runners can take most of a second per frame in Forge.
+const FRAME_WAIT_MS = 5000;
+
 const results = [];
 async function step(name, fn) {
   process.stdout.write(`  → ${name} ... `);
@@ -123,6 +128,24 @@ try {
     }
   });
 
+  // Not a pass/fail check: record how fast this machine renders Forge, so
+  // timing-related failures in CI logs can be read in context.
+  const frameStats = await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const times = [];
+        let last = performance.now();
+        const tick = (now) => {
+          times.push(now - last);
+          last = now;
+          if (times.length < 30) requestAnimationFrame(tick);
+          else resolve({ avg: times.reduce((a, b) => a + b, 0) / times.length, worst: Math.max(...times) });
+        };
+        requestAnimationFrame(tick);
+      }),
+  );
+  console.log(`  (Forge frame time: avg ${frameStats.avg.toFixed(0)} ms, worst ${frameStats.worst.toFixed(0)} ms)`);
+
   await step("Palette opens with Q, search filters, Enter picks first match, then closes", async () => {
     // Regression guard for the compact searchable palette. Verifies:
     //   1. Q opens the palette (search input becomes focused)
@@ -135,7 +158,7 @@ try {
     await page.waitForFunction(
       () => document.activeElement?.matches(".forge-palette__search"),
       null,
-      { timeout: 1000 },
+      { timeout: FRAME_WAIT_MS },
     );
     // Type a query that only matches "Platforms" (and "Moving Platforms")
     await page.keyboard.type("plat");
@@ -160,7 +183,7 @@ try {
     await page.waitForFunction(
       () => document.activeElement?.matches(".forge-palette__search"),
       null,
-      { timeout: 1000 },
+      { timeout: FRAME_WAIT_MS },
     );
     await page.keyboard.type("platforms");
     await page.keyboard.press("Enter");
@@ -199,7 +222,7 @@ try {
     await page.waitForFunction(
       () => document.activeElement?.matches(".forge-palette__search"),
       null,
-      { timeout: 1000 },
+      { timeout: FRAME_WAIT_MS },
     );
     await page.keyboard.type("platforms");
     await page.keyboard.press("Enter");
@@ -241,7 +264,7 @@ try {
     await page.waitForFunction(
       () => document.activeElement?.matches(".forge-palette__search"),
       null,
-      { timeout: 1000 },
+      { timeout: FRAME_WAIT_MS },
     );
     await page.keyboard.type("platforms");
     await page.keyboard.press("Enter");
