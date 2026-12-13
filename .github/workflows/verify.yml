@@ -1,0 +1,56 @@
+name: Weekly check
+
+# Checks every entry against the GitHub API each week and keeps one issue,
+# labelled "entry-check", up to date with anything that needs attention.
+
+on:
+  schedule:
+    - cron: "41 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Check entries
+        id: verify
+        continue-on-error: true
+        run: npm run verify -- --report verify-report.md
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Update the tracking issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh label create entry-check --color FBCA04 --description "Found by the weekly entry check" 2>/dev/null || true
+          number=$(gh issue list --label entry-check --state open --json number --jq '.[0].number // empty')
+          if grep -q "Every entry is reachable" verify-report.md; then
+            if [ -n "$number" ]; then
+              gh issue close "$number" --comment "The latest weekly check found no problems. Closing."
+            fi
+          elif [ -n "$number" ]; then
+            gh issue edit "$number" --body-file verify-report.md
+          else
+            gh issue create --title "Entries that need attention" --label entry-check --body-file verify-report.md
+          fi
+
+      - name: Fail if a repository is gone
+        if: steps.verify.outcome == 'failure'
+        run: exit 1

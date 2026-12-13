@@ -1,0 +1,9 @@
+- name: Open Collective
+  repo: opencollective/opencollective
+  url: https://opencollective.com
+  description: Lets projects raise and spend money in the open, with a public ledger of every transaction.
+- name: Liberapay
+  repo: liberapay/liberapay.com
+  license: CC0-1.0
+  url: https://liberapay.com
+  description: A nonprofit platform for recurring donations to creators and open-source contributors.

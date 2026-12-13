@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Open Source Toolkit: free tools for building open-source software</title>
+    <meta name="description" content="A curated, automatically checked directory of free, open-source tools for starting, building, securing and maintaining open-source projects." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230a7c66'/%3E%3Cpath d='M9 22l7-12 7 12' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="masthead">
+      <div class="wrap">
+        <h1>Open Source Toolkit</h1>
+        <p class="lede">
+          Free, open-source tools for starting, building, securing and maintaining open-source projects.
+          Every entry is checked each week to make sure it still exists, is licensed and is maintained.
+        </p>
+        <p class="actions">
+          <a class="button" href="https://github.com/jhando95/got-motion">View on GitHub</a>
+          <a class="button button--quiet" href="https://github.com/jhando95/got-motion/blob/main/CONTRIBUTING.md">Suggest a tool</a>
+        </p>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <div class="controls">
+        <label class="search">
+          <span class="visually-hidden">Search tools</span>
+          <input id="search" type="search" placeholder="Search tools, for example “license” or “changelog”" autocomplete="off" />
+        </label>
+        <label class="sort">
+          Sort
+          <select id="sort">
+            <option value="curated">By category</option>
+            <option value="stars">Most stars</option>
+            <option value="name">A–Z</option>
+          </select>
+        </label>
+      </div>
+      <nav id="categories" class="chips" aria-label="Categories"></nav>
+      <p id="count" class="count" aria-live="polite"></p>
+      <div id="results"></div>
+      <noscript><p>This page needs JavaScript to search. The full list is also in the <a href="https://github.com/jhando95/got-motion#contents">README</a>.</p></noscript>
+    </main>
+
+    <footer class="wrap footer">
+      <p>
+        Content is MIT licensed. Data lives in <a href="https://github.com/jhando95/got-motion/tree/main/data">data/</a>;
+        <span id="checked">star counts appear once the weekly check has run.</span>
+      </p>
+    </footer>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,48 @@
+- name: OpenSSF Scorecard
+  repo: ossf/scorecard
+  url: https://scorecard.dev
+  description: Scores a project's security practices, such as branch protection, pinned dependencies and code review.
+- name: Scorecard Action
+  repo: ossf/scorecard-action
+  description: Runs OpenSSF Scorecard in GitHub Actions and publishes a badge.
+- name: CodeQL
+  repo: github/codeql
+  url: https://codeql.github.com
+  description: Semantic code analysis that finds vulnerabilities; free to run on public repositories.
+- name: Semgrep
+  repo: semgrep/semgrep
+  url: https://semgrep.dev
+  description: A fast static analysis tool with rules that read like the code they match.
+- name: OSV-Scanner
+  repo: google/osv-scanner
+  url: https://google.github.io/osv-scanner
+  description: Finds known vulnerabilities in your dependencies using the open OSV database.
+- name: Trivy
+  repo: aquasecurity/trivy
+  url: https://trivy.dev
+  description: Scans containers, file systems and repositories for vulnerabilities, misconfigurations and secrets.
+- name: Gitleaks
+  repo: gitleaks/gitleaks
+  url: https://gitleaks.io
+  description: Detects passwords, keys and tokens committed to git repositories.
+- name: TruffleHog
+  repo: trufflesecurity/trufflehog
+  description: Finds leaked credentials and checks whether they are still live.
+- name: Harden-Runner
+  repo: step-security/harden-runner
+  description: Monitors and restricts network and file activity in GitHub Actions runners.
+- name: Sigstore Cosign
+  repo: sigstore/cosign
+  url: https://www.sigstore.dev
+  description: Signs and verifies release artifacts and container images, without managing your own keys.
+- name: in-toto
+  repo: in-toto/in-toto
+  license: Apache-2.0
+  url: https://in-toto.io
+  description: A framework for securing every step of the software supply chain, from source to release.
+- name: Syft
+  repo: anchore/syft
+  description: Generates a software bill of materials (SBOM) from container images and file systems.
+- name: Grype
+  repo: anchore/grype
+  description: A vulnerability scanner for container images, file systems and SBOMs.

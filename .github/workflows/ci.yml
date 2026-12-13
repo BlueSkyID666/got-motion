@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Validate data/
+        run: npm run validate
+
+      - name: Tests
+        run: npm test
+
+      - name: README matches data/
+        run: npm run check
+
+      - name: Check entries against the GitHub API
+        # Fails only when a repository no longer exists; other findings are
+        # printed as warnings for the reviewer.
+        run: npm run verify -- --report verify-report.md
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Add the check to the job summary
+        if: always()
+        run: test -f verify-report.md && cat verify-report.md >> "$GITHUB_STEP_SUMMARY" || true

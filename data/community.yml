@@ -1,0 +1,25 @@
+- name: All Contributors
+  repo: all-contributors/allcontributors.org
+  url: https://allcontributors.org
+  description: A specification and bot for crediting every kind of contribution, not only code.
+- name: Probot
+  repo: probot/probot
+  url: https://probot.github.io
+  description: A framework for building GitHub Apps that automate and improve your workflow.
+- name: Stale
+  repo: actions/stale
+  description: A GitHub Action that labels and closes inactive issues and pull requests.
+- name: Labeler
+  repo: actions/labeler
+  description: A GitHub Action that labels pull requests based on the files they change.
+- name: First Interaction
+  repo: actions/first-interaction
+  description: A GitHub Action that greets people opening their first issue or pull request.
+- name: Discourse
+  repo: discourse/discourse
+  url: https://www.discourse.org
+  description: An open-source discussion forum, used by many projects for community support.
+- name: Zulip
+  repo: zulip/zulip
+  url: https://zulip.com
+  description: An open-source team chat organized into topics; free hosting is available for open-source projects.

@@ -1,0 +1,7 @@
+- name: Open Source Guides
+  repo: github/opensource.guide
+  url: https://opensource.guide
+  description: Community-written guides on starting, growing, funding and leading an open-source project.
+- name: First Contributions
+  repo: firstcontributions/first-contributions
+  description: A hands-on walkthrough for making a first pull request, with a repository to practice on.

@@ -1,0 +1,30 @@
+name: Report a problem with an entry
+description: A listed tool has moved, is unmaintained, or its description is wrong.
+title: "Fix: "
+labels: [entry-fix]
+body:
+  - type: input
+    id: entry
+    attributes:
+      label: Which entry?
+      placeholder: Name or owner/name
+    validations:
+      required: true
+  - type: dropdown
+    id: problem
+    attributes:
+      label: What's wrong?
+      options:
+        - The link is broken or the repository moved
+        - It is no longer maintained
+        - The description is wrong or unclear
+        - It is in the wrong category
+        - It should not be listed
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Links or evidence help us fix it quickly.

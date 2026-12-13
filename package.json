@@ -1,29 +1,36 @@
 {
-  "name": "got-motion",
+  "name": "open-source-toolkit",
+  "version": "1.0.0",
   "private": true,
-  "version": "0.0.0",
+  "description": "A curated, automatically checked directory of free, open-source tools for building and maintaining open-source software.",
+  "license": "MIT",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jhando95/got-motion.git"
+  },
+  "homepage": "https://jhando95.github.io/got-motion/",
+  "bugs": {
+    "url": "https://github.com/jhando95/got-motion/issues"
+  },
+  "keywords": [
+    "open-source",
+    "awesome-list",
+    "directory",
+    "maintainers",
+    "developer-tools"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
-    "dev": "vite",
-    "game": "vite --host 127.0.0.1 --open /",
-    "editor": "vite --host 127.0.0.1 --open /editor.html",
-    "build": "tsc && vite build",
-    "preview": "vite preview",
-    "preview:game": "vite preview --host 127.0.0.1 --open /",
-    "preview:editor": "vite preview --host 127.0.0.1 --open /editor.html",
-    "test:smoke": "node tests/forge-smoke.mjs",
-    "test:smoke:community": "node tests/community-anonymous-smoke.mjs",
-    "verify:community": "node tests/community-setup-verify.mjs"
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/build.mjs --check",
+    "validate": "node scripts/validate.mjs",
+    "verify": "node scripts/verify.mjs",
+    "test": "node --test \"test/*.test.mjs\""
   },
   "devDependencies": {
-    "@types/three": "^0.183.1",
-    "playwright": "^1.59.1",
-    "typescript": "~6.0.2",
-    "vite": "^8.0.4"
-  },
-  "dependencies": {
-    "@dimforge/rapier3d-compat": "^0.19.3",
-    "@supabase/supabase-js": "^2.103.0",
-    "three": "^0.183.2"
+    "yaml": "^2.9.1"
   }
 }

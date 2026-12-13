@@ -1,0 +1,24 @@
+- name: Renovate
+  repo: renovatebot/renovate
+  url: https://docs.renovatebot.com
+  description: Opens pull requests to keep dependencies up to date across many languages and platforms.
+- name: Dependabot
+  repo: dependabot/dependabot-core
+  description: The engine behind GitHub's dependency update pull requests.
+- name: pre-commit
+  repo: pre-commit/pre-commit
+  url: https://pre-commit.com
+  description: Runs checks before each commit, with a large catalog of ready-made hooks.
+- name: act
+  repo: nektos/act
+  description: Runs GitHub Actions workflows on your own machine for faster testing.
+- name: actionlint
+  repo: rhysd/actionlint
+  description: A static checker for GitHub Actions workflow files.
+- name: Woodpecker CI
+  repo: woodpecker-ci/woodpecker
+  url: https://woodpecker-ci.org
+  description: A simple, self-hosted CI/CD engine with pipelines defined in YAML.
+- name: lychee
+  repo: lycheeverse/lychee
+  description: A fast link checker for Markdown, HTML and websites, with a GitHub Action.
