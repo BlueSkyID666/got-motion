@@ -3,3 +3,6 @@ contact_links:
   - name: Security problem with a listed tool or link
     url: https://github.com/jhando95/got-motion/security/advisories/new
     about: Report privately, for example a tool that has been taken over.
+  - name: Question or idea
+    url: https://github.com/jhando95/got-motion/discussions
+    about: Ask about the directory, the health check or the GitHub Action.
