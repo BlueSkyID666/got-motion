@@ -1,0 +1,29 @@
+- name: Super-Linter
+  repo: super-linter/super-linter
+  description: Runs many linters for many languages in one GitHub Action.
+- name: ESLint
+  repo: eslint/eslint
+  url: https://eslint.org
+  description: The pluggable linter for JavaScript and TypeScript.
+- name: Prettier
+  repo: prettier/prettier
+  url: https://prettier.io
+  description: An opinionated code formatter for JavaScript, CSS, Markdown, YAML and more.
+- name: Biome
+  repo: biomejs/biome
+  url: https://biomejs.dev
+  description: A fast formatter and linter for JavaScript, TypeScript, JSON and CSS.
+- name: Ruff
+  repo: astral-sh/ruff
+  url: https://docs.astral.sh/ruff
+  description: A very fast Python linter and formatter.
+- name: codespell
+  repo: codespell-project/codespell
+  description: Finds common misspellings in source code and documentation.
+- name: markdownlint
+  repo: DavidAnson/markdownlint
+  description: A linter for Markdown files, with rules for consistent style.
+- name: EditorConfig
+  repo: editorconfig/editorconfig
+  url: https://editorconfig.org
+  description: A file format that keeps indentation and line endings consistent across editors.

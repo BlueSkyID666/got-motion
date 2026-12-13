@@ -1,0 +1,60 @@
+name: Suggest a tool
+description: Propose an open-source tool for the directory.
+title: "Add: "
+labels: [suggestion]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! Check the [inclusion criteria](https://github.com/jhando95/got-motion/blob/main/CONTRIBUTING.md#what-belongs-here) first. Opening a pull request instead is even faster.
+  - type: input
+    id: repo
+    attributes:
+      label: GitHub repository
+      placeholder: owner/name
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options:
+        - Getting started
+        - Licensing and compliance
+        - Documentation
+        - Community and contributors
+        - CI and automation
+        - Code quality
+        - Testing
+        - Releases and versioning
+        - Security and supply chain
+        - Project health and metrics
+        - Funding and sustainability
+        - AI coding assistants
+        - Something new (explain below)
+    validations:
+      required: true
+  - type: input
+    id: description
+    attributes:
+      label: One-sentence description
+      description: What it does, in 20–140 characters, ending with a period.
+      placeholder: Drafts release notes from merged pull requests as they land.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it belongs here
+      description: How does it help people build or maintain open-source software? Have you used it?
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: It has an OSI-approved open-source license.
+          required: true
+        - label: It has had commits in the last two years and is not archived.
+          required: true
+        - label: It is not already listed.
+          required: true

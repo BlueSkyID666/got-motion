@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Report a security vulnerability
+  - name: Security problem with a listed tool or link
     url: https://github.com/jhando95/got-motion/security/advisories/new
-    about: Please report security issues privately, not as public issues.
+    about: Report privately, for example a tool that has been taken over.

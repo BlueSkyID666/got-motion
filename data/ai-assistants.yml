@@ -1,0 +1,14 @@
+- name: Codex CLI
+  repo: openai/codex
+  description: OpenAI's open-source coding agent that runs in your terminal.
+- name: Aider
+  repo: Aider-AI/aider
+  url: https://aider.chat
+  description: AI pair programming in the terminal that edits files in your git repository and commits the changes.
+- name: OpenHands
+  repo: All-Hands-AI/OpenHands
+  description: An open platform for AI software development agents that can modify code, run commands and browse.
+- name: Continue
+  repo: continuedev/continue
+  url: https://continue.dev
+  description: Open-source AI code assistance in VS Code and JetBrains, with the models you choose.

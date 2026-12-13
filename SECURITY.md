@@ -1,27 +1,21 @@
 # Security Policy
 
-## Supported versions
+This repository is a list of links plus the scripts and static website that publish it. It has no servers or user accounts, but a few things still matter.
 
-Security fixes go to the latest code on `main` and the live deployment at https://jhando95.github.io/got-motion/.
+## Reporting a problem
 
-## Reporting a vulnerability
+**Please do not open a public issue for security problems.** Report them privately through [private vulnerability reporting](https://github.com/jhando95/got-motion/security/advisories/new) (**Security → Report a vulnerability**).
 
-**Please do not open a public issue for security problems.**
+Report privately if, for example:
 
-Report vulnerabilities privately through GitHub's [private vulnerability reporting](https://github.com/jhando95/got-motion/security/advisories/new) (**Security → Report a vulnerability**). Include:
+- a listed tool has been taken over or now distributes malware,
+- a link points somewhere malicious,
+- the website or the scripts can be made to run untrusted code.
 
-- a description of the issue and its impact
-- steps to reproduce, or a proof of concept
-- any suggested fix
+For a tool that is simply unmaintained or has a known, public vulnerability, open a normal issue or pull request instead.
 
-You can expect an acknowledgement within 7 days. Once a fix is ready, we'll coordinate disclosure with you and credit you if you'd like.
+You can expect an acknowledgement within 7 days.
 
-## Scope
+## Vulnerabilities in listed tools
 
-The parts of the project most relevant to security are:
-
-- the Community backend schema and row-level security policies in `supabase/migrations/`
-- authentication and publishing flows in `src/community/`
-- parsing of imported `.level.json` files (`src/game/content/serialized/schema.ts`)
-
-The Supabase **anon** key is designed to be public, and access is enforced by RLS policies. If you find a way to read or write data that those policies should block, please report it.
+Report those to the tool's own maintainers, following its security policy. We are not responsible for third-party tools, and listing a tool is not a security endorsement.

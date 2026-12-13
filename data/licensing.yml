@@ -1,0 +1,22 @@
+- name: choosealicense.com
+  repo: github/choosealicense.com
+  url: https://choosealicense.com
+  description: Plain-language help for picking an open-source license, with the full text of each one.
+- name: SPDX License List Data
+  repo: spdx/license-list-data
+  description: The official SPDX license list in machine-readable formats, for tools that need license identifiers.
+- name: REUSE
+  repo: fsfe/reuse-tool
+  description: Adds and checks copyright and license information in every file, following the REUSE specification.
+- name: Licensee
+  repo: licensee/licensee
+  description: Detects which license a project uses from its files; the engine behind GitHub's license detection.
+- name: ScanCode Toolkit
+  repo: aboutcode-org/scancode-toolkit
+  description: Scans code for licenses, copyrights and package information, and reports what it finds.
+- name: OSS Review Toolkit
+  repo: oss-review-toolkit/ort
+  description: Analyzes a project's dependencies and checks their licenses against your policy.
+- name: FOSSology
+  repo: fossology/fossology
+  description: A license compliance system for scanning, reviewing and reporting on large codebases.

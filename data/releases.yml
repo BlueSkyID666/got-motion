@@ -1,0 +1,27 @@
+- name: semantic-release
+  repo: semantic-release/semantic-release
+  description: Works out the next version from commit messages, then publishes the release and its notes.
+- name: Changesets
+  repo: changesets/changesets
+  description: Manages versions and changelogs from small change files, especially in monorepos.
+- name: Release Please
+  repo: googleapis/release-please
+  description: Keeps a release pull request up to date from conventional commits; merging it cuts the release.
+- name: Release Drafter
+  repo: release-drafter/release-drafter
+  description: Drafts release notes from merged pull requests as they land.
+- name: release-it
+  repo: release-it/release-it
+  description: A command-line tool to bump versions, tag, publish and create releases.
+- name: git-cliff
+  repo: orhun/git-cliff
+  url: https://git-cliff.org
+  description: Generates changelogs from git history, with templates you can customize.
+- name: commitlint
+  repo: conventional-changelog/commitlint
+  url: https://commitlint.js.org
+  description: Checks that commit messages follow a convention such as Conventional Commits.
+- name: GoReleaser
+  repo: goreleaser/goreleaser
+  url: https://goreleaser.com
+  description: Builds, packages and publishes release binaries, packages and container images.

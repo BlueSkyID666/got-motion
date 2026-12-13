@@ -1,0 +1,23 @@
+- name: Playwright
+  repo: microsoft/playwright
+  url: https://playwright.dev
+  description: End-to-end testing and automation for Chromium, Firefox and WebKit.
+- name: Vitest
+  repo: vitest-dev/vitest
+  url: https://vitest.dev
+  description: A fast test framework for JavaScript and TypeScript, built on Vite.
+- name: Jest
+  repo: jestjs/jest
+  url: https://jestjs.io
+  description: A JavaScript test framework with mocking, snapshots and coverage built in.
+- name: pytest
+  repo: pytest-dev/pytest
+  url: https://pytest.org
+  description: The most widely used Python test framework, with a large plugin ecosystem.
+- name: Stryker
+  repo: stryker-mutator/stryker-js
+  url: https://stryker-mutator.io
+  description: Mutation testing for JavaScript and TypeScript, to measure how well tests catch bugs.
+- name: Codecov Action
+  repo: codecov/codecov-action
+  description: Uploads coverage reports from GitHub Actions to Codecov, which is free for open-source projects.

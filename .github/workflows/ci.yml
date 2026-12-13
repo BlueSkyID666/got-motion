@@ -14,60 +14,35 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-and-test:
-    # Pinned: ubuntu-latest is now 26.04, which Playwright 1.59 cannot
-    # install Chromium on. Move to ubuntu-latest once Playwright supports it.
+  check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up Node
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
           cache: npm
 
-      - name: Install dependencies
-        run: npm ci
+      - run: npm ci
 
-      - name: Type-check and build
-        run: npm run build
+      - name: Validate data/
+        run: npm run validate
 
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
-
-      - name: Harness unit and browser tests, then game smoke tests
+      - name: Tests
         run: npm test
 
-  harness-node-versions:
-    # The web-game-harness package is published separately, so check it on
-    # every supported Node release, not just the one the game pins.
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        node: [22, 24]
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: README matches data/
+        run: npm run check
 
-      - name: Set up Node ${{ matrix.node }}
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ matrix.node }}
-          cache: npm
+      - name: Check entries against the GitHub API
+        # Fails only when a repository no longer exists; other findings are
+        # printed as warnings for the reviewer.
+        run: npm run verify -- --report verify-report.md
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build package
-        run: npm run build:harness
-
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
-
-      - name: Test package
-        run: npm run test:harness
+      - name: Add the check to the job summary
+        if: always()
+        run: test -f verify-report.md && cat verify-report.md >> "$GITHUB_STEP_SUMMARY" || true

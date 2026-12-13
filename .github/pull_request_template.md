@@ -1,15 +1,9 @@
-## Summary
+## What this changes
 
-<!-- What does this change, and why? Link related issues (e.g. "Closes #12"). -->
+<!-- For example: "Adds Release Drafter to Releases and versioning." -->
 
-## Testing
+## Checklist
 
-<!-- How did you verify it? -->
-
-- [ ] `npm run build` passes
-- [ ] `npm test` passes
-- [ ] Played the affected route or mode by hand
-
-## Screenshots
-
-<!-- For visual or gameplay changes, add screenshots or a short clip. -->
+- [ ] The tool meets the [inclusion criteria](https://github.com/jhando95/got-motion/blob/main/CONTRIBUTING.md#what-belongs-here) (open source, maintained, helps build or maintain open-source software).
+- [ ] The description says what the tool does in one sentence.
+- [ ] I ran `npm run build` and committed `README.md`.

@@ -1,0 +1,37 @@
+# Order here is the order on the page. Each id has a matching <id>.yml file.
+- id: getting-started
+  title: Getting started
+  description: Guides and starting points for people new to open source, as maintainers or contributors.
+- id: licensing
+  title: Licensing and compliance
+  description: Choose a license, label files with it, and check what your dependencies allow.
+- id: documentation
+  title: Documentation
+  description: Build docs sites, API references and books, and keep the writing consistent.
+- id: community
+  title: Community and contributors
+  description: Welcome contributors, credit them, and keep issues and discussions healthy.
+- id: automation
+  title: CI and automation
+  description: Run checks on every change, keep dependencies current, and automate repository chores.
+- id: code-quality
+  title: Code quality
+  description: Linters, formatters and spell checkers that catch problems before review.
+- id: testing
+  title: Testing
+  description: Test frameworks and coverage tools for checking that the code does what it should.
+- id: releases
+  title: Releases and versioning
+  description: Version numbers, changelogs and published releases, without the manual steps.
+- id: security
+  title: Security and supply chain
+  description: Find vulnerabilities and leaked secrets, sign releases, and show users how the project is built.
+- id: project-health
+  title: Project health and metrics
+  description: Measure how a project and its community are doing, and show it.
+- id: funding
+  title: Funding and sustainability
+  description: Collect and share money so the people doing the work can keep doing it.
+- id: ai-assistants
+  title: AI coding assistants
+  description: Open-source agents and assistants that help write, review and maintain code.

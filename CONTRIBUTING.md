@@ -1,51 +1,48 @@
-# Contributing to Got Motion
+# Contributing
 
-Thanks for your interest in improving Got Motion! Bug reports, level designs, gameplay tuning, and code are all welcome.
+Thank you for helping. This directory is only as good as the tools in it, and every suggestion, fix and review makes it more useful for the people who rely on it.
 
-## Ways to contribute
+By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-- **Report a bug:** open an [issue](https://github.com/jhando95/got-motion/issues/new/choose) with steps to reproduce, your browser and OS, and any console errors.
-- **Suggest a feature or level idea:** open a feature request issue.
-- **Submit a level:** build a route in Forge or the standalone editor, export it as `.level.json`, and open a pull request that adds it to `src/game/content/serialized/levels/`. The unit tests automatically validate every level file.
-- **Send code:** for anything bigger than a small fix, open an issue first so we can agree on the approach.
-- **Improve `web-game-harness`:** the testing library in `packages/web-game-harness` is useful beyond this game. Bug reports from other games are especially welcome.
+## What belongs here
 
-## Development setup
+A tool belongs in the directory when **all** of these are true:
 
-```bash
-nvm use            # Node version from .nvmrc (22.12+ required)
-npm install
-npm run game       # game at http://127.0.0.1:5173/
-npm run editor     # standalone editor at http://127.0.0.1:5173/editor.html
-```
+1. **It helps people make or maintain open-source software.** Libraries used *inside* a product (a web framework, a database) don't belong; tools that help run a project do (docs, CI, licensing, releases, security, community, funding).
+2. **It is open source.** It has an [OSI-approved license](https://opensource.org/licenses) and its source is on GitHub. Free hosted services count when the service itself is open source (for example Read the Docs).
+3. **It is maintained.** Commits in the last two years, not archived, and it works today.
+4. **It is useful beyond one project.** Others can adopt it without special access.
 
-Community features are optional. See the README if you want to work on them against your own Supabase project.
+Preference goes to tools that are free for open-source projects, well documented, and widely used. We don't list a tool twice or list near-identical forks.
 
-## Before opening a pull request
+## Add a tool
 
-```bash
-npm run build      # type-check + production build
-npx playwright install chromium   # first time only
-npm test           # browser smoke tests against the build
-```
+1. Pick the category file in [`data/`](data). If none fits, say so in your pull request; new categories are discussed first.
+2. Add an entry where it fits best (related tools sit together):
 
-`npm test` builds and tests the `web-game-harness` package first, then runs the game's smoke tests. CI runs the same checks on every pull request.
+   ```yaml
+   - name: Release Drafter
+     repo: release-drafter/release-drafter   # GitHub owner/name
+     url: https://example.org                # optional: the project's own website, if it has one
+     description: Drafts release notes from merged pull requests as they land.
+   ```
 
-## Guidelines
+3. Write the description as **one sentence that says what the tool does**: 20–140 characters, starting with a capital letter and ending with a period. Leave out praise ("best", "awesome", "blazing").
+4. Run `npm install` once, then `npm run build`. It checks your entry and regenerates the list in `README.md`. Commit both files.
+5. Open a pull request. CI checks the data, runs the tests, confirms the README is up to date, and asks the GitHub API whether the repository exists, is licensed and is active.
 
-- **Keep pull requests focused.** One change per PR is easier to review.
-- **Follow the existing structure.** Simulation logic goes in `src/game/simulation/`, rendering in `src/render/`, and UI in `src/ui/` or the relevant feature folder. See [src/README.md](./src/README.md).
-- **Stay type-safe.** The build runs `tsc` with `noUnusedLocals` and `noUnusedParameters`.
-- **Add a unit test** in `tests/unit/` for logic that doesn't need a browser (level data, commands, progression). Run `npm run test:unit`.
-- **Add a smoke step** in `tests/forge-smoke.mjs` when you change Forge interactions or fix a regression there.
-- **Expose state for tests.** New gameplay state should be visible through `window.render_game_to_text()` so it can be tested without pixel checks.
-- **Write clear commit messages.** We use [Conventional Commits](https://www.conventionalcommits.org/), for example `feat(forge): …`, `fix(physics): …`, or `docs: …`.
-- **Never commit secrets.** `.env` is gitignored, and only the Supabase *anon* key belongs in client code.
+No Node.js? Edit the YAML on GitHub and open the pull request anyway; a maintainer will regenerate the README. Or [suggest a tool in an issue](https://github.com/jhando95/got-motion/issues/new?template=suggest-tool.yml).
 
-## Code of Conduct
+## Fix or remove a tool
 
-By participating you agree to follow the [Code of Conduct](./CODE_OF_CONDUCT.md).
+If an entry is wrong, has moved or is no longer maintained, open a pull request that edits or removes it, or [report it in an issue](https://github.com/jhando95/got-motion/issues/new?template=report-entry.yml). The weekly check also opens an issue listing entries that need attention; fixing those is a great first contribution.
 
-## License
+## Improve the tooling or website
 
-By contributing, you agree that your contributions will be licensed under the [MIT License](./LICENSE).
+The scripts in [`scripts/`](scripts) and the site in [`site/`](site) are plain Node.js and browser JavaScript with no framework. Run `npm test` before opening a pull request, and add a test in [`test/`](test) for any behaviour you change.
+
+## Pull request checklist
+
+- One tool or one change per pull request, so each can be reviewed on its own.
+- `npm run build` has been run and `README.md` is committed.
+- `npm test` passes.

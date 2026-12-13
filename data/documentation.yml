@@ -1,0 +1,46 @@
+- name: Docusaurus
+  repo: facebook/docusaurus
+  url: https://docusaurus.io
+  description: Builds documentation websites from Markdown and React, with versioning, search and translations.
+- name: MkDocs
+  repo: mkdocs/mkdocs
+  url: https://www.mkdocs.org
+  description: A static site generator for project documentation written in Markdown.
+- name: Material for MkDocs
+  repo: squidfunk/mkdocs-material
+  description: A full-featured documentation theme for MkDocs, with search, navigation and many extensions.
+- name: Sphinx
+  repo: sphinx-doc/sphinx
+  url: https://www.sphinx-doc.org
+  description: The documentation generator used by Python and many other projects, with cross-references and API docs.
+- name: mdBook
+  repo: rust-lang/mdBook
+  description: Turns Markdown files into an online book; used for many Rust project guides.
+- name: VitePress
+  repo: vuejs/vitepress
+  url: https://vitepress.dev
+  description: A fast static site generator for documentation, built on Vite and Vue.
+- name: Starlight
+  repo: withastro/starlight
+  url: https://starlight.astro.build
+  description: A documentation theme for Astro with built-in search, navigation and translations.
+- name: Hugo
+  repo: gohugoio/hugo
+  url: https://gohugo.io
+  description: A very fast static site generator, often used for project websites and docs.
+- name: Jekyll
+  repo: jekyll/jekyll
+  url: https://jekyllrb.com
+  description: The static site generator behind GitHub Pages.
+- name: Read the Docs
+  repo: readthedocs/readthedocs.org
+  url: https://about.readthedocs.com
+  description: Builds, versions and hosts documentation for every commit; free for open-source projects.
+- name: TypeDoc
+  repo: TypeStrong/typedoc
+  url: https://typedoc.org
+  description: Generates API reference documentation from TypeScript source and comments.
+- name: Vale
+  repo: errata-ai/vale
+  url: https://vale.sh
+  description: A prose linter that checks documentation against a style guide you choose or write.

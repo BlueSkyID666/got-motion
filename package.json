@@ -1,69 +1,36 @@
 {
-  "name": "got-motion",
-  "version": "0.1.0",
-  "description": "A modern arcade marble-platformer for the browser, built with Three.js and Rapier, with an in-game level editor (Forge) and community level sharing.",
+  "name": "open-source-toolkit",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A curated, automatically checked directory of free, open-source tools for building and maintaining open-source software.",
   "license": "MIT",
-  "author": "Jeff Handorff",
-  "homepage": "https://jhando95.github.io/got-motion/",
+  "type": "module",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/jhando95/got-motion.git"
   },
+  "homepage": "https://jhando95.github.io/got-motion/",
   "bugs": {
     "url": "https://github.com/jhando95/got-motion/issues"
   },
   "keywords": [
-    "game",
-    "threejs",
-    "rapier",
-    "physics",
-    "webgl",
-    "marble",
-    "platformer",
-    "level-editor",
-    "pwa",
-    "typescript"
+    "open-source",
+    "awesome-list",
+    "directory",
+    "maintainers",
+    "developer-tools"
   ],
-  "private": true,
-  "type": "module",
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=22"
   },
-  "workspaces": [
-    "packages/*",
-    "examples/*"
-  ],
   "scripts": {
-    "dev": "vite",
-    "game": "vite --host 127.0.0.1 --open /",
-    "editor": "vite --host 127.0.0.1 --open /editor.html",
-    "build": "tsc && vite build",
-    "preview": "vite preview",
-    "preview:game": "vite preview --host 127.0.0.1 --open /",
-    "preview:editor": "vite preview --host 127.0.0.1 --open /editor.html",
-    "test:smoke": "node tests/forge-smoke.mjs",
-    "test:smoke:community": "node tests/community-anonymous-smoke.mjs",
-    "verify:community": "node tests/community-setup-verify.mjs",
-    "typecheck": "tsc",
-    "test": "npm run test:unit && npm run build:harness && npm run test:harness && npm run test:example && npm run test:smoke && npm run test:smoke:campaign && npm run test:smoke:community",
-    "build:harness": "npm run build -w web-game-harness",
-    "test:harness": "npm test -w web-game-harness",
-    "test:unit": "vitest run",
-    "test:smoke:campaign": "node tests/campaign-smoke.mjs",
-    "test:example": "npm test -w web-game-harness-example-dodge"
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/build.mjs --check",
+    "validate": "node scripts/validate.mjs",
+    "verify": "node scripts/verify.mjs",
+    "test": "node --test \"test/*.test.mjs\""
   },
   "devDependencies": {
-    "@types/three": "^0.183.1",
-    "happy-dom": "^21.0.4",
-    "playwright": "^1.59.1",
-    "typescript": "~6.0.2",
-    "vite": "^8.0.4",
-    "vitest": "^5.1.2",
-    "web-game-harness": "^0.1.0"
-  },
-  "dependencies": {
-    "@dimforge/rapier3d-compat": "^0.19.3",
-    "@supabase/supabase-js": "^2.103.0",
-    "three": "^0.183.2"
+    "yaml": "^2.9.1"
   }
 }
