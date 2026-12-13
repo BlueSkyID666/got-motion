@@ -9,6 +9,9 @@ For the detailed day-by-day history, see [docs/DEVLOG.md](./docs/DEVLOG.md).
 This is the first versioned release. It includes a 12-route campaign with medals, ghosts, skins, and power-ups, the Forge in-game editor and the standalone level editor, optional Supabase-backed community levels, and a PWA deployment to GitHub Pages. It also includes the repository cleanup below.
 
 ### Added
+- `examples/dodge`: a small canvas game with `@playwright/test` tests, showing how to set up a game for `web-game-harness`.
+- A `test-web-game` agent skill for Codex and other agents, shipped in `web-game-harness`.
+- A release workflow that publishes `web-game-harness` to npm with provenance when a `web-game-harness-v*` tag is pushed.
 - 38 Vitest unit tests for levels, the `.level.json` format, Forge undo/redo commands, campaign progress and math helpers (`npm run test:unit`).
 - A campaign smoke test that launches a route from the menu, drives the marble, and checks that replays are deterministic.
 - **`web-game-harness`** (`packages/web-game-harness`), a reusable, separately published library for deterministic browser-game testing. It ships browser hooks, a fixed-step loop, a Playwright API, and a CLI compatible with Codex's former `develop-web-game` client. It has its own test suite of 39 tests, which use a real browser.

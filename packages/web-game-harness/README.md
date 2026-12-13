@@ -265,6 +265,8 @@ npm run build -w web-game-harness
 npm test -w web-game-harness   # unit tests, real-browser tests and the @playwright/test fixture suite
 ```
 
+Releases are published from CI with npm provenance; see [RELEASING.md](./RELEASING.md).
+
 ## License
 
 [MIT](./LICENSE)
