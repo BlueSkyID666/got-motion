@@ -691,6 +691,8 @@
   pointer-events: auto;
 }
 .forge-history[hidden] { display: none; }
+/* .forge-palette sets display:flex, which beats the hidden attribute. */
+.forge-palette[hidden] { display: none; }
 .forge-history__header {
   display: flex;
   align-items: center;
@@ -804,8 +806,7 @@
 /* ── Measure HUD chip ─────────────────────────────────────────────────────── */
 
 /* The container is mounted directly on the hud host (outside .forge-hud) so
-   it can sit at z-index 65, above the palette (z-index 60) which uses
-   display:flex and stays visually present even when [hidden]. */
+   it can sit at z-index 65, above the palette (z-index 60) while it is open. */
 .forge-hud__measure-chip-container {
   position: absolute;
   top: 100px;

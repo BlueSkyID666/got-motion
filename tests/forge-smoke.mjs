@@ -52,6 +52,14 @@ try {
   browser = await launchBrowser();
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await context.newPage();
+  // SMOKE_CPU_THROTTLE=6 slows the page down like a small CI runner, to
+  // check that no step depends on how fast frames arrive.
+  const throttle = Number(process.env.SMOKE_CPU_THROTTLE ?? 0);
+  if (throttle > 1) {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: throttle });
+    console.log(`(CPU throttled ${throttle}x)`);
+  }
   const game = connectGame(page);
 
   const consoleErrors = [];
@@ -101,7 +109,7 @@ try {
   });
 
   await step("Forge hub mounted", async () => {
-    await page.waitForSelector(".forge-hub", { timeout: 3000 });
+    await page.waitForSelector(".forge-hub", { timeout: FRAME_WAIT_MS });
   });
 
   await step("Blank template starts a Forge session in build sub-state", async () => {
@@ -146,6 +154,17 @@ try {
   );
   console.log(`  (Forge frame time: avg ${frameStats.avg.toFixed(0)} ms, worst ${frameStats.worst.toFixed(0)} ms)`);
 
+  await step("Closed panels are off screen (nothing [hidden] still shows)", async () => {
+    // A class that sets display:flex beats the hidden attribute, which once
+    // left the closed palette covering the top-left of the level.
+    const showing = await page.evaluate(() =>
+      [...document.querySelectorAll("[hidden]")]
+        .filter((el) => getComputedStyle(el).display !== "none" && el.getClientRects().length > 0)
+        .map((el) => `<${el.tagName.toLowerCase()} class="${el.className}">`),
+    );
+    if (showing.length > 0) throw new Error(`hidden but still shown: ${showing.join(", ")}`);
+  });
+
   await step("Palette opens with Q, search filters, Enter picks first match, then closes", async () => {
     // Regression guard for the compact searchable palette. Verifies:
     //   1. Q opens the palette (search input becomes focused)
@@ -153,7 +172,7 @@ try {
     //   3. Enter picks the first visible match and arms placement
     //   4. The palette closes after a pick
     await page.keyboard.press("KeyQ");
-    await page.waitForSelector(".forge-palette:not([hidden])", { timeout: 2000 });
+    await page.waitForSelector(".forge-palette:not([hidden])", { timeout: FRAME_WAIT_MS });
     // Wait for focus to land on the search input (deferred via rAF).
     await page.waitForFunction(
       () => document.activeElement?.matches(".forge-palette__search"),
@@ -173,13 +192,13 @@ try {
     }
     // Press Enter to pick the first match
     await page.keyboard.press("Enter");
-    await page.waitForSelector(".forge-palette[hidden]", { timeout: 2000 });
+    await page.waitForSelector(".forge-palette", { state: "hidden", timeout: FRAME_WAIT_MS });
   });
 
   await step("Ghost preview appears when placement is armed, vanishes on Esc", async () => {
     // Arm placement via Q + type + Enter, then check scene.
     await page.keyboard.press("KeyQ");
-    await page.waitForSelector(".forge-palette:not([hidden])", { timeout: 2000 });
+    await page.waitForSelector(".forge-palette:not([hidden])", { timeout: FRAME_WAIT_MS });
     await page.waitForFunction(
       () => document.activeElement?.matches(".forge-palette__search"),
       null,
@@ -187,7 +206,7 @@ try {
     );
     await page.keyboard.type("platforms");
     await page.keyboard.press("Enter");
-    await page.waitForSelector(".forge-palette[hidden]", { timeout: 2000 });
+    await page.waitForSelector(".forge-palette", { state: "hidden", timeout: FRAME_WAIT_MS });
     // The ghost lives in the three.js scene. render_game_to_text doesn't
     // surface scene graph details, so give one frame for the scene update
     // and assert via render loop side effects: after arming, the forge
@@ -218,7 +237,7 @@ try {
   await step("Wheel push/pull + G snap adjust placement before placing", async () => {
     // Arm and verify wheel changes the placement position.
     await page.keyboard.press("KeyQ");
-    await page.waitForSelector(".forge-palette:not([hidden])", { timeout: 2000 });
+    await page.waitForSelector(".forge-palette:not([hidden])", { timeout: FRAME_WAIT_MS });
     await page.waitForFunction(
       () => document.activeElement?.matches(".forge-palette__search"),
       null,
@@ -226,7 +245,7 @@ try {
     );
     await page.keyboard.type("platforms");
     await page.keyboard.press("Enter");
-    await page.waitForSelector(".forge-palette[hidden]", { timeout: 2000 });
+    await page.waitForSelector(".forge-palette", { state: "hidden", timeout: FRAME_WAIT_MS });
     // Give a frame for the ghost update loop to compute an initial position.
     await page.waitForTimeout(100);
 
@@ -248,7 +267,7 @@ try {
     await page.waitForFunction(
       (prior) => JSON.parse(window.render_game_to_text()).forge.complexity > prior,
       before,
-      { timeout: 2000 },
+      { timeout: FRAME_WAIT_MS },
     );
     // Cancel the still-armed state for the next step.
     await page.keyboard.press("Escape");
@@ -260,7 +279,7 @@ try {
     // actual placement required a second click. Verify complexity goes up
     // after a single canvas click following an arm.
     await page.keyboard.press("KeyQ");
-    await page.waitForSelector(".forge-palette:not([hidden])", { timeout: 2000 });
+    await page.waitForSelector(".forge-palette:not([hidden])", { timeout: FRAME_WAIT_MS });
     await page.waitForFunction(
       () => document.activeElement?.matches(".forge-palette__search"),
       null,
@@ -268,7 +287,7 @@ try {
     );
     await page.keyboard.type("platforms");
     await page.keyboard.press("Enter");
-    await page.waitForSelector(".forge-palette[hidden]", { timeout: 2000 });
+    await page.waitForSelector(".forge-palette", { state: "hidden", timeout: FRAME_WAIT_MS });
     const before = await page.evaluate(() => JSON.parse(window.render_game_to_text()).forge.complexity);
     // Click canvas center
     const canvas = await page.$("canvas");
@@ -277,7 +296,7 @@ try {
     await page.waitForFunction(
       (prior) => JSON.parse(window.render_game_to_text()).forge.complexity > prior,
       before,
-      { timeout: 2000 },
+      { timeout: FRAME_WAIT_MS },
     );
   });
 
@@ -308,7 +327,7 @@ try {
     await page.waitForFunction(
       () => JSON.parse(window.render_game_to_text()).forge?.subState === "play",
       null,
-      { timeout: 3000 },
+      { timeout: FRAME_WAIT_MS },
     );
     // Let physics settle a frame or two.
     await page.waitForTimeout(200);
@@ -342,7 +361,7 @@ try {
     await page.waitForFunction(
       () => JSON.parse(window.render_game_to_text()).forge?.subState === "build",
       null,
-      { timeout: 3000 },
+      { timeout: FRAME_WAIT_MS },
     );
   });
 
@@ -353,7 +372,7 @@ try {
     await page.waitForFunction(
       () => JSON.parse(window.render_game_to_text()).forge?.subState === "play",
       null,
-      { timeout: 3000 },
+      { timeout: FRAME_WAIT_MS },
     );
   });
 
@@ -362,7 +381,7 @@ try {
     await page.waitForFunction(
       () => JSON.parse(window.render_game_to_text()).forge?.subState === "build",
       null,
-      { timeout: 3000 },
+      { timeout: FRAME_WAIT_MS },
     );
   });
 
@@ -375,25 +394,32 @@ try {
     await page.waitForFunction(
       () => JSON.parse(window.render_game_to_text()).forge.subState === "build",
       null,
-      { timeout: 3000 },
+      { timeout: FRAME_WAIT_MS },
     );
 
     const before = await page.evaluate(
       () => JSON.parse(window.render_game_to_text()).forge.objectCount,
     );
 
-    // Place three platforms via the palette's Enter-picks-first flow.
+    // Place three platforms via the palette's Enter-picks-first flow. Wait
+    // for each placement to land before the next Q: on a slow runner the
+    // palette can still be open from the last pick, and Q would close it.
     for (let i = 0; i < 3; i++) {
+      await page.waitForSelector(".forge-palette", { state: "hidden", timeout: FRAME_WAIT_MS });
       await page.keyboard.press("KeyQ");
-      await page.waitForSelector(".forge-palette:not([hidden])", { timeout: 2000 });
+      await page.waitForSelector(".forge-palette:not([hidden])", { timeout: FRAME_WAIT_MS });
       await page.keyboard.type("platform");
       await page.keyboard.press("Enter");
+      await page.waitForSelector(".forge-palette", { state: "hidden", timeout: FRAME_WAIT_MS });
       // Ghost preview arms; a canvas click places the object.
       const canvas = await page.$("canvas");
       const box = await canvas.boundingBox();
       await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-      // Small wait for the command to flush.
-      await page.waitForTimeout(80);
+      await page.waitForFunction(
+        (expected) => JSON.parse(window.render_game_to_text()).forge.objectCount === expected,
+        before + i + 1,
+        { timeout: FRAME_WAIT_MS },
+      );
     }
 
     const afterPlace = await page.evaluate(
@@ -405,7 +431,7 @@ try {
 
     // Open the scrubber with H.
     await page.keyboard.press("KeyH");
-    await page.waitForSelector(".forge-history", { timeout: 2000 });
+    await page.waitForSelector(".forge-history", { timeout: FRAME_WAIT_MS });
 
 
     // Click the row 3 steps back (the first of the 3 platforms placed above).
@@ -421,7 +447,7 @@ try {
     await page.waitForFunction(
       (expected) => JSON.parse(window.render_game_to_text()).forge.objectCount === expected,
       before,
-      { timeout: 2000 },
+      { timeout: FRAME_WAIT_MS },
     );
 
     // Click the tail redo row — restore all three.
@@ -435,7 +461,7 @@ try {
     await page.waitForFunction(
       (expected) => JSON.parse(window.render_game_to_text()).forge.objectCount === expected,
       before + 3,
-      { timeout: 2000 },
+      { timeout: FRAME_WAIT_MS },
     );
 
     // Close the scrubber.
@@ -443,7 +469,7 @@ try {
   });
 
   await step("Measure tool reports distance between two canvas clicks", async () => {
-    await page.waitForSelector("[data-forge-measure-chip]", { timeout: 2000 });
+    await page.waitForSelector("[data-forge-measure-chip]", { timeout: FRAME_WAIT_MS });
     // Earlier canvas clicks can leave the canvas in pointer lock (fly-cam
     // mouse look), which routes every click to the canvas. A player would
     // press Esc first; release the lock directly so HUD chips are clickable.
@@ -452,7 +478,7 @@ try {
     await page.waitForFunction(
       () => JSON.parse(window.render_game_to_text()).forge.activeTool === "measure",
       null,
-      { timeout: 2000 },
+      { timeout: FRAME_WAIT_MS },
     );
 
     const canvas = await page.$("canvas");
@@ -461,11 +487,17 @@ try {
     await page.mouse.click(box.x + box.width * 0.40, y);
     await page.waitForTimeout(80);
     await page.mouse.click(box.x + box.width * 0.60, y);
-    await page.waitForTimeout(80);
-
-    const measure = await page.evaluate(
-      () => JSON.parse(window.render_game_to_text()).forge.measure,
-    );
+    const measure = await page
+      .waitForFunction(
+        () => {
+          const value = JSON.parse(window.render_game_to_text()).forge.measure;
+          return value && value.distance > 0 ? value : false;
+        },
+        null,
+        { timeout: FRAME_WAIT_MS },
+      )
+      .then((handle) => handle.jsonValue())
+      .catch(() => page.evaluate(() => JSON.parse(window.render_game_to_text()).forge.measure));
     if (!measure || typeof measure.distance !== "number" || measure.distance <= 0) {
       throw new Error(`expected a positive distance, got ${JSON.stringify(measure)}`);
     }
@@ -477,7 +509,7 @@ try {
     await page.waitForFunction(
       () => JSON.parse(window.render_game_to_text()).forge.activeTool === "none",
       null,
-      { timeout: 2000 },
+      { timeout: FRAME_WAIT_MS },
     );
   });
 
@@ -490,7 +522,7 @@ try {
     await page.waitForFunction(
       (expected) => JSON.parse(window.render_game_to_text()).forge.selectedIds.length === expected,
       3,
-      { timeout: 2000 },
+      { timeout: FRAME_WAIT_MS },
     );
     await page.keyboard.press("Alt+KeyY");
     const entries = await page.evaluate(
@@ -512,34 +544,40 @@ try {
     if (!ids || ids.length !== 2) throw new Error("need 2 fixtures for prefab test");
     await page.evaluate((picks) => window.__forgeTestSelect?.(picks), ids);
 
-    await page.waitForSelector("[data-inspector-save-prefab]", { timeout: 2000 });
+    await page.waitForSelector("[data-inspector-save-prefab]", { timeout: FRAME_WAIT_MS });
     await page.click("[data-inspector-save-prefab]");
 
-    await page.waitForSelector(".forge-save-prefab-dialog", { timeout: 2000 });
+    await page.waitForSelector(".forge-save-prefab-dialog", { timeout: FRAME_WAIT_MS });
     await page.fill(".forge-save-prefab-dialog input[name='name']", "smoke-L-pair");
     await page.click(".forge-save-prefab-dialog [data-save-prefab-submit]");
 
     await page.waitForFunction(
       () => JSON.parse(window.render_game_to_text()).forge.userPrefabs.length === 1,
       null,
-      { timeout: 2000 },
+      { timeout: FRAME_WAIT_MS },
     );
 
     const beforeCount = await page.evaluate(
       () => JSON.parse(window.render_game_to_text()).forge.objectCount,
     );
     await page.keyboard.press("KeyQ");
-    await page.waitForSelector(".forge-palette:not([hidden])", { timeout: 2000 });
+    await page.waitForSelector(".forge-palette:not([hidden])", { timeout: FRAME_WAIT_MS });
     await page.fill(".forge-palette__search", "smoke-L-pair");
     await page.keyboard.press("Enter");
     const canvas = await page.$("canvas");
     const box = await canvas.boundingBox();
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-    await page.waitForTimeout(120);
-
-    const afterCount = await page.evaluate(
-      () => JSON.parse(window.render_game_to_text()).forge.objectCount,
-    );
+    const afterCount = await page
+      .waitForFunction(
+        (expected) => {
+          const count = JSON.parse(window.render_game_to_text()).forge.objectCount;
+          return count >= expected ? count : false;
+        },
+        beforeCount + 2,
+        { timeout: FRAME_WAIT_MS },
+      )
+      .then((handle) => handle.jsonValue())
+      .catch(() => page.evaluate(() => JSON.parse(window.render_game_to_text()).forge.objectCount));
     if (afterCount !== beforeCount + 2) {
       throw new Error(`expected placement of 2 prefab entries, count went ${beforeCount} → ${afterCount}`);
     }
@@ -549,10 +587,12 @@ try {
     // Wait past the Forge autosave debounce, then capture the raw snapshot so a
     // later hub test can recreate the "tutorial + autosave banner + rerender"
     // combination without having to synthesize a valid level payload by hand.
-    await page.waitForTimeout(1600);
-    capturedForgeAutosave = await page.evaluate(() =>
-      window.localStorage.getItem("got-motion-forge-autosave-v1:session"),
-    );
+    capturedForgeAutosave = await page
+      .waitForFunction(() => window.localStorage.getItem("got-motion-forge-autosave-v1:session"), null, {
+        timeout: FRAME_WAIT_MS,
+      })
+      .then((handle) => handle.jsonValue())
+      .catch(() => null);
     if (!capturedForgeAutosave) {
       throw new Error("expected forge autosave snapshot after making edits");
     }
@@ -581,7 +621,7 @@ try {
       (prior) =>
         JSON.parse(window.render_game_to_text()).forge.library.entryCount > prior,
       before,
-      { timeout: 3000 },
+      { timeout: FRAME_WAIT_MS },
     );
     const after = await page.evaluate(
       () => JSON.parse(window.render_game_to_text()).forge.library.entryCount,
@@ -623,8 +663,8 @@ try {
     );
     await page.click("[data-action='forge']");
     await page.waitForSelector(".forge-hub", { timeout: 5000 });
-    await page.waitForSelector("[data-hub-discard]", { timeout: 3000 });
-    await page.waitForSelector(".forge-tutorial #forge-tutorial-title", { timeout: 3000 });
+    await page.waitForSelector("[data-hub-discard]", { timeout: FRAME_WAIT_MS });
+    await page.waitForSelector(".forge-tutorial #forge-tutorial-title", { timeout: FRAME_WAIT_MS });
     const title = await page.textContent(".forge-tutorial #forge-tutorial-title");
     if (!title || !title.includes("Welcome")) {
       throw new Error(`expected tutorial Welcome step, got '${title}'`);
@@ -635,7 +675,7 @@ try {
     await page.waitForFunction(
       () => document.querySelector("[data-hub-discard]") === null,
       null,
-      { timeout: 2000 },
+      { timeout: FRAME_WAIT_MS },
     );
     const titleAfterRerender = await page.textContent(".forge-tutorial #forge-tutorial-title");
     if (!titleAfterRerender || !titleAfterRerender.includes("Welcome")) {
@@ -647,7 +687,7 @@ try {
     await page.waitForFunction(
       () => document.querySelector(".forge-tutorial") === null,
       null,
-      { timeout: 2000 },
+      { timeout: FRAME_WAIT_MS },
     );
     const seen = await page.evaluate(() =>
       window.localStorage.getItem("got-motion-forge-tutorial-seen-v1"),
@@ -679,7 +719,7 @@ try {
     await page.waitForFunction(
       () => JSON.parse(window.render_game_to_text()).forge?.subState === "play",
       null,
-      { timeout: 3000 },
+      { timeout: FRAME_WAIT_MS },
     );
     await page.keyboard.press("KeyR"); // respawn so the start is known
     await game.advanceFrames(30); // let the marble settle on its spawn
