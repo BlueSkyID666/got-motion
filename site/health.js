@@ -105,7 +105,7 @@ export const CHECKS = [
   {
     id: "code-scanning",
     title: "Code scanning workflow",
-    why: "Looks for workflow files named for CodeQL, OpenSSF Scorecard, Semgrep or Trivy. CodeQL default setup has no workflow file, so it is not detected here.",
+    why: "Scanning the code on every change catches security problems before they ship. This looks for workflow files named for CodeQL, OpenSSF Scorecard, Semgrep or Trivy; CodeQL default setup has no workflow file, so it is not detected here.",
     category: "security",
     tools: ["github/codeql", "ossf/scorecard-action", "semgrep/semgrep"],
     test: ({ paths }) => has(paths, /^\.github\/workflows\/[^/]*(?:codeql|scorecard|semgrep|trivy)[^/]*\.ya?ml$/),

@@ -53,9 +53,9 @@ test("checks a repository through the API, including the owner's defaults", asyn
     siteUrl: "https://example.org/",
     now,
   });
-  assert.deepEqual(result.outputs.missing.split(","), ["issue-templates", "pr-template", "funding"]);
+  assert.deepEqual(result.outputs.missing.split(","), ["issue-templates", "pr-template", "code-scanning", "funding"]);
   assert.equal(result.outputs.total, String(CHECKS.length));
-  assert.equal(result.outputs.passed, String(CHECKS.length - 3));
+  assert.equal(result.outputs.passed, String(CHECKS.length - 4));
   assert.equal(result.belowMinimum, false);
   assert.match(result.report, /\| Code of conduct \| ✅ \(from the owner's `\.github` repository\) \|/);
   assert.match(result.report, /\| Releases with notes \| ✅ \|/);
