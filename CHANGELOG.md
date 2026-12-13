@@ -22,6 +22,7 @@ This is the first versioned release. It includes a 12-route campaign with medals
 - Moved the development log to `docs/DEVLOG.md` and the design docs to `docs/design/`.
 
 ### Fixed
+- The title menu fits on 1280×720 and 1366×768 screens. The layout reserved 11rem for a banner that is hidden while the menu is open, which pushed Settings and Quit off-screen. A smoke step now checks every menu entry is visible at 720p.
 - `window.advanceTime` now simulates Forge's Play mode too, using the same rule as real-time frames. Before, Forge Play froze when driven by tests.
 - Smoke tests wait for the game to report `ready` before interacting, and the real-time Forge marble step waits for movement instead of sleeping a fixed 400 ms. Both had made CI fail intermittently on slow runners.
 - Automated runs are now deterministic. Once a test calls `window.advanceTime`, real-time frames stop processing input and stepping physics, so the same inputs always produce the same state.

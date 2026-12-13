@@ -3211,6 +3211,24 @@ h1 {
   display: none;
 }
 
+/* The banner is hidden while the cabinet menu is open, so give its space to
+   the menu instead of reserving 11rem for it (at 1280x720 that left the
+   bottom menu entries off-screen). 2.5rem is the shell's padding. */
+.app-shell.has-cabinet-overlay {
+  /* No banner row, so no gap above the cabinet (same as .is-playing). */
+  gap: 0;
+}
+
+.app-shell.has-cabinet-overlay .game-surface {
+  min-height: calc(100svh - 2.5rem - 2px); /* shell padding + frame border */
+}
+
+@media (max-width: 900px) {
+  .app-shell.has-cabinet-overlay .game-surface {
+    min-height: calc(100svh - 1.5rem - 2px);
+  }
+}
+
 .campaign-main-menu {
   grid-template-columns: minmax(16rem, 18rem) minmax(0, 1fr);
   gap: 0.72rem;

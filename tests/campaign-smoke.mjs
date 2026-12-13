@@ -49,6 +49,31 @@ try {
     assert(state.mode === "title", `expected title, got ${state.mode}`);
   });
 
+  await step("every main-menu entry is visible at 1280x720", async () => {
+    // Regression guard: the title layout used to reserve space for a hidden
+    // banner, pushing Settings and Quit off-screen on 720p and 768p laptops.
+    await page.waitForSelector(".campaign-main-menu [data-action]");
+    // The shell animates its gap for 180 ms when the menu opens; let it settle.
+    await page
+      .waitForFunction(() => document.documentElement.scrollHeight <= window.innerHeight, null, { timeout: 2000 })
+      .catch(() => {});
+    const layout = await page.evaluate(() => {
+      const panel = document.querySelector(".campaign-panel").getBoundingClientRect();
+      const limit = Math.min(panel.bottom, window.innerHeight);
+      const items = [...document.querySelectorAll(".campaign-main-menu [data-action]")];
+      return {
+        count: items.length,
+        offscreen: items
+          .filter((item) => item.getBoundingClientRect().bottom > limit)
+          .map((item) => item.dataset.action),
+        pageHeight: document.documentElement.scrollHeight,
+      };
+    });
+    assert(layout.count >= 7, `expected at least 7 menu entries, found ${layout.count}`);
+    assert(layout.offscreen.length === 0, `menu entries cut off: ${layout.offscreen.join(", ")}`);
+    assert(layout.pageHeight <= 720, `page is ${layout.pageHeight}px tall in a 720px window`);
+  });
+
   await step("Enter, Enter launches the first route (game time only)", async () => {
     await game.runActions([{ buttons: ["enter"] }, { frames: 10 }, { buttons: ["enter"] }, { frames: 10 }]);
     const state = await game.readState();
