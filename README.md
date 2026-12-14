@@ -84,7 +84,7 @@ Each entry has `name`, `repo` (GitHub `owner/name`), `description`, `category` a
 - [Security and supply chain](#security-and-supply-chain) (17)
 - [Project health and metrics](#project-health-and-metrics) (9)
 - [Funding and sustainability](#funding-and-sustainability) (6)
-- [AI coding assistants](#ai-coding-assistants) (10)
+- [AI coding assistants](#ai-coding-assistants) (11)
 
 ## Getting started
 
@@ -269,6 +269,7 @@ Open-source agents and assistants that help write, review and maintain code.
 - [Continue](https://continue.dev) ([source](https://github.com/continuedev/continue)): Open-source AI code assistance in VS Code and JetBrains, with the models you choose.
 - [Cline](https://cline.bot) ([source](https://github.com/cline/cline)): An open-source coding agent for VS Code, the terminal and the desktop that can create files and run commands.
 - [OpenCode](https://opencode.ai) ([source](https://github.com/anomalyco/opencode)): An open-source AI coding agent with a terminal interface and a desktop app.
+- [Orkas](https://orkas.ai/?source=gh_gotmotion) ([source](https://github.com/Orkas-AI/Orkas)): Coordinates coding agents in a desktop workspace for editing repositories and reviewing patches with their checks.
 - [goose](https://goose-docs.ai) ([source](https://github.com/aaif-goose/goose)): A general-purpose AI agent for coding and automation, with a desktop app and a CLI, that works with many model providers.
 - [mini-SWE-agent](https://mini-swe-agent.com) ([source](https://github.com/SWE-agent/mini-swe-agent)): A minimal AI software engineering agent that solves GitHub issues or helps you in the command line.
 - [PR-Agent](https://www.pr-agent.ai) ([source](https://github.com/The-PR-Agent/pr-agent)): An open-source AI agent that reviews pull requests and answers questions about them, with commands such as /review and /ask.

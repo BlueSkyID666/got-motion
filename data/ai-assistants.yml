@@ -20,6 +20,10 @@
   repo: anomalyco/opencode
   url: https://opencode.ai
   description: An open-source AI coding agent with a terminal interface and a desktop app.
+- name: Orkas
+  repo: Orkas-AI/Orkas
+  url: https://orkas.ai/?source=gh_gotmotion
+  description: Coordinates coding agents in a desktop workspace for editing repositories and reviewing patches with their checks.
 - name: goose
   repo: aaif-goose/goose
   url: https://goose-docs.ai
